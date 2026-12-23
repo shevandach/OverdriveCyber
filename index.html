@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neon Overdrive: Cyber Swarm</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Damage / Shock / Nitro Screen Overlays -->
+      <div id="fx-overlay"></div>
+
+      <!-- Cinematic Cutscene Letterbox Overlay -->
+      <div id="cutscene-overlay" class="hidden">
+        <div class="cine-bar top"></div>
+        <div class="cine-bar bottom">
+          <div class="cine-text-wrap">
+            <div id="cine-kicker" class="cine-kicker">NEO-VERIDIA // 2089</div>
+            <div id="cine-caption" class="cine-caption">SINYAL HIVE-9 MENGAMBIL ALIH KOTA</div>
+          </div>
+          <div class="cine-skip">[SPACE / KLIK] LEWATI</div>
+        </div>
+      </div>
+
+      <!-- Minimalist Arcade HUD (Hidden on Title) -->
+      <div id="hud" class="hidden">
+        <!-- Top Center: Hull Integrity & Stage / EMP -->
+        <div id="hud-top">
+          <div class="stage-badge">
+            <span id="stage-label">STAGE 1 // DISTRIK NEON PASAR MALAM</span>
+            <span id="score-label">SCORE: <strong id="score-value">000000</strong></span>
+          </div>
+          <div class="hull-container">
+            <div class="hull-header">
+              <span>VALKYRIE-X // HULL INTEGRITY</span>
+              <span id="hull-pct">100%</span>
+            </div>
+            <div class="hull-bar-bg">
+              <div id="hull-bar-fill" style="width: 100%"></div>
+            </div>
+          </div>
+          <div id="emp-charge-wrap" class="hidden">
+            <div class="emp-header">
+              <span>EMP CORE CHARGE</span>
+              <span id="emp-pct">0%</span>
+            </div>
+            <div class="emp-bar-bg">
+              <div id="emp-bar-fill" style="width: 0%"></div>
+            </div>
+          </div>
+          <div id="boss-bar-wrap" class="hidden">
+            <div class="boss-header">
+              <span id="boss-name">CENTIPEDE TITAN</span>
+              <span id="boss-hp-pct">100%</span>
+            </div>
+            <div class="boss-bar-bg">
+              <div id="boss-bar-fill" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sync Multiplier Banner (Top Right / Center) -->
+        <div id="sync-panel">
+          <div class="sync-title">SYNC BONUS</div>
+          <div id="sync-mult" class="sync-mult">×1</div>
+          <div class="sync-bar-bg">
+            <div id="sync-bar-fill" style="width: 0%"></div>
+          </div>
+          <div id="electric-badge" class="hidden">⚡ ELECTRIC SHOT ACTIVE</div>
+        </div>
+
+        <!-- Bottom Left: Player 1 (Cyan) -->
+        <div id="hud-p1" class="player-hud p1">
+          <div class="player-tag">
+            <span class="dot p1-dot"></span> P1 // PLASMA-L
+            <span class="p-score" id="p1-score">0</span>
+          </div>
+          <div class="heat-label">
+            <span>PLASMA OUTPUT</span>
+            <span id="p1-heat-status">READY ∞</span>
+          </div>
+          <div class="heat-bar-bg">
+            <div id="p1-heat-fill" class="heat-fill p1-heat" style="width: 20%"></div>
+          </div>
+          <div class="control-mini">MOUSE: BIDIK & TAHAN TEMBAK (NO RELOAD)</div>
+        </div>
+
+        <!-- Bottom Center: Physical Red Overdrive Button -->
+        <div id="overdrive-dock">
+          <button id="overdrive-btn" class="overdrive-btn" type="button">
+            <span class="od-ring"></span>
+            <span class="od-core">OVERDRIVE</span>
+          </button>
+          <div class="od-keys" id="od-keys-hint">P1: [SPACE/F] + P2: [ENTER/J]</div>
+        </div>
+
+        <!-- Bottom Right: Player 2 (Magenta) -->
+        <div id="hud-p2" class="player-hud p2">
+          <div class="player-tag">
+            <span class="dot p2-dot"></span> P2 // PLASMA-R
+            <span class="p-score" id="p2-score">0</span>
+          </div>
+          <div id="p2-active-panel">
+            <div class="heat-label">
+              <span>PLASMA OUTPUT</span>
+              <span id="p2-heat-status">READY ∞</span>
+            </div>
+            <div class="heat-bar-bg">
+              <div id="p2-heat-fill" class="heat-fill p2-heat" style="width: 20%"></div>
+            </div>
+            <div class="control-mini">ARROWS/PAD: BIDIK | [ENTER/0]: FULL AUTO (NO RELOAD)</div>
+          </div>
+          <div id="p2-join-panel" class="hidden">
+            <div class="join-blink">TEKAN [ENTER] ATAU GAMEPAD UNTUK GABUNG CO-OP</div>
+          </div>
+        </div>
+
+        <!-- QTE Warning Overlay (Appears ONLY during QTE) -->
+        <div id="qte-overlay" class="hidden">
+          <div class="qte-alert-box">
+            <div class="qte-icon">⚠</div>
+            <div id="qte-title" class="qte-title">JEMBATAN PUTUS!</div>
+            <div id="qte-action" class="qte-action">TEKAN TOMBOL OVERDRIVE BERSAMA!</div>
+            <div class="qte-status-row">
+              <span id="qte-p1-ready" class="qte-chip p1-chip">P1 [SPACE / F]</span>
+              <span id="qte-p2-ready" class="qte-chip p2-chip">P2 [ENTER / J]</span>
+            </div>
+            <div class="qte-timer-bg">
+              <div id="qte-timer-fill" style="width: 100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage Banner Transition -->
+        <div id="stage-banner" class="hidden">
+          <div id="banner-sub" class="banner-sub">NEO-VERIDIA // 2089</div>
+          <div id="banner-main" class="banner-main">STAGE 1</div>
+          <div id="banner-desc" class="banner-desc">DISTRIK NEON PASAR MALAM</div>
+        </div>
+
+        <!-- Reticles -->
+        <div id="reticle-p1" class="reticle p1-reticle">
+          <div class="ret-ring"></div>
+          <div class="ret-cross-h"></div>
+          <div class="ret-cross-v"></div>
+          <div class="ret-tag">P1</div>
+        </div>
+        <div id="reticle-p2" class="reticle p2-reticle hidden">
+          <div class="ret-ring"></div>
+          <div class="ret-cross-h"></div>
+          <div class="ret-cross-v"></div>
+          <div class="ret-tag">P2</div>
+        </div>
+
+        <!-- Top-left quick audio/pause -->
+        <div id="top-controls">
+          <button id="btn-audio" class="mini-btn" type="button" title="Toggle Audio [M]">🔊 AUDIO</button>
+          <button id="btn-pause" class="mini-btn" type="button" title="Pause [ESC]">⏸ PAUSE</button>
+        </div>
+      </div>
+
+      <!-- Title Screen (Clean Tactical UI) -->
+      <div id="screen-title" class="modal-screen">
+        <div class="title-card tactical-card">
+          <div class="tactical-header">
+            <span class="tactical-kicker">UNIT TAKTIS VALKYRIE-X // NEO-VERIDIA 2089</span>
+            <span class="tactical-version">BUILD 1.0</span>
+          </div>
+          <h1 class="tactical-title">Neon Overdrive<span class="title-sub-accent">: Cyber Swarm</span></h1>
+          <p class="tactical-lore">
+            Virus AI <strong>HIVE-9</strong> mengambil alih pabrik otonom bawah tanah dan membanjiri kota dengan
+            kawanan serangga mekanik. Antar inti <strong>EMP</strong> menembus empat sektor menuju Menara HIVE-9.
+          </p>
+
+          <div class="tactical-actions">
+            <button id="btn-start-1p" class="tactical-btn primary-btn" type="button">
+              <span class="btn-main">Mulai 1 Pemain (Solo)</span>
+              <span class="btn-sub">Mouse Full-Auto · P2 dapat bergabung kapan saja</span>
+            </button>
+            <button id="btn-start-2p" class="tactical-btn secondary-btn" type="button">
+              <span class="btn-main">2 Pemain Lokal (1 PC)</span>
+              <span class="btn-sub">P1 Mouse + P2 Keyboard / Gamepad</span>
+            </button>
+          </div>
+
+          <div class="tactical-footer-actions between">
+            <button id="btn-open-room" class="tactical-btn secondary-btn compact-btn" type="button">
+              Multiplayer Online (Room)
+            </button>
+            <button id="btn-open-guide" class="tactical-btn ghost-btn" type="button">
+              Panduan Bermain
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Online Room / Multiplayer Lobby Modal -->
+      <div id="screen-room" class="modal-screen hidden">
+        <div class="title-card tactical-card guide-card">
+          <div class="tactical-header">
+            <span class="tactical-kicker">MULTIPLAYER ONLINE // WEBRTC PEERJS</span>
+            <button id="btn-close-room" class="tactical-close" type="button">✕ Tutup</button>
+          </div>
+          <h2 class="tactical-heading">Room Multiplayer</h2>
+          <p class="tactical-lore">
+            Bermain berdua dari laptop/perangkat berbeda. Satu pemain membuat room sebagai <strong>Host (P1)</strong>,
+            lalu pemain kedua bergabung menggunakan kode room sebagai <strong>Guest (P2)</strong>.
+          </p>
+
+          <div class="guide-grid">
+            <div class="guide-box room-box">
+              <h4>Buat Room (Host / Pemain 1)</h4>
+              <p>Buat kode room baru lalu bagikan ke teman Anda.</p>
+              <button id="btn-create-room" class="tactical-btn primary-btn full-btn" type="button">
+                Buat Room Baru
+              </button>
+              <div id="room-code-wrap" class="room-code-wrap hidden">
+                <span class="room-code-label">KODE ROOM</span>
+                <div class="room-code-row">
+                  <strong id="room-code-display">NV-0000</strong>
+                  <button id="btn-copy-code" class="tactical-close" type="button">Salin</button>
+                </div>
+              </div>
+              <button id="btn-start-online" class="tactical-btn primary-btn full-btn hidden" type="button">
+                Mulai Permainan Online
+              </button>
+            </div>
+
+            <div class="guide-box room-box">
+              <h4>Gabung Room (Guest / Pemain 2)</h4>
+              <p>Masukkan kode room dari Host untuk bergabung.</p>
+              <input
+                id="input-room-code"
+                class="room-input"
+                type="text"
+                maxlength="8"
+                placeholder="Contoh: NV-4K2P"
+                autocomplete="off"
+              />
+              <button id="btn-join-room" class="tactical-btn secondary-btn full-btn" type="button">
+                Gabung Room
+              </button>
+            </div>
+          </div>
+
+          <div id="room-status" class="room-status">Pilih Buat Room atau Gabung Room untuk memulai koneksi.</div>
+
+          <div class="tactical-footer-actions">
+            <button id="btn-room-back" class="tactical-btn ghost-btn" type="button">
+              Kembali ke Menu
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Guide / How To Play Screen -->
+      <div id="screen-guide" class="modal-screen hidden">
+        <div class="title-card tactical-card guide-card">
+          <div class="tactical-header">
+            <span class="tactical-kicker">PANDUAN OPERASI</span>
+            <button id="btn-close-guide" class="tactical-close" type="button">✕ Tutup</button>
+          </div>
+          <h2 class="tactical-heading">Panduan Bermain</h2>
+
+          <div class="guide-tabs">
+            <button class="guide-tab active" data-tab="controls" type="button">Kontrol</button>
+            <button class="guide-tab" data-tab="mechanics" type="button">Mekanik</button>
+            <button class="guide-tab" data-tab="enemies" type="button">Musuh & Titik Lemah</button>
+            <button class="guide-tab" data-tab="stages" type="button">4 Stage</button>
+          </div>
+
+          <div class="guide-content">
+            <div class="guide-pane active" data-pane="controls">
+              <div class="guide-grid">
+                <div class="guide-box">
+                  <h4>Pemain 1 (Biru)</h4>
+                  <ul>
+                    <li><strong>Mouse</strong>: Mengarahkan bidikan</li>
+                    <li><strong>Klik Kiri (Tahan)</strong>: Tembak plasma full-auto tanpa reload</li>
+                    <li><strong>Space / F</strong>: Menekan tombol Overdrive saat QTE</li>
+                  </ul>
+                </div>
+                <div class="guide-box">
+                  <h4>Pemain 2 (Magenta)</h4>
+                  <ul>
+                    <li><strong>Panah / IJKL / Gamepad</strong>: Mengarahkan bidikan</li>
+                    <li><strong>Enter / Numpad 0 / RT</strong>: Tembak plasma full-auto tanpa reload</li>
+                    <li><strong>Enter / J / LB-RB</strong>: Menekan tombol Overdrive saat QTE</li>
+                    <li><em>Saat main Solo, tekan Enter atau tombol Gamepad untuk bergabung.</em></li>
+                  </ul>
+                </div>
+              </div>
+              <p class="guide-note">Pintasan umum: <strong>Esc / P</strong> untuk jeda · <strong>M</strong> untuk mematikan/menyalakan audio.</p>
+            </div>
+
+            <div class="guide-pane" data-pane="mechanics">
+              <div class="guide-grid">
+                <div class="guide-box">
+                  <h4>Pergerakan On-Rails</h4>
+                  <p>Kendaraan Valkyrie-X melaju otomatis mengikuti jalur kamera. Fokus pada membidik musuh, proyektil berbahaya, dan merespons peringatan QTE.</p>
+                </div>
+                <div class="guide-box">
+                  <h4>Senjata Full-Auto</h4>
+                  <p>Kedua senjata menembakkan plasma tanpa batas amunisi dan tanpa reload. Tahan tombol tembak untuk melumpuhkan kawanan dengan cepat.</p>
+                </div>
+                <div class="guide-box">
+                  <h4>Sync Bonus & Tembakan Listrik</h4>
+                  <p>Menembak target besar secara bersamaan atau menuntaskan gelombang dengan cepat menaikkan <strong>Sync Multiplier (hingga ×4)</strong> dan mengaktifkan tembakan listrik berantai sementara.</p>
+                </div>
+                <div class="guide-box">
+                  <h4>Tombol Overdrive (QTE)</h4>
+                  <p>Saat peringatan besar muncul, tekan tombol Overdrive secara bersamaan (atau sendiri di mode Solo) untuk mengaktifkan <strong>Nitro Boost</strong>, <strong>Perisai Kejut</strong>, atau meledakkan <strong>EMP</strong>.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="guide-pane" data-pane="enemies">
+              <div class="guide-list">
+                <div class="guide-row">
+                  <strong>Byte-Swarm</strong>
+                  <span>Kawanan kecil yang terbang cepat dan menempel di kaca depan kendaraan. Tembak seluruh tubuhnya (1–2 tembakan).</span>
+                </div>
+                <div class="guide-row">
+                  <strong>Volt-Spider</strong>
+                  <span>Laba-laba mekanik yang menembakkan jaring listrik. Proyektil jaring bisa ditembak jatuh. <em>Titik lemah:</em> inti baterai ungu di punggung.</span>
+                </div>
+                <div class="guide-row">
+                  <strong>Mantis-Ripper</strong>
+                  <span>Melaju di sisi kiri/kanan mobil dan mencoba menyabet bodi. <em>Titik lemah:</em> sendi bahu kuning dan mata optik merah.</span>
+                </div>
+                <div class="guide-row">
+                  <strong>Centipede Titan (Boss Stage 3)</strong>
+                  <span>Kelabang mekanik raksasa yang meluncurkan rudal plasma (bisa ditembak jatuh). <em>Titik lemah:</em> segmen inti merah di dada.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="guide-pane" data-pane="stages">
+              <div class="guide-list">
+                <div class="guide-row">
+                  <strong>Stage 1 — Distrik Neon Pasar Malam</strong>
+                  <span>Pengenalan kontrol di jalanan padat papan reklame, diserbu Byte-Swarm, diakhiri QTE lompatan jembatan.</span>
+                </div>
+                <div class="guide-row">
+                  <strong>Stage 2 — Jalan Tol Layang (Skyway)</strong>
+                  <span>Kejar-kejaran berkecepatan tinggi di tengah hujan deras melawan Mantis-Ripper dan Volt-Spider.</span>
+                </div>
+                <div class="guide-row">
+                  <strong>Stage 3 — Terowongan Bio-Reaktor</strong>
+                  <span>Lorong gelap berpencahayaan darurat merah. Pertarungan melawan boss utama, Centipede Titan.</span>
+                </div>
+                <div class="guide-row">
+                  <strong>Stage 4 — Puncak Menara HIVE-9</strong>
+                  <span>Pertahanan klimaks di atap menara untuk melindungi kendaraan hingga daya inti EMP mencapai 100%.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tactical-footer-actions">
+            <button id="btn-guide-back" class="tactical-btn primary-btn compact-btn" type="button">
+              Kembali ke Menu
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Screen -->
+      <div id="screen-pause" class="modal-screen hidden">
+        <div class="title-card tactical-card compact">
+          <div class="tactical-header">
+            <span class="tactical-kicker">MODE SIAGA</span>
+          </div>
+          <h2 class="tactical-heading">Misi Dijeda</h2>
+          <p class="tactical-lore">Sistem kendaraan Valkyrie-X sedang menunggu perintah berikutnya.</p>
+          <div class="tactical-actions vertical">
+            <button id="btn-resume" class="tactical-btn primary-btn" type="button">Lanjutkan Misi</button>
+            <button id="btn-pause-guide" class="tactical-btn ghost-btn" type="button">Panduan Bermain</button>
+            <button id="btn-restart-pause" class="tactical-btn secondary-btn" type="button">Ulangi dari Stage 1</button>
+            <button id="btn-pause-menu" class="tactical-btn ghost-btn" type="button">Kembali ke Menu Utama</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over / Victory Screen -->
+      <div id="screen-end" class="modal-screen hidden">
+        <div class="title-card tactical-card compact">
+          <div class="tactical-header">
+            <span id="end-kicker" class="tactical-kicker">TRANSMISI SELESAI</span>
+          </div>
+          <h2 id="end-title" class="tactical-heading">MISI BERHASIL!</h2>
+          <p id="end-desc" class="tactical-lore"></p>
+          <div class="stats-grid tactical-stats">
+            <div class="stat-item">
+              <span>Total Skor</span>
+              <strong id="end-score">0</strong>
+            </div>
+            <div class="stat-item">
+              <span>Akurasi Tembakan</span>
+              <strong id="end-accuracy">0%</strong>
+            </div>
+            <div class="stat-item">
+              <span>Sync Bonus Dipicu</span>
+              <strong id="end-sync">0×</strong>
+            </div>
+            <div class="stat-item">
+              <span>QTE Overdrive</span>
+              <strong id="end-qte">0 / 0</strong>
+            </div>
+          </div>
+          <div class="tactical-actions">
+            <button id="btn-play-again" class="tactical-btn primary-btn" type="button">Main Lagi</button>
+            <button id="btn-end-menu" class="tactical-btn secondary-btn" type="button">Kembali ke Menu (Solo / Duo)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

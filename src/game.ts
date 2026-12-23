@@ -1,0 +1,1120 @@
+import * as THREE from 'three';
+import { sound } from './audio';
+import { EnemyEntity, EnemyManager } from './enemies';
+import { HudManager } from './hud';
+import { InputManager } from './input';
+import { NetManager, NetPacket } from './net';
+import { ParticleSystem } from './particles';
+import { GamePhase, PlayerState, QteState, STAGES, StageId, SyncState } from './types';
+import { WorldScene } from './world';
+
+export class NeonOverdriveGame {
+  private world: WorldScene;
+  private particles: ParticleSystem;
+  private enemies: EnemyManager;
+  private hud: HudManager;
+  private input: InputManager;
+  private net = new NetManager();
+  private netSyncTimer = 0;
+  private guestLocalX = 0.58;
+  private guestLocalY = 0.48;
+  private guestLocalFiring = false;
+  private guestLocalQte = false;
+  private raycaster = new THREE.Raycaster();
+
+  private phase: GamePhase = 'title';
+  private stageId: StageId = 1;
+  private stageTimer = 0;
+  private spawnTimer = 0;
+  private empCharge = 0;
+  private hull = 100;
+  private shockShieldTimer = 0;
+
+  private cutsceneMode: 'none' | 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4' = 'none';
+  private cutsceneTimer = 0;
+  private cutsceneDuration = 0;
+  private cutsceneFxTimer = 0;
+  private cutsceneSwapped = false;
+  private cutsceneOverlay = document.getElementById('cutscene-overlay')!;
+  private cineKicker = document.getElementById('cine-kicker')!;
+  private cineCaption = document.getElementById('cine-caption')!;
+  private hudEl = document.getElementById('hud')!;
+
+  private stage1QteDone = false;
+  private stage2QteDone = false;
+  private stage2ExitQteDone = false;
+  private stage3BossSpawned = false;
+  private stage3QteDone = false;
+  private stage3ExitQteDone = false;
+  private stage4QteDone = false;
+
+  private qteSuccessCount = 0;
+  private qteTotalCount = 0;
+
+  private p1: PlayerState = this.createPlayer(1, true, 0x00f3ff);
+  private p2: PlayerState = this.createPlayer(2, false, 0xff00e5);
+
+  private sync: SyncState = {
+    multiplier: 1,
+    charge: 0,
+    electricTimer: 0,
+    totalSyncTriggers: 0,
+    lastP1TargetId: -1,
+    lastP2TargetId: -1,
+    lastP1HitTime: 0,
+    lastP2HitTime: 0,
+  };
+
+  private qte: QteState = {
+    active: false,
+    title: '',
+    actionText: '',
+    effectType: 'nitro',
+    timer: 0,
+    maxTimer: 4,
+  };
+
+  private lastTime = performance.now();
+  private elapsed = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.world = new WorldScene(canvas);
+    this.particles = new ParticleSystem(this.world.scene);
+    this.enemies = new EnemyManager(this.world.scene, {
+      onDamageHull: (amt) => this.damageHull(amt),
+      onSpawnExplosion: (pos, color, count, scale) => {
+        this.particles.spawnExplosion(pos, color, count, scale);
+        if (this.net.role === 'host' && this.net.connected) {
+          this.net.send({
+            type: 'host_explosion',
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+            color,
+            count: count ?? 16,
+            scale: scale ?? 1,
+          });
+        }
+      },
+      onEnemyDestroyed: (enemy) => this.handleEnemyDestroyed(enemy),
+    });
+    this.hud = new HudManager();
+
+    this.input = new InputManager(this.p1, this.p2, {
+      onCool: (pid) => this.handleActiveCool(pid),
+      onQtePress: (pid) => this.handleQtePress(pid),
+      onP2Join: () => this.enableP2DropIn(),
+      onPauseToggle: () => this.togglePause(),
+      onMuteToggle: () => this.toggleMute(),
+    });
+
+    // Allow skipping active cutscenes with Space or click (after short 0.4s guard)
+    window.addEventListener('keydown', (e) => {
+      if (this.cutsceneMode !== 'none' && this.cutsceneTimer > 0.4 && (e.code === 'Space' || e.code === 'Enter')) {
+        this.finishCutscene();
+      }
+    });
+    window.addEventListener('pointerdown', (e) => {
+      if (this.cutsceneMode !== 'none' && this.cutsceneTimer > 0.4 && !(e.target as HTMLElement)?.closest('button')) {
+        this.finishCutscene();
+      }
+    });
+
+    this.bindUiButtons();
+    this.hud.setPhase('title');
+    requestAnimationFrame(this.loop);
+  }
+
+  private createPlayer(id: 1 | 2, active: boolean, colorHex: number): PlayerState {
+    return {
+      id,
+      active,
+      x: id === 1 ? 0.42 : 0.58,
+      y: 0.48,
+      firing: false,
+      heat: 0,
+      overheated: false,
+      fireCooldown: 0,
+      score: 0,
+      shotsFired: 0,
+      shotsHit: 0,
+      qtePressed: false,
+      colorHex,
+    };
+  }
+
+  private bindUiButtons(): void {
+    document.getElementById('btn-start-1p')!.addEventListener('click', () => this.startGame(false));
+    document.getElementById('btn-start-2p')!.addEventListener('click', () => this.startGame(true));
+    document.getElementById('btn-resume')!.addEventListener('click', () => this.togglePause());
+    document.getElementById('btn-restart-pause')!.addEventListener('click', () => this.startGame(this.p2.active));
+    document.getElementById('btn-play-again')!.addEventListener('click', () => this.startGame(this.p2.active));
+    document.getElementById('btn-end-menu')!.addEventListener('click', () => this.returnToMenu());
+    document.getElementById('btn-pause-menu')!.addEventListener('click', () => this.returnToMenu());
+    document.getElementById('btn-pause')!.addEventListener('click', () => this.togglePause());
+    document.getElementById('btn-audio')!.addEventListener('click', () => this.toggleMute());
+
+    // Guide / How-To-Play Modal
+    const guideScreen = document.getElementById('screen-guide')!;
+    const openGuide = () => guideScreen.classList.remove('hidden');
+    const closeGuide = () => guideScreen.classList.add('hidden');
+    document.getElementById('btn-open-guide')!.addEventListener('click', openGuide);
+    document.getElementById('btn-pause-guide')!.addEventListener('click', openGuide);
+    document.getElementById('btn-close-guide')!.addEventListener('click', closeGuide);
+    document.getElementById('btn-guide-back')!.addEventListener('click', closeGuide);
+
+    // Guide Tabs
+    const tabBtns = document.querySelectorAll<HTMLButtonElement>('.guide-tab');
+    const tabPanes = document.querySelectorAll<HTMLElement>('.guide-pane');
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        tabPanes.forEach((p) => p.classList.toggle('active', p.dataset.pane === target));
+      });
+    });
+
+    // Online Room / Multiplayer Modal
+    const roomScreen = document.getElementById('screen-room')!;
+    const roomStatus = document.getElementById('room-status')!;
+    const roomCodeWrap = document.getElementById('room-code-wrap')!;
+    const roomCodeDisplay = document.getElementById('room-code-display')!;
+    const btnStartOnline = document.getElementById('btn-start-online')!;
+    const inputRoomCode = document.getElementById('input-room-code') as HTMLInputElement;
+
+    const openRoom = () => roomScreen.classList.remove('hidden');
+    const closeRoom = () => {
+      roomScreen.classList.add('hidden');
+      if (this.phase === 'title' && !this.net.connected) {
+        this.net.disconnect();
+      }
+    };
+    document.getElementById('btn-open-room')!.addEventListener('click', openRoom);
+    document.getElementById('btn-close-room')!.addEventListener('click', closeRoom);
+    document.getElementById('btn-room-back')!.addEventListener('click', closeRoom);
+
+    this.net.onStatus = (text, isReady, isError) => {
+      roomStatus.textContent = text;
+      roomStatus.classList.toggle('ready', isReady);
+      roomStatus.classList.toggle('error', Boolean(isError));
+      if (this.net.role === 'host' && isReady) {
+        btnStartOnline.classList.remove('hidden');
+      }
+    };
+
+    this.net.onPacket = (pkt) => this.handleNetPacket(pkt);
+
+    document.getElementById('btn-create-room')!.addEventListener('click', () => {
+      this.net.createRoom();
+      roomCodeDisplay.textContent = this.net.roomCode;
+      roomCodeWrap.classList.remove('hidden');
+      btnStartOnline.classList.add('hidden');
+    });
+
+    document.getElementById('btn-copy-code')!.addEventListener('click', () => {
+      if (this.net.roomCode && navigator.clipboard) {
+        void navigator.clipboard.writeText(this.net.roomCode);
+        roomStatus.textContent = `Kode ${this.net.roomCode} disalin! Kirim ke teman Anda.`;
+      }
+    });
+
+    document.getElementById('btn-join-room')!.addEventListener('click', () => {
+      this.net.joinRoom(inputRoomCode.value);
+    });
+
+    btnStartOnline.addEventListener('click', () => {
+      if (this.net.role === 'host' && this.net.connected) {
+        roomScreen.classList.add('hidden');
+        this.net.send({ type: 'host_start' });
+        this.startGame(true);
+      }
+    });
+
+    // Track Guest local mouse / firing / QTE independently for ultra-low latency
+    window.addEventListener('pointermove', (e) => {
+      this.guestLocalX = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
+      this.guestLocalY = Math.min(1, Math.max(0, e.clientY / window.innerHeight));
+    });
+    window.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      if (e.button === 0) this.guestLocalFiring = true;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.button === 0) this.guestLocalFiring = false;
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'KeyF') this.guestLocalQte = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' || e.code === 'KeyF') this.guestLocalQte = false;
+    });
+
+    // Physical Red Overdrive Button on HUD
+    document.getElementById('overdrive-btn')!.addEventListener('click', () => {
+      if (this.phase !== 'playing') return;
+      this.handleQtePress(1);
+      if (this.p2.active && this.qte.active) {
+        this.handleQtePress(2);
+      }
+    });
+  }
+
+  private toggleMute(): void {
+    const muted = sound.toggleMute();
+    document.getElementById('btn-audio')!.textContent = muted ? '🔇 MUTED' : '🔊 AUDIO';
+  }
+
+  private togglePause(): void {
+    if (this.cutsceneMode !== 'none') return;
+    if (this.phase === 'playing') {
+      this.phase = 'paused';
+      this.hud.setPhase('paused');
+    } else if (this.phase === 'paused') {
+      this.phase = 'playing';
+      this.hud.setPhase('playing');
+      this.lastTime = performance.now();
+    }
+  }
+
+  private enableP2DropIn(): void {
+    if (this.phase !== 'playing' || this.p2.active) return;
+    this.p2.active = true;
+    this.p2.x = 0.65;
+    this.p2.y = 0.5;
+  }
+
+  public startGame(twoPlayers: boolean): void {
+    sound.startMusic();
+    sound.setIntensity('normal');
+
+    this.p1 = this.createPlayer(1, true, 0x00f3ff);
+    this.p2 = this.createPlayer(2, twoPlayers, 0xff00e5);
+    // Re-bind input references
+    this.input = new InputManager(this.p1, this.p2, {
+      onCool: (pid) => this.handleActiveCool(pid),
+      onQtePress: (pid) => this.handleQtePress(pid),
+      onP2Join: () => this.enableP2DropIn(),
+      onPauseToggle: () => this.togglePause(),
+      onMuteToggle: () => this.toggleMute(),
+    });
+
+    this.hull = 100;
+    this.empCharge = 0;
+    this.shockShieldTimer = 0;
+    this.qteSuccessCount = 0;
+    this.qteTotalCount = 0;
+    this.qte.active = false;
+
+    this.sync = {
+      multiplier: 1,
+      charge: 0,
+      electricTimer: 0,
+      totalSyncTriggers: 0,
+      lastP1TargetId: -1,
+      lastP2TargetId: -1,
+      lastP1HitTime: 0,
+      lastP2HitTime: 0,
+    };
+
+    this.enemies.clearAll();
+    this.particles.clear();
+    this.world.resetEmpWave();
+    this.enterStage(1, false);
+    this.phase = 'playing';
+    this.startCutscene('intro', 4.8);
+    this.lastTime = performance.now();
+  }
+
+  private returnToMenu(): void {
+    this.cutsceneMode = 'none';
+    this.cutsceneOverlay.classList.add('hidden');
+    this.qte.active = false;
+    this.p1.firing = false;
+    this.p2.firing = false;
+    this.enemies.clearAll();
+    this.particles.clear();
+    this.world.resetEmpWave();
+    this.world.valkyrieGroup.visible = true;
+    this.world.buildStage(1);
+    sound.setIntensity('normal');
+    this.phase = 'title';
+    this.hud.setPhase('title');
+  }
+
+  private startCutscene(
+    mode: 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4',
+    durationSec: number
+  ): void {
+    this.cutsceneMode = mode;
+    this.cutsceneTimer = 0;
+    this.cutsceneDuration = durationSec;
+    this.cutsceneFxTimer = 0;
+    this.cutsceneSwapped = false;
+    this.p1.firing = false;
+    this.p2.firing = false;
+    // Hide title/pause/end modals FIRST so the 3D cutscene is clearly visible!
+    this.hud.setPhase('playing');
+    this.hudEl.classList.add('hidden');
+    if (this.net.role === 'host' && this.net.connected) {
+      this.net.send({ type: 'host_cutscene', mode, durationSec });
+    }
+    this.cutsceneOverlay.classList.remove('hidden');
+
+    if (mode === 'intro') {
+      this.cineKicker.textContent = 'NEO-VERIDIA // 2089';
+      this.cineCaption.textContent = 'SINYAL HIVE-9 MENGAMBIL ALIH KOTA...';
+      this.enemies.spawnByteSwarm(5);
+      sound.playExplosion(true);
+    } else if (mode === 'trans-1-2') {
+      this.cineKicker.textContent = 'NITRO BOOST AKTIF';
+      this.cineCaption.textContent = 'MELOMPATI JEMBATAN MENUJU JALAN TOL LAYANG (SKYWAY)...';
+      this.enemies.clearAll();
+      this.world.triggerNitro();
+      sound.playOverdrive('nitro');
+    } else if (mode === 'trans-2-3') {
+      this.cineKicker.textContent = 'KECEPATAN PENUH';
+      this.cineCaption.textContent = 'MENEMBUS GERBANG TEROWONGAN BIO-REAKTOR...';
+      this.enemies.clearAll();
+      this.world.triggerNitro();
+      sound.playOverdrive('nitro');
+    } else if (mode === 'trans-3-4') {
+      this.cineKicker.textContent = 'REAKTOR KRITIS';
+      this.cineCaption.textContent = 'MELUNCUR KE PUNCAK MENARA HIVE-9...';
+      this.enemies.clearAll();
+      this.world.triggerNitro();
+      sound.playOverdrive('nitro');
+    } else if (mode === 'boss-intro') {
+      this.cineKicker.textContent = 'PERINGATAN ANCAMAN TINGKAT OMEGA';
+      this.cineCaption.textContent = 'CENTIPEDE TITAN MUNCUL!';
+      sound.setIntensity('boss');
+      sound.playQteAlert();
+    } else if (mode === 'victory-outro') {
+      this.cineKicker.textContent = 'INTI EMP 100% DIAKTIFKAN';
+      this.cineCaption.textContent = 'SINYAL HIVE-9 TERPUTUS — NEO-VERIDIA SELAMAT!';
+      this.enemies.clearAll();
+      sound.playOverdrive('emp');
+    }
+  }
+
+  private finishCutscene(): void {
+    const endedMode = this.cutsceneMode;
+    this.cutsceneMode = 'none';
+    this.cutsceneOverlay.classList.add('hidden');
+    this.world.valkyrieGroup.visible = true;
+    this.world.valkyrieGroup.rotation.x = 0;
+    this.world.valkyrieGroup.position.y = 0;
+    this.world.camera.rotation.z = 0;
+    this.world.camera.fov = 65;
+    this.world.camera.lookAt(0, 2.3, -10);
+    this.world.camera.updateProjectionMatrix();
+
+    if (endedMode === 'intro') {
+      this.enemies.clearAll();
+      this.hud.setPhase('playing');
+      this.hud.showStageBanner(1);
+    } else if (endedMode === 'trans-1-2') {
+      if (!this.cutsceneSwapped) {
+        this.stageId = 2;
+        this.world.buildStage(2);
+      }
+      this.stageTimer = 0;
+      this.spawnTimer = 1.0;
+      this.stage2QteDone = false;
+      this.stage2ExitQteDone = false;
+      this.hud.setPhase('playing');
+      this.hud.showStageBanner(2);
+      sound.setIntensity('normal');
+      this.world.triggerShake(0.32);
+    } else if (endedMode === 'trans-2-3') {
+      if (!this.cutsceneSwapped) {
+        this.stageId = 3;
+        this.world.buildStage(3);
+      }
+      this.stageTimer = 0;
+      this.spawnTimer = 1.0;
+      this.stage3QteDone = false;
+      this.stage3ExitQteDone = false;
+      this.stage3BossSpawned = true;
+      this.enemies.spawnCentipedeTitan();
+      this.startCutscene('boss-intro', 3.8);
+    } else if (endedMode === 'trans-3-4') {
+      if (!this.cutsceneSwapped) {
+        this.stageId = 4;
+        this.world.buildStage(4);
+      }
+      this.stageTimer = 0;
+      this.spawnTimer = 1.0;
+      this.stage4QteDone = false;
+      this.empCharge = 0;
+      this.hud.setPhase('playing');
+      this.hud.showStageBanner(4);
+      sound.setIntensity('boss');
+      this.world.triggerShake(0.32);
+    } else if (endedMode === 'boss-intro') {
+      this.hud.setPhase('playing');
+      this.hud.showStageBanner(3);
+    } else if (endedMode === 'victory-outro') {
+      this.world.resetEmpWave();
+      this.endGame(true);
+    }
+  }
+
+  private enterStage(id: StageId, showBanner = true): void {
+    this.stageId = id;
+    this.stageTimer = 0;
+    this.spawnTimer = 1.0;
+    this.stage1QteDone = false;
+    this.stage2QteDone = false;
+    this.stage2ExitQteDone = false;
+    this.stage3BossSpawned = false;
+    this.stage3QteDone = false;
+    this.stage3ExitQteDone = false;
+    this.stage4QteDone = false;
+    this.enemies.clearAll();
+    this.world.buildStage(id);
+    if (showBanner) this.hud.showStageBanner(id);
+    sound.setIntensity(id >= 3 ? 'boss' : 'normal');
+
+    if (id === 3) {
+      this.stage3BossSpawned = true;
+      this.enemies.spawnCentipedeTitan();
+      this.startCutscene('boss-intro', 4.2);
+    }
+  }
+
+  private handleActiveCool(_playerId: 1 | 2): void {
+    // Full-auto mode: no reload / no overheat lockout
+  }
+
+  private handleQtePress(playerId: 1 | 2): void {
+    if (this.phase !== 'playing' || !this.qte.active) return;
+    const p = playerId === 1 ? this.p1 : this.p2;
+    if (!p.active) return;
+    p.qtePressed = true;
+
+    const bothReady = this.p2.active ? this.p1.qtePressed && this.p2.qtePressed : this.p1.qtePressed;
+    if (bothReady) {
+      this.resolveQte(true);
+    }
+  }
+
+  private startQte(
+    title: string,
+    actionText: string,
+    effectType: 'nitro' | 'shock' | 'emp',
+    durationSec: number,
+    onSuccess: () => void,
+    onFail: () => void
+  ): void {
+    this.p1.qtePressed = false;
+    this.p2.qtePressed = false;
+    this.qteTotalCount++;
+    this.qte = {
+      active: true,
+      title,
+      actionText,
+      effectType,
+      timer: durationSec,
+      maxTimer: durationSec,
+      onSuccess,
+      onFail,
+    };
+    sound.playQteAlert();
+  }
+
+  private resolveQte(success: boolean): void {
+    if (!this.qte.active) return;
+    const { effectType, onSuccess, onFail } = this.qte;
+    this.qte.active = false;
+    this.p1.qtePressed = false;
+    this.p2.qtePressed = false;
+
+    if (success) {
+      this.qteSuccessCount++;
+      sound.playOverdrive(effectType);
+      if (effectType === 'nitro') {
+        this.world.triggerNitro();
+        this.hud.flashFx('nitro', 450);
+      } else if (effectType === 'shock') {
+        this.shockShieldTimer = 3.2;
+        this.world.triggerShockShield();
+        this.enemies.clearAllNonBoss(true);
+        this.hud.flashFx('shock', 450);
+      } else if (effectType === 'emp') {
+        this.enemies.clearAll();
+        this.hud.flashFx('nitro', 700);
+      }
+      this.p1.score += 1000;
+      if (this.p2.active) this.p2.score += 1000;
+      onSuccess?.();
+    } else {
+      onFail?.();
+    }
+  }
+
+  private damageHull(amount: number): void {
+    if (this.phase !== 'playing' || this.shockShieldTimer > 0) return;
+    this.hull = Math.max(0, this.hull - amount);
+    this.world.triggerShake(0.45);
+    this.hud.flashFx('hit', 220);
+    sound.playHullHit();
+
+    if (this.hull <= 0) {
+      this.endGame(false);
+    }
+  }
+
+  private handleEnemyDestroyed(enemy: EnemyEntity): void {
+    sound.playExplosion(enemy.kind === 'centipede-titan');
+    this.addSyncCharge(enemy.kind === 'byte-swarm' ? 14 : 28);
+  }
+
+  private addSyncCharge(amount: number): void {
+    this.sync.charge += amount;
+    if (this.sync.charge >= 100) {
+      this.sync.charge = 0;
+      this.sync.multiplier = Math.min(4, this.sync.multiplier + 1);
+      this.sync.electricTimer = 6.0;
+      this.sync.totalSyncTriggers++;
+    }
+  }
+
+  private updatePlayerWeapon(p: PlayerState, dt: number): void {
+    if (!p.active) return;
+
+    if (p.fireCooldown > 0) p.fireCooldown -= dt;
+
+    // Full-auto mode: no reload / no overheat lockout
+    p.overheated = false;
+    if (p.firing) {
+      p.heat = Math.min(100, p.heat + 120 * dt);
+    } else {
+      p.heat = Math.max(0, p.heat - 140 * dt);
+    }
+
+    if (p.firing && p.fireCooldown <= 0) {
+      p.fireCooldown = 0.085;
+      this.world.triggerGunRecoil(p.id);
+      this.firePlayerShot(p);
+    }
+  }
+
+  private firePlayerShot(p: PlayerState): void {
+    p.shotsFired++;
+    const electric = this.sync.electricTimer > 0;
+    sound.playPlasmaShot(p.id, electric);
+
+    const ndc = new THREE.Vector2(p.x * 2 - 1, -(p.y * 2 - 1));
+    this.raycaster.setFromCamera(ndc, this.world.camera);
+
+    const hits = this.raycaster.intersectObjects(this.enemies.hitMeshes, false);
+    const muzzle = this.world.getMuzzleWorldPos(p.id);
+    let targetPoint = new THREE.Vector3();
+    this.raycaster.ray.at(55, targetPoint);
+
+    if (hits.length > 0) {
+      const hitObj = hits[0].object;
+      targetPoint = hits[0].point.clone();
+      const { enemyId, isWeakPoint, projectileId } = hitObj.userData as {
+        enemyId?: number;
+        isWeakPoint?: boolean;
+        projectileId?: number;
+      };
+
+      const dmg = electric ? 1.8 : 1.0;
+
+      if (projectileId !== undefined) {
+        const res = this.enemies.damageProjectile(projectileId, dmg);
+        if (res.hit) {
+          p.shotsHit++;
+          p.score += 120 * this.sync.multiplier;
+          sound.playHit(false);
+        }
+      } else if (enemyId !== undefined) {
+        const res = this.enemies.damageEnemy(enemyId, dmg, Boolean(isWeakPoint));
+        if (res.hit) {
+          p.shotsHit++;
+          sound.playHit(res.crit);
+          const pts = (res.crit ? 120 : 50) * this.sync.multiplier;
+          p.score += pts;
+
+          // Sync Bonus detection: both players hitting same target within 1.5s
+          if (p.id === 1) {
+            this.sync.lastP1TargetId = enemyId;
+            this.sync.lastP1HitTime = this.elapsed;
+          } else {
+            this.sync.lastP2TargetId = enemyId;
+            this.sync.lastP2HitTime = this.elapsed;
+          }
+          if (
+            this.p2.active &&
+            this.sync.lastP1TargetId === this.sync.lastP2TargetId &&
+            Math.abs(this.sync.lastP1HitTime - this.sync.lastP2HitTime) < 1.5
+          ) {
+            this.addSyncCharge(12);
+          } else if (!this.p2.active && res.crit) {
+            this.addSyncCharge(8);
+          }
+
+          // Electric Chain Lightning to a nearby enemy!
+          if (electric && this.enemies.enemies.length > 1) {
+            const other = this.enemies.enemies.find((e) => e.id !== enemyId);
+            if (other) {
+              this.particles.spawnLightningArc(targetPoint, other.group.position);
+              this.enemies.damageEnemy(other.id, 0.8, false);
+            }
+          }
+        }
+      }
+    }
+
+    if (this.net.role === 'host' && this.net.connected) {
+      this.net.send({ type: 'host_bolt', playerId: p.id, tx: targetPoint.x, ty: targetPoint.y, tz: targetPoint.z, electric });
+    }
+    this.particles.spawnPlasmaBolt(muzzle, targetPoint, p.colorHex, electric);
+  }
+
+  private updateStageDirector(dt: number): void {
+    this.stageTimer += dt;
+    this.spawnTimer -= dt;
+    const cfg = STAGES[this.stageId];
+
+    if (this.stageId === 1) {
+      // Stage 1: Night Market — Byte-Swarm & Volt-Spider + Bridge Jump QTE
+      if (this.spawnTimer <= 0 && this.stageTimer < cfg.durationSec - 8) {
+        this.spawnTimer = 2.6;
+        if (this.enemies.enemies.length < 9) {
+          this.enemies.spawnByteSwarm(3 + Math.floor(Math.random() * 2));
+          if (this.stageTimer > 18 && Math.random() < 0.55) {
+            this.enemies.spawnVoltSpider();
+          }
+        }
+      }
+      if (!this.stage1QteDone && this.stageTimer >= cfg.durationSec - 6) {
+        this.stage1QteDone = true;
+        this.startQte(
+          'JEMBATAN PUTUS!',
+          'TEKAN OVERDRIVE [SPACE / F] UNTUK MELOMPAT KE SKYWAY!',
+          'nitro',
+          4.5,
+          () => this.startCutscene('trans-1-2', 2.8),
+          () => {
+            this.damageHull(18);
+            if (this.hull > 0) this.startCutscene('trans-1-2', 2.8);
+          }
+        );
+      }
+    } else if (this.stageId === 2) {
+      // Stage 2: Skyway — Heavy Rain, Mantis-Ripper flankers + Shock Shield QTE + Tunnel Entry QTE
+      if (this.spawnTimer <= 0 && this.stageTimer < cfg.durationSec - 7) {
+        this.spawnTimer = 2.4;
+        if (this.enemies.enemies.length < 9) {
+          this.enemies.spawnMantisRipper();
+          if (Math.random() < 0.65) this.enemies.spawnByteSwarm(3);
+          if (Math.random() < 0.45) this.enemies.spawnVoltSpider();
+        }
+      }
+      if (!this.stage2QteDone && this.stageTimer >= 46) {
+        this.stage2QteDone = true;
+        this.startQte(
+          'SERGAPAN KAWANAN MANTIS!',
+          'AKTIFKAN PERISAI KEJUT (OVERDRIVE)!',
+          'shock',
+          4.0,
+          () => {},
+          () => this.damageHull(24)
+        );
+      }
+      if (!this.stage2ExitQteDone && this.stageTimer >= cfg.durationSec - 6) {
+        this.stage2ExitQteDone = true;
+        this.startQte(
+          'GERBANG TEROWONGAN BIO-REAKTOR!',
+          'TEKAN OVERDRIVE [SPACE / F] UNTUK MENEMBUS TEROWONGAN!',
+          'nitro',
+          4.5,
+          () => this.startCutscene('trans-2-3', 2.8),
+          () => {
+            this.damageHull(18);
+            if (this.hull > 0) this.startCutscene('trans-2-3', 2.8);
+          }
+        );
+      }
+    } else if (this.stageId === 3) {
+      // Stage 3: Bio-Reactor Tunnel — Boss Centipede Titan
+      if (!this.stage3BossSpawned && this.stageTimer >= 2.5) {
+        this.stage3BossSpawned = true;
+        this.enemies.spawnCentipedeTitan();
+      }
+      if (this.spawnTimer <= 0 && this.stageTimer > 8 && !this.stage3ExitQteDone) {
+        this.spawnTimer = 4.2;
+        if (this.enemies.enemies.length < 5) {
+          this.enemies.spawnByteSwarm(2);
+        }
+      }
+      if (!this.stage3QteDone && this.stageTimer >= 42 && !this.stage3ExitQteDone) {
+        this.stage3QteDone = true;
+        this.startQte(
+          'CENTIPEDE TITAN MENYERANG!',
+          'TEKAN OVERDRIVE UNTUK PERISAI KEJUT!',
+          'shock',
+          4.0,
+          () => {},
+          () => this.damageHull(25)
+        );
+      }
+      const boss = this.enemies.getBoss();
+      if (this.stage3BossSpawned && (!boss || this.stageTimer >= cfg.durationSec) && !this.qte.active && !this.stage3ExitQteDone) {
+        this.stage3ExitQteDone = true;
+        this.startQte(
+          'REAKTOR KRITIS!',
+          'TEKAN OVERDRIVE [SPACE / F] UNTUK MELUNCUR KE ATAP!',
+          'nitro',
+          4.5,
+          () => this.startCutscene('trans-3-4', 2.8),
+          () => {
+            this.damageHull(18);
+            if (this.hull > 0) this.startCutscene('trans-3-4', 2.8);
+          }
+        );
+      }
+    } else if (this.stageId === 4) {
+      // Stage 4: HIVE-9 Tower Rooftop — Charge EMP 0%..100% + Final QTE
+      this.empCharge = Math.min(100, this.empCharge + (100 / (cfg.durationSec - 8)) * dt);
+
+      if (this.spawnTimer <= 0 && this.empCharge < 98) {
+        this.spawnTimer = 2.2;
+        if (this.enemies.enemies.length < 10) {
+          this.enemies.spawnByteSwarm(3);
+          if (Math.random() < 0.55) this.enemies.spawnVoltSpider();
+          if (Math.random() < 0.5) this.enemies.spawnMantisRipper();
+        }
+      }
+
+      if (!this.stage4QteDone && this.empCharge >= 100) {
+        this.stage4QteDone = true;
+        this.startQte(
+          'INTI EMP 100% PENUH!',
+          'TEKAN OVERDRIVE BERSAMA UNTUK MEMUTUS HIVE-9!',
+          'emp',
+          5.0,
+          () => this.startCutscene('victory-outro', 5.0),
+          () => {
+            this.damageHull(20);
+            if (this.hull > 0) this.startCutscene('victory-outro', 5.0);
+          }
+        );
+      }
+    }
+  }
+
+  private endGame(victory: boolean): void {
+    this.phase = victory ? 'victory' : 'gameover';
+    this.hud.setPhase(this.phase);
+    sound.setIntensity('normal');
+
+    const totalFired = this.p1.shotsFired + this.p2.shotsFired;
+    const totalHit = this.p1.shotsHit + this.p2.shotsHit;
+    const acc = totalFired > 0 ? Math.round((totalHit / totalFired) * 100) : 0;
+
+    this.hud.showEndScreen(
+      victory,
+      this.p1.score + this.p2.score,
+      acc,
+      this.sync.totalSyncTriggers,
+      this.qteSuccessCount,
+      this.qteTotalCount
+    );
+    if (this.net.role === 'host' && this.net.connected) {
+      this.net.send({
+        type: 'host_end',
+        victory,
+        totalScore: this.p1.score + this.p2.score,
+        accuracyPct: acc,
+        syncCount: this.sync.totalSyncTriggers,
+        qteSuccess: this.qteSuccessCount,
+        qteTotal: this.qteTotalCount,
+      });
+    }
+  }
+
+  private handleNetPacket(pkt: NetPacket): void {
+    if (this.net.role === 'host') {
+      if (pkt.type === 'guest_input') {
+        this.p2.active = true;
+        this.p2.x = pkt.x;
+        this.p2.y = pkt.y;
+        this.p2.firing = pkt.firing;
+        if (pkt.qtePressed && this.qte.active) {
+          this.handleQtePress(2);
+        }
+      }
+      return;
+    }
+
+    if (this.net.role === 'guest') {
+      if (pkt.type === 'host_start') {
+        document.getElementById('screen-room')!.classList.add('hidden');
+        sound.startMusic();
+        this.enemies.clearAll();
+        this.particles.clear();
+        this.world.resetEmpWave();
+        this.world.buildStage(1);
+        this.stageId = 1;
+        this.p1.active = true;
+        this.p2.active = true;
+        this.phase = 'playing';
+        this.hud.setPhase('playing');
+      } else if (pkt.type === 'host_stage') {
+        this.stageId = pkt.stageId;
+        this.world.buildStage(pkt.stageId);
+        if (pkt.showBanner) this.hud.showStageBanner(pkt.stageId);
+        sound.setIntensity(pkt.stageId >= 3 ? 'boss' : 'normal');
+      } else if (pkt.type === 'host_cutscene') {
+        this.startCutscene(pkt.mode, pkt.durationSec);
+      } else if (pkt.type === 'host_cutscene_end') {
+        if (this.cutsceneMode !== 'none') this.finishCutscene();
+      } else if (pkt.type === 'host_fx') {
+        this.hud.flashFx(pkt.fx, pkt.durationMs);
+      } else if (pkt.type === 'host_explosion') {
+        this.particles.spawnExplosion(new THREE.Vector3(pkt.x, pkt.y, pkt.z), pkt.color, pkt.count, pkt.scale);
+        sound.playExplosion(pkt.scale >= 2);
+      } else if (pkt.type === 'host_bolt') {
+        const muzzle = this.world.getMuzzleWorldPos(pkt.playerId);
+        this.particles.spawnPlasmaBolt(
+          muzzle,
+          new THREE.Vector3(pkt.tx, pkt.ty, pkt.tz),
+          pkt.playerId === 1 ? 0x00f3ff : 0xff00e5,
+          pkt.electric
+        );
+        this.world.triggerGunRecoil(pkt.playerId);
+      } else if (pkt.type === 'host_state') {
+        if (this.stageId !== pkt.stageId) {
+          this.stageId = pkt.stageId;
+          this.world.buildStage(pkt.stageId);
+        }
+        this.hull = pkt.hull;
+        this.empCharge = pkt.empCharge;
+        this.p1.x = pkt.p1.x;
+        this.p1.y = pkt.p1.y;
+        this.p1.firing = pkt.p1.firing;
+        this.p1.score = pkt.p1.score;
+        this.p1.qtePressed = pkt.p1.qtePressed;
+        this.p2.x = this.guestLocalX;
+        this.p2.y = this.guestLocalY;
+        this.p2.firing = this.guestLocalFiring;
+        this.p2.score = pkt.p2.score;
+        this.p2.qtePressed = pkt.p2.qtePressed;
+        this.sync.multiplier = pkt.sync.multiplier;
+        this.sync.charge = pkt.sync.charge;
+        this.sync.electricTimer = pkt.sync.electricTimer;
+        this.sync.totalSyncTriggers = pkt.sync.totalSyncTriggers;
+        this.qte = { ...this.qte, ...pkt.qte };
+        this.enemies.syncFromSnapshot(pkt.enemies, pkt.projectiles);
+        this.world.aimTurrets(this.p1.x, this.p1.y, this.p2.x, this.p2.y);
+      } else if (pkt.type === 'host_end') {
+        this.phase = pkt.victory ? 'victory' : 'gameover';
+        this.hud.setPhase(this.phase);
+        this.hud.showEndScreen(pkt.victory, pkt.totalScore, pkt.accuracyPct, pkt.syncCount, pkt.qteSuccess, pkt.qteTotal);
+      } else if (pkt.type === 'host_menu') {
+        this.returnToMenu();
+      }
+    }
+  }
+
+  private loop = (now: number): void => {
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+
+    if (this.phase === 'playing' && this.cutsceneMode !== 'none') {
+      this.elapsed += dt;
+      this.cutsceneTimer += dt;
+      this.cutsceneFxTimer -= dt;
+      const t = Math.min(1, this.cutsceneTimer / this.cutsceneDuration);
+
+      if (this.cutsceneMode === 'intro') {
+        if (this.cutsceneFxTimer <= 0) {
+          this.cutsceneFxTimer = 0.45;
+          const bx = (Math.random() - 0.5) * 18;
+          const by = 2 + Math.random() * 8;
+          const bz = -18 - Math.random() * 35;
+          this.particles.spawnExplosion(new THREE.Vector3(bx, by, bz), Math.random() < 0.5 ? 0xff003c : 0xffbe0b, 16, 1.8);
+          sound.playExplosion(false);
+        }
+        if (t > 0.62) {
+          this.cineCaption.textContent = 'VALKYRIE-X MELUNCUR — LINDUNGI INTI EMP!';
+        }
+      } else if (this.cutsceneMode === 'trans-1-2') {
+        if (!this.cutsceneSwapped && t >= 0.52) {
+          this.cutsceneSwapped = true;
+          this.stageId = 2;
+          this.world.buildStage(2);
+          this.cineCaption.textContent = 'MENDARAT DI JALAN TOL LAYANG (SKYWAY)!';
+        }
+      } else if (this.cutsceneMode === 'trans-2-3') {
+        if (!this.cutsceneSwapped && t >= 0.52) {
+          this.cutsceneSwapped = true;
+          this.stageId = 3;
+          this.world.buildStage(3);
+          this.cineCaption.textContent = 'MEMASUKI TEROWONGAN BIO-REAKTOR!';
+        }
+      } else if (this.cutsceneMode === 'trans-3-4') {
+        if (!this.cutsceneSwapped && t >= 0.52) {
+          this.cutsceneSwapped = true;
+          this.stageId = 4;
+          this.world.buildStage(4);
+          this.cineCaption.textContent = 'TIBA DI PUNCAK MENARA HIVE-9!';
+        }
+        if (this.cutsceneFxTimer <= 0) {
+          this.cutsceneFxTimer = 0.45;
+          this.particles.spawnExplosion(new THREE.Vector3((Math.random() - 0.5) * 14, 1, -24), 0xff003c, 12, 1.4);
+        }
+      } else if (this.cutsceneMode === 'boss-intro') {
+        if (this.cutsceneFxTimer <= 0) {
+          this.cutsceneFxTimer = 0.65;
+          this.particles.spawnExplosion(
+            new THREE.Vector3((Math.random() - 0.5) * 10, 4 + Math.random() * 4, -26 - Math.random() * 8),
+            0xff003c,
+            14,
+            1.4
+          );
+          this.world.triggerShake(0.35);
+        }
+        this.enemies.update(dt, true);
+      } else if (this.cutsceneMode === 'victory-outro') {
+        if (this.cutsceneFxTimer <= 0) {
+          this.cutsceneFxTimer = 0.4;
+          const col = Math.random() < 0.5 ? 0x00f3ff : 0x00ff88;
+          this.particles.spawnExplosion(
+            new THREE.Vector3((Math.random() - 0.5) * 28, 6 + Math.random() * 16, -24 - Math.random() * 30),
+            col,
+            22,
+            1.8
+          );
+        }
+      }
+
+      this.particles.update(dt);
+      this.world.updateCutscene(this.cutsceneMode, t, dt, this.elapsed);
+
+      if (this.cutsceneTimer >= this.cutsceneDuration) {
+        this.finishCutscene();
+      }
+    } else if (this.phase === 'playing' && this.net.role === 'guest') {
+      // Online Guest (P2): stream local Mouse/Fire/QTE input to Host & render synced 3D world
+      this.elapsed += dt;
+      this.net.send({
+        type: 'guest_input',
+        x: this.guestLocalX,
+        y: this.guestLocalY,
+        firing: this.guestLocalFiring,
+        qtePressed: this.guestLocalQte,
+      });
+      this.p2.x = this.guestLocalX;
+      this.p2.y = this.guestLocalY;
+      this.p2.firing = this.guestLocalFiring;
+      this.enemies.updateVisualsOnly(dt);
+      this.particles.update(dt);
+      this.world.update(dt, this.elapsed);
+
+      const boss = this.enemies.getBoss();
+      const bossRatio = boss ? boss.hp / boss.maxHp : null;
+      this.hud.update(
+        dt,
+        this.stageId,
+        this.hull,
+        this.empCharge,
+        bossRatio,
+        this.p1,
+        this.p2,
+        { ...this.sync, multiplier: Math.floor(this.sync.multiplier) },
+        this.qte
+      );
+    } else if (this.phase === 'playing') {
+      this.elapsed += dt;
+      this.input.update(dt);
+      this.world.aimTurrets(this.p1.x, this.p1.y, this.p2.active ? this.p2.x : this.p1.x, this.p2.active ? this.p2.y : this.p1.y);
+
+      this.updatePlayerWeapon(this.p1, dt);
+      this.updatePlayerWeapon(this.p2, dt);
+
+      if (this.shockShieldTimer > 0) this.shockShieldTimer = Math.max(0, this.shockShieldTimer - dt);
+
+      if (this.sync.electricTimer > 0) {
+        this.sync.electricTimer = Math.max(0, this.sync.electricTimer - dt);
+      } else {
+        this.sync.charge = Math.max(0, this.sync.charge - 4 * dt);
+        if (this.sync.charge === 0 && this.sync.multiplier > 1) {
+          this.sync.multiplier = Math.max(1, this.sync.multiplier - dt * 0.1);
+        }
+      }
+
+      if (this.qte.active) {
+        this.qte.timer -= dt;
+        if (this.qte.timer <= 0) {
+          this.resolveQte(false);
+        }
+      }
+
+      this.updateStageDirector(dt);
+      this.enemies.update(dt, this.shockShieldTimer > 0);
+      this.particles.update(dt);
+      this.world.update(dt, this.elapsed);
+
+      const boss = this.enemies.getBoss();
+      const bossRatio = boss ? boss.hp / boss.maxHp : null;
+
+      this.hud.update(
+        dt,
+        this.stageId,
+        this.hull,
+        this.empCharge,
+        bossRatio,
+        this.p1,
+        this.p2,
+        { ...this.sync, multiplier: Math.floor(this.sync.multiplier) },
+        this.qte
+      );
+
+      // Host authoritative state broadcast (~24 Hz)
+      if (this.net.role === 'host' && this.net.connected) {
+        this.netSyncTimer -= dt;
+        if (this.netSyncTimer <= 0) {
+          this.netSyncTimer = 0.042;
+          const snap = this.enemies.getSnapshots();
+          this.net.send({
+            type: 'host_state',
+            stageId: this.stageId,
+            hull: this.hull,
+            empCharge: this.empCharge,
+            bossHpRatio: bossRatio,
+            p1: { x: this.p1.x, y: this.p1.y, firing: this.p1.firing, score: this.p1.score, qtePressed: this.p1.qtePressed },
+            p2: { x: this.p2.x, y: this.p2.y, firing: this.p2.firing, score: this.p2.score, qtePressed: this.p2.qtePressed },
+            sync: {
+              multiplier: Math.floor(this.sync.multiplier),
+              charge: this.sync.charge,
+              electricTimer: this.sync.electricTimer,
+              totalSyncTriggers: this.sync.totalSyncTriggers,
+            },
+            qte: {
+              active: this.qte.active,
+              title: this.qte.title,
+              actionText: this.qte.actionText,
+              effectType: this.qte.effectType,
+              timer: this.qte.timer,
+              maxTimer: this.qte.maxTimer,
+            },
+            enemies: snap.enemies,
+            projectiles: snap.projectiles,
+          });
+        }
+      }
+    } else {
+      // Gentle background motion on title/pause
+      this.elapsed += dt * 0.4;
+      this.world.update(dt * 0.4, this.elapsed);
+    }
+
+    this.world.render();
+    requestAnimationFrame(this.loop);
+  };
+}

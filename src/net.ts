@@ -1,0 +1,214 @@
+import Peer, { DataConnection } from 'peerjs';
+import { EnemyKind, StageId } from './types';
+
+export type NetRole = 'offline' | 'host' | 'guest';
+
+export interface GuestInputPacket {
+  type: 'guest_input';
+  x: number;
+  y: number;
+  firing: boolean;
+  qtePressed: boolean;
+}
+
+export interface EnemySnapshot {
+  id: number;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  maxHp: number;
+  latched: boolean;
+}
+
+export interface ProjectileSnapshot {
+  id: number;
+  kind: 'web' | 'missile';
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface HostStatePacket {
+  type: 'host_state';
+  stageId: StageId;
+  hull: number;
+  empCharge: number;
+  bossHpRatio: number | null;
+  p1: { x: number; y: number; firing: boolean; score: number; qtePressed: boolean };
+  p2: { x: number; y: number; firing: boolean; score: number; qtePressed: boolean };
+  sync: { multiplier: number; charge: number; electricTimer: number; totalSyncTriggers: number };
+  qte: {
+    active: boolean;
+    title: string;
+    actionText: string;
+    effectType: 'nitro' | 'shock' | 'emp';
+    timer: number;
+    maxTimer: number;
+  };
+  enemies: EnemySnapshot[];
+  projectiles: ProjectileSnapshot[];
+}
+
+export type HostEventPacket =
+  | { type: 'host_start' }
+  | { type: 'host_stage'; stageId: StageId; showBanner: boolean }
+  | { type: 'host_cutscene'; mode: 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4'; durationSec: number }
+  | { type: 'host_cutscene_end' }
+  | { type: 'host_fx'; fx: 'hit' | 'nitro' | 'shock'; durationMs: number }
+  | { type: 'host_explosion'; x: number; y: number; z: number; color: number; count: number; scale: number }
+  | { type: 'host_bolt'; playerId: 1 | 2; tx: number; ty: number; tz: number; electric: boolean }
+  | { type: 'host_end'; victory: boolean; totalScore: number; accuracyPct: number; syncCount: number; qteSuccess: number; qteTotal: number }
+  | { type: 'host_menu' };
+
+export type NetPacket = GuestInputPacket | HostStatePacket | HostEventPacket;
+
+const PEER_PREFIX = 'neon-overdrive-swarm-';
+
+export class NetManager {
+  private peer: Peer | null = null;
+  private conn: DataConnection | null = null;
+  public role: NetRole = 'offline';
+  public roomCode = '';
+  public connected = false;
+
+  public onStatus?: (text: string, isReady: boolean, isError?: boolean) => void;
+  public onPacket?: (packet: NetPacket) => void;
+  public onPeerConnected?: () => void;
+  public onDisconnect?: () => void;
+
+  private generateCode(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 4; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return `NV-${out}`;
+  }
+
+  private normalizeCode(raw: string): string {
+    return raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  }
+
+  public createRoom(): void {
+    this.disconnect();
+    this.role = 'host';
+    this.roomCode = this.generateCode();
+    const peerId = `${PEER_PREFIX}${this.roomCode}`;
+
+    this.onStatus?.('Menghubungkan ke server room...', false);
+
+    try {
+      this.peer = new Peer(peerId);
+    } catch {
+      this.onStatus?.('Gagal menginisialisasi WebRTC/PeerJS.', false, true);
+      return;
+    }
+
+    this.peer.on('open', () => {
+      this.onStatus?.(`Room siap! Menunggu Pemain 2 bergabung...`, false);
+    });
+
+    this.peer.on('connection', (conn) => {
+      if (this.conn) {
+        conn.close();
+        return;
+      }
+      this.conn = conn;
+      this.setupConnection(conn);
+    });
+
+    this.peer.on('error', (err) => {
+      this.onStatus?.(`Koneksi error: ${err.type}`, false, true);
+    });
+  }
+
+  public joinRoom(rawCode: string): void {
+    const code = this.normalizeCode(rawCode);
+    if (!code || code.length < 4) {
+      this.onStatus?.('Masukkan kode room yang valid (contoh: NV-4K2P).', false, true);
+      return;
+    }
+
+    this.disconnect();
+    this.role = 'guest';
+    this.roomCode = code.startsWith('NV-') ? code : `NV-${code}`;
+    const targetPeerId = `${PEER_PREFIX}${this.roomCode}`;
+
+    this.onStatus?.(`Menghubungkan ke room ${this.roomCode}...`, false);
+
+    try {
+      this.peer = new Peer();
+    } catch {
+      this.onStatus?.('Gagal menginisialisasi WebRTC/PeerJS.', false, true);
+      return;
+    }
+
+    this.peer.on('open', () => {
+      if (!this.peer) return;
+      const conn = this.peer.connect(targetPeerId, { reliable: true });
+      this.conn = conn;
+      this.setupConnection(conn);
+    });
+
+    this.peer.on('error', (err) => {
+      this.onStatus?.(`Tidak dapat terhubung ke ${this.roomCode} (${err.type}).`, false, true);
+    });
+  }
+
+  private setupConnection(conn: DataConnection): void {
+    conn.on('open', () => {
+      this.connected = true;
+      if (this.role === 'host') {
+        this.onStatus?.('Pemain 2 terhubung! Siap memulai permainan.', true);
+      } else {
+        this.onStatus?.(`Terhubung ke ${this.roomCode}! Menunggu Host memulai...`, true);
+      }
+      this.onPeerConnected?.();
+    });
+
+    conn.on('data', (data) => {
+      this.onPacket?.(data as NetPacket);
+    });
+
+    conn.on('close', () => {
+      this.connected = false;
+      this.onStatus?.('Koneksi dengan pemain lain terputus.', false, true);
+      this.onDisconnect?.();
+    });
+
+    conn.on('error', () => {
+      this.connected = false;
+      this.onStatus?.('Terjadi gangguan koneksi peer-to-peer.', false, true);
+    });
+  }
+
+  public send(packet: NetPacket): void {
+    if (this.conn && this.conn.open) {
+      this.conn.send(packet);
+    }
+  }
+
+  public disconnect(): void {
+    if (this.conn) {
+      try {
+        this.conn.close();
+      } catch {
+        // ignore
+      }
+      this.conn = null;
+    }
+    if (this.peer) {
+      try {
+        this.peer.destroy();
+      } catch {
+        // ignore
+      }
+      this.peer = null;
+    }
+    this.connected = false;
+    this.role = 'offline';
+    this.roomCode = '';
+  }
+}

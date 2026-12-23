@@ -1,0 +1,57 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$command = $argv[1] ?? 'list';
+$rootDir = __DIR__;
+$distDir = $rootDir . DIRECTORY_SEPARATOR . 'dist';
+$routerFile = $rootDir . DIRECTORY_SEPARATOR . 'router.php';
+
+$npmCmd = PHP_OS_FAMILY === 'Windows' ? 'npm.cmd' : 'npm';
+
+if ($command === 'serve') {
+    $host = '127.0.0.1';
+    $port = 8000;
+
+    foreach (array_slice($argv, 2) as $arg) {
+        if (str_starts_with($arg, '--host=')) {
+            $host = substr($arg, 7);
+        } elseif (str_starts_with($arg, '--port=')) {
+            $port = (int) substr($arg, 7);
+        }
+    }
+
+    if (!file_exists($distDir . DIRECTORY_SEPARATOR . 'index.html')) {
+        echo "   INFO  dist/index.html not found. Building game with Vite...\n\n";
+        $buildExit = 0;
+        passthru("{$npmCmd} run build", $buildExit);
+        if ($buildExit !== 0) {
+            fwrite(STDERR, "   ERROR  Build failed. Run '{$npmCmd} run build' manually to inspect errors.\n");
+            exit($buildExit);
+        }
+    }
+
+    $phpBin = escapeshellarg(PHP_BINARY);
+    $address = "{$host}:{$port}";
+    $escapedDocRoot = escapeshellarg($distDir);
+    $escapedRouter = escapeshellarg($routerFile);
+
+    echo "\n   INFO  Server running on [http://{$address}].\n\n";
+    echo "  Press Ctrl+C to stop the server\n\n";
+
+    $exitCode = 0;
+    passthru("{$phpBin} -S {$address} -t {$escapedDocRoot} {$escapedRouter}", $exitCode);
+    exit($exitCode);
+}
+
+if ($command === 'build') {
+    $exitCode = 0;
+    passthru("{$npmCmd} run build", $exitCode);
+    exit($exitCode);
+}
+
+echo "\nNeon Overdrive: Cyber Swarm (Artisan Runner)\n\n";
+echo "Available commands:\n";
+echo "  serve [--host=127.0.0.1] [--port=8000]  Serve the built game with PHP built-in server\n";
+echo "  build                                   Rebuild the Vite production bundle into dist/\n\n";
