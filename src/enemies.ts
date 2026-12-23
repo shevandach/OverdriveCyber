@@ -32,6 +32,14 @@ export interface EnemyProjectile {
   hp: number;
 }
 
+export interface PowerUpEntity {
+  id: number;
+  kind: 'repair' | 'emp-mini';
+  group: THREE.Group;
+  age: number;
+  baseX: number;
+}
+
 export interface EnemyCallbacks {
   onDamageHull: (amount: number) => void;
   onSpawnExplosion: (pos: THREE.Vector3, color: number, count?: number, scale?: number) => void;
@@ -45,6 +53,7 @@ export class EnemyManager {
   private cb: EnemyCallbacks;
   public enemies: EnemyEntity[] = [];
   public projectiles: EnemyProjectile[] = [];
+  public powerups: PowerUpEntity[] = [];
   public hitMeshes: THREE.Object3D[] = [];
 
   constructor(scene: THREE.Scene, cb: EnemyCallbacks) {
@@ -485,6 +494,55 @@ export class EnemyManager {
     }
   }
 
+  public spawnPowerUp(kind: 'repair' | 'emp-mini'): void {
+    const id = nextEntityId++;
+    const g = new THREE.Group();
+    const color = kind === 'repair' ? 0x00ff88 : 0x00f3ff;
+
+    const crateMat = new THREE.MeshStandardMaterial({
+      color: 0x0f1a24,
+      emissive: color,
+      emissiveIntensity: 0.45,
+      metalness: 0.7,
+      roughness: 0.25,
+    });
+    const crate = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), crateMat);
+    crate.userData = { powerupId: id };
+    g.add(crate);
+    this.hitMeshes.push(crate);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.25, 0.08, 8, 20),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    ring.userData = { powerupId: id };
+    g.add(ring);
+    this.hitMeshes.push(ring);
+
+    const baseX = (Math.random() - 0.5) * 11;
+    g.position.set(baseX, 3.6 + Math.random() * 1.6, -42);
+    this.scene.add(g);
+
+    this.powerups.push({
+      id,
+      kind,
+      group: g,
+      age: 0,
+      baseX,
+    });
+  }
+
+  public collectPowerUp(powerupId: number): { kind: 'repair' | 'emp-mini'; pos: THREE.Vector3 } | null {
+    const idx = this.powerups.findIndex((p) => p.id === powerupId);
+    if (idx === -1) return null;
+    const pu = this.powerups[idx];
+    const pos = pu.group.position.clone();
+    this.unregisterObjectMeshes(pu.group);
+    this.scene.remove(pu.group);
+    this.powerups.splice(idx, 1);
+    return { kind: pu.kind, pos };
+  }
+
   public clearAll(): void {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -497,6 +555,11 @@ export class EnemyManager {
       this.scene.remove(p.mesh);
     }
     this.projectiles = [];
+    for (const pu of this.powerups) {
+      this.unregisterObjectMeshes(pu.group);
+      this.scene.remove(pu.group);
+    }
+    this.powerups = [];
   }
 
   public getBoss(): EnemyEntity | undefined {
@@ -741,6 +804,22 @@ export class EnemyManager {
         this.unregisterObjectMeshes(p.mesh);
         this.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);
+      }
+    }
+
+    // Update shootable floating power-ups
+    for (let i = this.powerups.length - 1; i >= 0; i--) {
+      const pu = this.powerups[i];
+      pu.age += dt;
+      pu.group.position.z += 9.5 * dt;
+      pu.group.position.x = pu.baseX + Math.sin(pu.age * 2.4) * 1.4;
+      pu.group.position.y += Math.sin(pu.age * 4.5) * 0.4 * dt;
+      pu.group.children[0].rotation.y += dt * 2.2;
+      pu.group.children[1].rotation.z -= dt * 3.0;
+      if (pu.group.position.z > -2.2) {
+        this.unregisterObjectMeshes(pu.group);
+        this.scene.remove(pu.group);
+        this.powerups.splice(i, 1);
       }
     }
   }

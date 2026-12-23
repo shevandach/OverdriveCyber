@@ -18,6 +18,28 @@
       <!-- Damage / Shock / Nitro Screen Overlays -->
       <div id="fx-overlay"></div>
 
+      <!-- Subtle Corner Windshield Crack Overlay (thin & clear center) -->
+      <svg id="crack-overlay" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
+        <!-- Top-left corner hairline crack -->
+        <g fill="none" stroke="rgba(210, 240, 255, 0.72)" stroke-width="1.2" stroke-linecap="round">
+          <path d="M0,45 L58,82 L96,74 L140,115" />
+          <path d="M58,82 L48,136 L72,175" />
+          <path d="M96,74 L112,32" />
+          <!-- Top-right corner hairline crack -->
+          <path d="M1000,60 L930,96 L885,84 L852,126" />
+          <path d="M930,96 L948,148 L915,182" />
+          <!-- Bottom-left hairline crack -->
+          <path d="M0,515 L64,478 L112,494" />
+          <path d="M64,478 L52,430" />
+          <!-- Bottom-right hairline crack -->
+          <path d="M1000,520 L928,472 L878,488" />
+          <path d="M928,472 L944,424" />
+        </g>
+      </svg>
+
+      <!-- Subtle Power-Up Pickup Toast -->
+      <div id="pickup-toast" class="hidden"></div>
+
       <!-- Cinematic Cutscene Letterbox Overlay -->
       <div id="cutscene-overlay" class="hidden">
         <div class="cine-bar top"></div>

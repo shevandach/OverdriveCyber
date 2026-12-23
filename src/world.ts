@@ -150,19 +150,20 @@ export class WorldScene {
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 340);
     this.camera.position.set(0, 2.3, 0);
 
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.22;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // Half-resolution bloom pass significantly boosts FPS on laptops with integrated GPUs
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.9,
-      0.48,
-      0.24
+      new THREE.Vector2(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2)),
+      0.75,
+      0.42,
+      0.28
     );
     this.composer.addPass(this.bloomPass);
 
@@ -320,8 +321,8 @@ export class WorldScene {
     this.empWave.position.set(0, 6, -18);
     this.scene.add(this.empWave);
 
-    // Rain particle system
-    const rainCount = 1100;
+    // Rain particle system (optimized count for smooth 60 FPS)
+    const rainCount = 450;
     this.rainPositions = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
       this.rainPositions[i * 3] = (Math.random() - 0.5) * 52;
@@ -395,6 +396,7 @@ export class WorldScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.bloomPass.setSize(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2));
   };
 
   public buildStage(stageId: StageId): void {

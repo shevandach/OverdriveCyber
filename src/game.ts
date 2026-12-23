@@ -16,6 +16,9 @@ export class NeonOverdriveGame {
   private input: InputManager;
   private net = new NetManager();
   private netSyncTimer = 0;
+  private guestSendTimer = 0;
+  private lastSentGuestFiring = false;
+  private lastSentGuestQte = false;
   private guestLocalX = 0.58;
   private guestLocalY = 0.48;
   private guestLocalFiring = false;
@@ -29,6 +32,11 @@ export class NeonOverdriveGame {
   private empCharge = 0;
   private hull = 100;
   private shockShieldTimer = 0;
+  private powerUpTimer = 18;
+  private crackOverlay = document.getElementById('crack-overlay')!;
+  private pickupToast = document.getElementById('pickup-toast')!;
+  private crackTimeout: number | null = null;
+  private toastTimeout: number | null = null;
 
   private cutsceneMode: 'none' | 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4' = 'none';
   private cutsceneTimer = 0;
@@ -365,34 +373,40 @@ export class NeonOverdriveGame {
       this.cineCaption.textContent = 'SINYAL HIVE-9 MENGAMBIL ALIH KOTA...';
       this.enemies.spawnByteSwarm(5);
       sound.playExplosion(true);
+      sound.speakWarning('HIVE 9 signal detected. Valkyrie X deploying.');
     } else if (mode === 'trans-1-2') {
       this.cineKicker.textContent = 'NITRO BOOST AKTIF';
       this.cineCaption.textContent = 'MELOMPATI JEMBATAN MENUJU JALAN TOL LAYANG (SKYWAY)...';
       this.enemies.clearAll();
       this.world.triggerNitro();
       sound.playOverdrive('nitro');
+      sound.speakWarning('Nitro boost engaged.');
     } else if (mode === 'trans-2-3') {
       this.cineKicker.textContent = 'KECEPATAN PENUH';
       this.cineCaption.textContent = 'MENEMBUS GERBANG TEROWONGAN BIO-REAKTOR...';
       this.enemies.clearAll();
       this.world.triggerNitro();
       sound.playOverdrive('nitro');
+      sound.speakWarning('Entering bio reactor tunnel.');
     } else if (mode === 'trans-3-4') {
       this.cineKicker.textContent = 'REAKTOR KRITIS';
       this.cineCaption.textContent = 'MELUNCUR KE PUNCAK MENARA HIVE-9...';
       this.enemies.clearAll();
       this.world.triggerNitro();
       sound.playOverdrive('nitro');
+      sound.speakWarning('Reactor critical. Launching to rooftop.');
     } else if (mode === 'boss-intro') {
       this.cineKicker.textContent = 'PERINGATAN ANCAMAN TINGKAT OMEGA';
       this.cineCaption.textContent = 'CENTIPEDE TITAN MUNCUL!';
       sound.setIntensity('boss');
       sound.playQteAlert();
+      sound.speakWarning('Warning. Omega threat detected. Centipede Titan.');
     } else if (mode === 'victory-outro') {
       this.cineKicker.textContent = 'INTI EMP 100% DIAKTIFKAN';
       this.cineCaption.textContent = 'SINYAL HIVE-9 TERPUTUS — NEO-VERIDIA SELAMAT!';
       this.enemies.clearAll();
       sound.playOverdrive('emp');
+      sound.speakWarning('EMP detonated. HIVE 9 signal terminated. Neo Veridia is saved.');
     }
   }
 
@@ -520,6 +534,7 @@ export class NeonOverdriveGame {
       onFail,
     };
     sound.playQteAlert();
+    sound.speakWarning(`Warning. ${title.replace(/[^a-zA-Z0-9 ]/g, '')}. Press Overdrive.`);
   }
 
   private resolveQte(success: boolean): void {
@@ -552,12 +567,29 @@ export class NeonOverdriveGame {
     }
   }
 
+  private showPickupToast(text: string, isEmp: boolean): void {
+    this.pickupToast.textContent = text;
+    this.pickupToast.classList.toggle('emp', isEmp);
+    this.pickupToast.classList.remove('hidden');
+    if (this.toastTimeout !== null) window.clearTimeout(this.toastTimeout);
+    this.toastTimeout = window.setTimeout(() => {
+      this.pickupToast.classList.add('hidden');
+    }, 1800);
+  }
+
   private damageHull(amount: number): void {
     if (this.phase !== 'playing' || this.shockShieldTimer > 0) return;
     this.hull = Math.max(0, this.hull - amount);
     this.world.triggerShake(0.45);
     this.hud.flashFx('hit', 220);
     sound.playHullHit();
+
+    // Subtle corner windshield hairline cracks
+    this.crackOverlay.classList.add('show');
+    if (this.crackTimeout !== null) window.clearTimeout(this.crackTimeout);
+    this.crackTimeout = window.setTimeout(() => {
+      this.crackOverlay.classList.remove('show');
+    }, 1300);
 
     if (this.hull <= 0) {
       this.endGame(false);
@@ -615,15 +647,34 @@ export class NeonOverdriveGame {
     if (hits.length > 0) {
       const hitObj = hits[0].object;
       targetPoint = hits[0].point.clone();
-      const { enemyId, isWeakPoint, projectileId } = hitObj.userData as {
+      const { enemyId, isWeakPoint, projectileId, powerupId } = hitObj.userData as {
         enemyId?: number;
         isWeakPoint?: boolean;
         projectileId?: number;
+        powerupId?: number;
       };
 
       const dmg = electric ? 1.8 : 1.0;
 
-      if (projectileId !== undefined) {
+      if (powerupId !== undefined) {
+        const pu = this.enemies.collectPowerUp(powerupId);
+        if (pu) {
+          p.shotsHit++;
+          sound.playPowerUp();
+          this.particles.spawnExplosion(pu.pos, pu.kind === 'repair' ? 0x00ff88 : 0x00f3ff, 14, 1.1);
+          if (pu.kind === 'repair') {
+            this.hull = Math.min(100, this.hull + 20);
+            this.showPickupToast('+20% HULL REPAIRED', false);
+            sound.speakWarning('Hull repaired.');
+          } else {
+            this.enemies.clearAllNonBoss(true);
+            this.hud.flashFx('nitro', 320);
+            this.showPickupToast('MINI EMP ACTIVATED!', true);
+            sound.speakWarning('Mini EMP activated.');
+          }
+          p.score += 300;
+        }
+      } else if (projectileId !== undefined) {
         const res = this.enemies.damageProjectile(projectileId, dmg);
         if (res.hit) {
           p.shotsHit++;
@@ -677,7 +728,15 @@ export class NeonOverdriveGame {
   private updateStageDirector(dt: number): void {
     this.stageTimer += dt;
     this.spawnTimer -= dt;
+    this.powerUpTimer -= dt;
     const cfg = STAGES[this.stageId];
+
+    // Periodically spawn a shootable Repair Hull or Mini EMP bonus crate
+    if (this.powerUpTimer <= 0 && !this.qte.active) {
+      this.powerUpTimer = 20 + Math.random() * 8;
+      const kind = this.hull < 75 ? (Math.random() < 0.72 ? 'repair' : 'emp-mini') : Math.random() < 0.5 ? 'repair' : 'emp-mini';
+      this.enemies.spawnPowerUp(kind);
+    }
 
     if (this.stageId === 1) {
       // Stage 1: Night Market — Byte-Swarm & Volt-Spider + Bridge Jump QTE
@@ -1000,15 +1059,24 @@ export class NeonOverdriveGame {
         this.finishCutscene();
       }
     } else if (this.phase === 'playing' && this.net.role === 'guest') {
-      // Online Guest (P2): stream local Mouse/Fire/QTE input to Host & render synced 3D world
+      // Online Guest (P2): throttle input stream (~20 Hz or immediately on fire/QTE change)
       this.elapsed += dt;
-      this.net.send({
-        type: 'guest_input',
-        x: this.guestLocalX,
-        y: this.guestLocalY,
-        firing: this.guestLocalFiring,
-        qtePressed: this.guestLocalQte,
-      });
+      this.guestSendTimer -= dt;
+      const stateChanged =
+        this.guestLocalFiring !== this.lastSentGuestFiring ||
+        this.guestLocalQte !== this.lastSentGuestQte;
+      if (stateChanged || this.guestSendTimer <= 0) {
+        this.guestSendTimer = 0.05;
+        this.lastSentGuestFiring = this.guestLocalFiring;
+        this.lastSentGuestQte = this.guestLocalQte;
+        this.net.send({
+          type: 'guest_input',
+          x: this.guestLocalX,
+          y: this.guestLocalY,
+          firing: this.guestLocalFiring,
+          qtePressed: this.guestLocalQte,
+        });
+      }
       this.p2.x = this.guestLocalX;
       this.p2.y = this.guestLocalY;
       this.p2.firing = this.guestLocalFiring;
@@ -1075,11 +1143,11 @@ export class NeonOverdriveGame {
         this.qte
       );
 
-      // Host authoritative state broadcast (~24 Hz)
+      // Host authoritative state broadcast (~18 Hz)
       if (this.net.role === 'host' && this.net.connected) {
         this.netSyncTimer -= dt;
         if (this.netSyncTimer <= 0) {
-          this.netSyncTimer = 0.042;
+          this.netSyncTimer = 0.055;
           const snap = this.enemies.getSnapshots();
           this.net.send({
             type: 'host_state',

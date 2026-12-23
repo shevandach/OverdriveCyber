@@ -2,8 +2,6 @@ import * as THREE from 'three';
 
 interface Bolt {
   mesh: THREE.Mesh;
-  start: THREE.Vector3;
-  end: THREE.Vector3;
   life: number;
   maxLife: number;
 }
@@ -26,22 +24,44 @@ export class ParticleSystem {
   private sparks: Spark[] = [];
   private arcs: LightningArc[] = [];
 
-  private boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 6);
+  private boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5);
   private sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  private boltMats = new Map<number, THREE.MeshBasicMaterial>();
+  private sparkMats = new Map<number, THREE.MeshBasicMaterial>();
+  private arcMat = new THREE.LineBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.9 });
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.boltGeo.rotateX(Math.PI / 2);
   }
 
+  private getBoltMat(colorHex: number): THREE.MeshBasicMaterial {
+    let mat = this.boltMats.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this.boltMats.set(colorHex, mat);
+    }
+    return mat;
+  }
+
+  private getSparkMat(colorHex: number): THREE.MeshBasicMaterial {
+    let mat = this.sparkMats.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this.sparkMats.set(colorHex, mat);
+    }
+    return mat;
+  }
+
   public spawnPlasmaBolt(from: THREE.Vector3, to: THREE.Vector3, colorHex: number, electric: boolean): void {
+    // Hard cap active bolts to prevent stutter during 2P full-auto fire
+    if (this.bolts.length > 28) {
+      const oldest = this.bolts.shift()!;
+      this.scene.remove(oldest.mesh);
+    }
+
     const dist = from.distanceTo(to);
-    const mat = new THREE.MeshBasicMaterial({
-      color: electric ? 0xffbe0b : colorHex,
-      transparent: true,
-      opacity: 0.95,
-    });
-    const mesh = new THREE.Mesh(this.boltGeo, mat);
+    const mesh = new THREE.Mesh(this.boltGeo, this.getBoltMat(electric ? 0xffbe0b : colorHex));
     mesh.scale.set(electric ? 1.5 : 1, electric ? 1.5 : 1, Math.max(1, dist));
     mesh.position.copy(from).lerp(to, 0.5);
     mesh.lookAt(to);
@@ -49,23 +69,19 @@ export class ParticleSystem {
 
     this.bolts.push({
       mesh,
-      start: from.clone(),
-      end: to.clone(),
-      life: 0.09,
-      maxLife: 0.09,
+      life: 0.08,
+      maxLife: 0.08,
     });
   }
 
-  public spawnExplosion(pos: THREE.Vector3, colorHex: number, count = 14, scale = 1): void {
-    for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? 0xffbe0b : colorHex,
-        transparent: true,
-        opacity: 1,
-      });
+  public spawnExplosion(pos: THREE.Vector3, colorHex: number, count = 10, scale = 1): void {
+    // Cap total sparks for consistent 60 FPS on laptops
+    const allowed = Math.min(count, Math.max(0, 72 - this.sparks.length));
+    for (let i = 0; i < allowed; i++) {
+      const mat = this.getSparkMat(i % 3 === 0 ? 0xffbe0b : colorHex);
       const mesh = new THREE.Mesh(this.sparkGeo, mat);
       mesh.position.copy(pos);
-      mesh.scale.setScalar(scale * (0.6 + Math.random() * 0.9));
+      mesh.scale.setScalar(scale * (0.65 + Math.random() * 0.75));
       this.scene.add(mesh);
 
       const vel = new THREE.Vector3(
@@ -76,15 +92,16 @@ export class ParticleSystem {
       this.sparks.push({
         mesh,
         vel,
-        life: 0.35 + Math.random() * 0.3,
-        maxLife: 0.65,
+        life: 0.28 + Math.random() * 0.22,
+        maxLife: 0.5,
       });
     }
   }
 
   public spawnLightningArc(from: THREE.Vector3, to: THREE.Vector3): void {
+    if (this.arcs.length > 8) return;
     const pts: THREE.Vector3[] = [];
-    const segments = 6;
+    const segments = 5;
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
       const p = new THREE.Vector3().lerpVectors(from, to, t);
@@ -96,10 +113,9 @@ export class ParticleSystem {
       pts.push(p);
     }
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    const mat = new THREE.LineBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 1 });
-    const line = new THREE.Line(geo, mat);
+    const line = new THREE.Line(geo, this.arcMat);
     this.scene.add(line);
-    this.arcs.push({ line, life: 0.14 });
+    this.arcs.push({ line, life: 0.12 });
   }
 
   public update(dt: number): void {
@@ -108,10 +124,11 @@ export class ParticleSystem {
       b.life -= dt;
       if (b.life <= 0) {
         this.scene.remove(b.mesh);
-        (b.mesh.material as THREE.Material).dispose();
         this.bolts.splice(i, 1);
       } else {
-        (b.mesh.material as THREE.MeshBasicMaterial).opacity = b.life / b.maxLife;
+        const s = b.life / b.maxLife;
+        b.mesh.scale.x = s * 1.1;
+        b.mesh.scale.y = s * 1.1;
       }
     }
 
@@ -124,10 +141,10 @@ export class ParticleSystem {
       s.mesh.rotation.y += 8 * dt;
       if (s.life <= 0) {
         this.scene.remove(s.mesh);
-        (s.mesh.material as THREE.Material).dispose();
         this.sparks.splice(i, 1);
       } else {
-        (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, s.life / 0.25);
+        const k = Math.max(0.1, s.life / s.maxLife);
+        s.mesh.scale.multiplyScalar(0.96 + 0.04 * k);
       }
     }
 
@@ -137,27 +154,17 @@ export class ParticleSystem {
       if (a.life <= 0) {
         this.scene.remove(a.line);
         a.line.geometry.dispose();
-        (a.line.material as THREE.Material).dispose();
         this.arcs.splice(i, 1);
-      } else {
-        (a.line.material as THREE.LineBasicMaterial).opacity = a.life / 0.14;
       }
     }
   }
 
   public clear(): void {
-    for (const b of this.bolts) {
-      this.scene.remove(b.mesh);
-      (b.mesh.material as THREE.Material).dispose();
-    }
-    for (const s of this.sparks) {
-      this.scene.remove(s.mesh);
-      (s.mesh.material as THREE.Material).dispose();
-    }
+    for (const b of this.bolts) this.scene.remove(b.mesh);
+    for (const s of this.sparks) this.scene.remove(s.mesh);
     for (const a of this.arcs) {
       this.scene.remove(a.line);
       a.line.geometry.dispose();
-      (a.line.material as THREE.Material).dispose();
     }
     this.bolts = [];
     this.sparks = [];

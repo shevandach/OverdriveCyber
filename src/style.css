@@ -62,6 +62,46 @@ body,
   background: rgba(255, 190, 11, 0.12);
 }
 
+/* Subtle Thin Corner Windshield Cracks */
+#crack-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+  opacity: 0;
+  transition: opacity 0.9s ease-out;
+}
+
+#crack-overlay.show {
+  opacity: 0.42;
+  transition: opacity 0.06s ease-in;
+}
+
+#pickup-toast {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 7px 18px;
+  border-radius: 6px;
+  background: rgba(10, 18, 28, 0.85);
+  border: 1px solid #00ff88;
+  color: #b7ebd2;
+}
+
+#pickup-toast.emp {
+  border-color: #00f3ff;
+  color: #a8f4ff;
+}
+
 /* Cinematic Cutscene Letterbox */
 #cutscene-overlay {
   position: fixed;
