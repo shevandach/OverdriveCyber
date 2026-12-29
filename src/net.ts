@@ -1,5 +1,5 @@
 import Peer, { DataConnection } from 'peerjs';
-import { EnemyKind, StageId } from './types';
+import { ArcId, EnemyKind, StageId } from './types';
 
 export type NetRole = 'offline' | 'host' | 'guest';
 
@@ -9,6 +9,7 @@ export interface GuestInputPacket {
   y: number;
   firing: boolean;
   qtePressed: boolean;
+  blackoutTap?: boolean;
 }
 
 export interface EnemySnapshot {
@@ -32,10 +33,14 @@ export interface ProjectileSnapshot {
 
 export interface HostStatePacket {
   type: 'host_state';
+  arcId: ArcId;
   stageId: StageId;
   hull: number;
   empCharge: number;
   bossHpRatio: number | null;
+  bossPhase?: 1 | 2 | 3;
+  orbState?: { active: boolean; hpRatio: number; timer: number; coilStage: number };
+  blackout?: { active: boolean; key: string; progress: number };
   p1: { x: number; y: number; firing: boolean; score: number; qtePressed: boolean };
   p2: { x: number; y: number; firing: boolean; score: number; qtePressed: boolean };
   sync: { multiplier: number; charge: number; electricTimer: number; totalSyncTriggers: number };
@@ -52,8 +57,8 @@ export interface HostStatePacket {
 }
 
 export type HostEventPacket =
-  | { type: 'host_start' }
-  | { type: 'host_stage'; stageId: StageId; showBanner: boolean }
+  | { type: 'host_start'; arcId: ArcId }
+  | { type: 'host_stage'; arcId: ArcId; stageId: StageId; showBanner: boolean }
   | { type: 'host_cutscene'; mode: 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4'; durationSec: number }
   | { type: 'host_cutscene_end' }
   | { type: 'host_fx'; fx: 'hit' | 'nitro' | 'shock'; durationMs: number }

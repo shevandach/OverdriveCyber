@@ -353,8 +353,10 @@ export class NeonOverdriveGame {
     btnStartOnline.addEventListener('click', () => {
       if (this.net.role === 'host' && this.net.connected) {
         roomScreen.classList.add('hidden');
-        this.net.send({ type: 'host_start' });
-        this.startGame(true);
+        document.getElementById('screen-mode')!.classList.add('hidden');
+        document.getElementById('screen-title')!.classList.add('hidden');
+        this.net.send({ type: 'host_start', arcId: this.activeArc });
+        this.startGame(true, this.activeArc);
       }
     });
 
@@ -418,14 +420,8 @@ export class NeonOverdriveGame {
 
     this.p1 = this.createPlayer(1, true, 0x00f3ff);
     this.p2 = this.createPlayer(2, twoPlayers, 0xff00e5);
-    // Re-bind input references
-    this.input = new InputManager(this.p1, this.p2, {
-      onCool: (pid) => this.handleActiveCool(pid),
-      onQtePress: (pid) => this.handleQtePress(pid),
-      onP2Join: () => this.enableP2DropIn(),
-      onPauseToggle: () => this.togglePause(),
-      onMuteToggle: () => this.toggleMute(),
-    });
+    // Reuse InputManager instance — prevents duplicate window event listener leaks on replay!
+    this.input.setPlayers(this.p1, this.p2);
 
     this.hull = 100;
     this.empCharge = 0;
@@ -470,6 +466,18 @@ export class NeonOverdriveGame {
 
   private advanceBlackoutClear(): void {
     if (!this.blackoutActive) return;
+    if (this.net.role === 'guest') {
+      this.net.send({
+        type: 'guest_input',
+        x: this.guestLocalX,
+        y: this.guestLocalY,
+        firing: this.guestLocalFiring,
+        qtePressed: this.guestLocalQte,
+        blackoutTap: true,
+      });
+      sound.playHit(true);
+      return;
+    }
     const step = this.p2.active ? 7.5 : 11;
     this.blackoutProgress = Math.min(100, this.blackoutProgress + step);
     this.blackoutBarFill.style.width = `${Math.round(this.blackoutProgress)}%`;
@@ -578,6 +586,9 @@ export class NeonOverdriveGame {
     this.cutsceneOverlay.classList.add('hidden');
     this.cliffhangerCard.classList.add('hidden');
     this.world.resetCamera();
+    if (this.net.role === 'host' && this.net.connected) {
+      this.net.send({ type: 'host_cutscene_end' });
+    }
 
     if (endedMode === 'intro') {
       this.enemies.clearAll();
@@ -1074,6 +1085,9 @@ export class NeonOverdriveGame {
         if (pkt.qtePressed && this.qte.active) {
           this.handleQtePress(2);
         }
+        if (pkt.blackoutTap && this.blackoutActive) {
+          this.advanceBlackoutClear();
+        }
       }
       return;
     }
@@ -1081,20 +1095,25 @@ export class NeonOverdriveGame {
     if (this.net.role === 'guest') {
       if (pkt.type === 'host_start') {
         document.getElementById('screen-room')!.classList.add('hidden');
+        document.getElementById('screen-mode')!.classList.add('hidden');
+        document.getElementById('screen-arc')!.classList.add('hidden');
+        document.getElementById('screen-title')!.classList.add('hidden');
+        this.activeArc = pkt.arcId;
         sound.startMusic();
         this.enemies.clearAll();
         this.particles.clear();
         this.world.resetEmpWave();
-        this.world.buildStage(1);
+        this.world.buildStage(1, pkt.arcId);
         this.stageId = 1;
         this.p1.active = true;
         this.p2.active = true;
         this.phase = 'playing';
         this.hud.setPhase('playing');
       } else if (pkt.type === 'host_stage') {
+        this.activeArc = pkt.arcId;
         this.stageId = pkt.stageId;
-        this.world.buildStage(pkt.stageId);
-        if (pkt.showBanner) this.hud.showStageBanner(pkt.stageId);
+        this.world.buildStage(pkt.stageId, pkt.arcId);
+        if (pkt.showBanner) this.hud.showStageBanner(pkt.stageId, pkt.arcId);
         sound.setIntensity(pkt.stageId >= 3 ? 'boss' : 'normal');
       } else if (pkt.type === 'host_cutscene') {
         this.startCutscene(pkt.mode, pkt.durationSec);
@@ -1115,9 +1134,10 @@ export class NeonOverdriveGame {
         );
         this.world.triggerGunRecoil(pkt.playerId);
       } else if (pkt.type === 'host_state') {
-        if (this.stageId !== pkt.stageId) {
+        if (this.activeArc !== pkt.arcId || this.stageId !== pkt.stageId) {
+          this.activeArc = pkt.arcId;
           this.stageId = pkt.stageId;
-          this.world.buildStage(pkt.stageId);
+          this.world.buildStage(pkt.stageId, pkt.arcId);
         }
         this.hull = pkt.hull;
         this.empCharge = pkt.empCharge;
@@ -1136,7 +1156,30 @@ export class NeonOverdriveGame {
         this.sync.electricTimer = pkt.sync.electricTimer;
         this.sync.totalSyncTriggers = pkt.sync.totalSyncTriggers;
         this.qte = { ...this.qte, ...pkt.qte };
-        this.enemies.syncFromSnapshot(pkt.enemies, pkt.projectiles);
+
+        // Sync Phase 3 HIVE-9 Blackout overlay on Guest
+        if (pkt.blackout && pkt.blackout.active) {
+          this.blackoutActive = true;
+          this.blackoutKey = pkt.blackout.key;
+          this.blackoutProgress = pkt.blackout.progress;
+          this.blackoutKeyLabel.textContent = pkt.blackout.key;
+          this.blackoutBarFill.style.width = `${Math.round(pkt.blackout.progress)}%`;
+          this.blackoutOverlay.classList.remove('hidden');
+        } else if (this.blackoutActive) {
+          this.clearBlackout();
+        }
+
+        // Sync boss phase & Sparky orb bar on Guest
+        const boss = this.enemies.getBoss();
+        if (boss && pkt.bossPhase) boss.bossPhase = pkt.bossPhase;
+        if (boss && pkt.orbState) {
+          boss.orbActive = pkt.orbState.active;
+          boss.orbHp = pkt.orbState.hpRatio * (boss.orbMaxHp ?? 1);
+          boss.orbTimer = pkt.orbState.timer;
+          boss.sparkyStage = pkt.orbState.coilStage;
+        }
+
+        this.enemies.syncFromSnapshot(pkt.enemies, pkt.projectiles, pkt.arcId);
         this.world.aimTurrets(this.p1.x, this.p1.y, this.p2.x, this.p2.y);
       } else if (pkt.type === 'host_end') {
         this.phase = pkt.victory ? 'victory' : 'gameover';
@@ -1370,10 +1413,23 @@ export class NeonOverdriveGame {
           const snap = this.enemies.getSnapshots();
           this.net.send({
             type: 'host_state',
+            arcId: this.activeArc,
             stageId: this.stageId,
             hull: this.hull,
             empCharge: this.empCharge,
             bossHpRatio: bossRatio,
+            bossPhase: boss?.bossPhase,
+            orbState: orbState
+              ? {
+                  active: orbState.active,
+                  hpRatio: orbState.hpRatio,
+                  timer: orbState.timer,
+                  coilStage: orbState.coilStage,
+                }
+              : undefined,
+            blackout: this.blackoutActive
+              ? { active: true, key: this.blackoutKey, progress: this.blackoutProgress }
+              : { active: false, key: this.blackoutKey, progress: 0 },
             p1: { x: this.p1.x, y: this.p1.y, firing: this.p1.firing, score: this.p1.score, qtePressed: this.p1.qtePressed },
             p2: { x: this.p2.x, y: this.p2.y, firing: this.p2.firing, score: this.p2.score, qtePressed: this.p2.qtePressed },
             sync: {

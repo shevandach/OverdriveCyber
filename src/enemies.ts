@@ -1213,7 +1213,8 @@ export class EnemyManager {
 
   public syncFromSnapshot(
     enemiesSnap: { id: number; kind: EnemyKind; x: number; y: number; z: number; hp: number; maxHp: number; latched: boolean }[],
-    projSnap: { id: number; kind: 'web' | 'missile'; x: number; y: number; z: number }[]
+    projSnap: { id: number; kind: 'web' | 'missile'; x: number; y: number; z: number }[],
+    arcId: ArcId = 'cybercity'
   ): void {
     const aliveIds = new Set(enemiesSnap.map((s) => s.id));
     for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -1228,10 +1229,10 @@ export class EnemyManager {
     for (const s of enemiesSnap) {
       let existing = this.enemies.find((e) => e.id === s.id);
       if (!existing) {
-        if (s.kind === 'byte-swarm') this.spawnByteSwarm(1);
-        else if (s.kind === 'volt-spider') this.spawnVoltSpider();
-        else if (s.kind === 'mantis-ripper') this.spawnMantisRipper();
-        else if (s.kind === 'centipede-titan') this.spawnCentipedeTitan();
+        if (s.kind === 'byte-swarm') this.spawnByteSwarm(1, arcId);
+        else if (s.kind === 'volt-spider') this.spawnVoltSpider(arcId);
+        else if (s.kind === 'mantis-ripper') this.spawnMantisRipper(1, arcId);
+        else if (s.kind === 'centipede-titan') this.spawnCentipedeTitan(arcId, true);
         existing = this.enemies[this.enemies.length - 1];
         if (existing) existing.id = s.id;
       }

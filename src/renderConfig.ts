@@ -27,8 +27,8 @@ export const RENDER_CONFIG = {
   },
   planarReflection: {
     enabled: true,
-    /** 0.5 = half-res buffer (recommended for crisp 60 FPS on laptops) */
-    resolutionScale: 0.5,
+    /** 0.35 = ultra-smooth 60 FPS buffer for laptops with integrated GPUs */
+    resolutionScale: 0.35,
     reflectivity: 0.68,
     rippleSpeed: 1.8,
     rippleStrength: 0.0085,

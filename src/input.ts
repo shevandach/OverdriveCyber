@@ -24,6 +24,12 @@ export class InputManager {
     this.bindEvents();
   }
 
+  /** Re-bind player state references without leaking duplicate window listeners */
+  public setPlayers(p1: PlayerState, p2: PlayerState): void {
+    this.p1 = p1;
+    this.p2 = p2;
+  }
+
   private bindEvents(): void {
     window.addEventListener('pointermove', (e) => {
       this.p1.x = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
