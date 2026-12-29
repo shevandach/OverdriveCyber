@@ -130,12 +130,15 @@ export class NeonOverdriveGame {
       onEnemyDestroyed: (enemy) => this.handleEnemyDestroyed(enemy),
       onBossPhaseChange: (phase) => {
         sound.playQteAlert();
+        sound.playExplosion(true);
+        this.world.triggerShake(0.65);
+        this.hud.flashFx('hit', 360);
         if (phase === 2) {
-          this.showPickupToast('PHASE 2: HATI-HATI BOLA ENERGI!', true);
-          sound.speakWarning('Phase two. Energy sphere incoming.');
+          this.showPickupToast('DARAH FULL LAGI! FASE 2: SPARKY COIL MODE!', true);
+          sound.speakWarning('Warning. Boss regenerated. Phase two sparky coils activated.');
         } else if (phase === 3) {
-          this.showPickupToast('PHASE 3: GANGGUAN SINYAL HIVE-9!', true);
-          sound.speakWarning('Phase three. Signal blackout detected.');
+          this.showPickupToast('DARAH FULL LAGI! FASE 3: OVERDRIVE FINAL!', true);
+          sound.speakWarning('Warning. Final phase overdrive. Signal blackout detected.');
         }
       },
       onBijudamaStart: () => {
@@ -1325,12 +1328,22 @@ export class NeonOverdriveGame {
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
+
+      // Spawn cracking Sparky-style electric lightning arcs across coils into the charging orb!
+      if (boss && boss.orbActive && boss.orbMesh && boss.sparkyCoils && Math.random() < (boss.sparkyStage ?? 1) * 0.14) {
+        const cIdx = Math.floor(Math.random() * Math.min(3, boss.sparkyStage ?? 1));
+        const coilPos = boss.sparkyCoils[cIdx].getWorldPosition(new THREE.Vector3());
+        const orbPos = boss.orbMesh.getWorldPosition(new THREE.Vector3());
+        this.particles.spawnLightningArc(coilPos, orbPos);
+      }
+
       const orbState =
         boss && boss.orbActive
           ? {
               active: true,
               hpRatio: (boss.orbHp ?? 0) / (boss.orbMaxHp ?? 1),
               timer: boss.orbTimer ?? 0,
+              coilStage: boss.sparkyStage ?? 1,
             }
           : undefined;
 

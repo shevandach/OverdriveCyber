@@ -25,10 +25,13 @@ export interface EnemyEntity {
   petalOpen?: number; // 0 = closed guard, 1 = wide open vulnerable
   phaseTimer?: number;
   bioVariant?: 'none' | 'jungle' | 'desert' | 'glacier';
-  // 3-Phase Cybercity Centipede Titan mechanics
+  // 3-Phase Cybercity Centipede Titan mechanics (3 full refill HP bars + Sparky coils)
   bossPhase?: 1 | 2 | 3;
+  isTwoPlayer?: boolean;
   orbActive?: boolean;
   orbMesh?: THREE.Group;
+  sparkyCoils?: THREE.Mesh[];
+  sparkyStage?: number; // 0..3 lit coils like Clash Royale Sparky
   orbHp?: number;
   orbMaxHp?: number;
   orbTimer?: number;
@@ -899,9 +902,22 @@ export class EnemyManager {
     orbGroup.visible = false;
     g.add(orbGroup);
 
+    // 3 Sequential Sparky-Style Tesla Charge Coils along Centipede Titan's front segments!
+    const sparkyCoils: THREE.Mesh[] = [];
+    for (let c = 0; c < 3; c++) {
+      const coil = new THREE.Mesh(
+        new THREE.TorusGeometry(2.15 - c * 0.14, 0.24, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0x1e293b })
+      );
+      coil.position.set(0, 0.2, 2.2 - c * 2.2);
+      g.add(coil);
+      sparkyCoils.push(coil);
+    }
+
     this.scene.add(g);
 
-    const maxHp = isTwoPlayer ? 240 : 160;
+    // Bar 1 HP (refills to FULL on Bar 2 and Bar 3!)
+    const maxHp = isTwoPlayer ? 150 : 100;
     const boss: EnemyEntity = {
       id,
       kind: 'centipede-titan',
@@ -909,11 +925,11 @@ export class EnemyManager {
       group: g,
       hp: maxHp,
       maxHp,
-      scoreValue: 6500,
+      scoreValue: 8000,
       age: 0,
       latched: false,
       latchOffset: new THREE.Vector3(),
-      attackTimer: 2.6,
+      attackTimer: 2.4,
       basePos: startPos.clone(),
       flankSide: 1,
       hitFlash: 0,
@@ -921,14 +937,17 @@ export class EnemyManager {
       legs,
       arms,
       bossPhase: 1,
+      isTwoPlayer,
       orbActive: false,
       orbMesh: orbGroup,
-      orbHp: isTwoPlayer ? 26 : 16,
-      orbMaxHp: isTwoPlayer ? 26 : 16,
+      sparkyCoils,
+      sparkyStage: 0,
+      orbHp: isTwoPlayer ? 28 : 16,
+      orbMaxHp: isTwoPlayer ? 28 : 16,
       orbTimer: 0,
       orbMaxTimer: 6.5,
-      orbCooldown: 1.8,
-      blackoutCooldown: 0.8,
+      orbCooldown: 1.6,
+      blackoutCooldown: 0.9,
     };
     this.enemies.push(boss);
     return boss;
@@ -977,21 +996,23 @@ export class EnemyManager {
 
     const enemy = this.enemies[idx];
 
-    // Phase 2 Bijudama orb damage interception!
+    // Phase 2 Bijudama / Sparky orb damage interception!
     if (isOrb && enemy.orbActive && enemy.orbMesh) {
       enemy.orbHp = Math.max(0, (enemy.orbHp ?? 0) - damage);
       const orbWorldPos = enemy.orbMesh.getWorldPosition(new THREE.Vector3());
       if (enemy.orbHp <= 0) {
         enemy.orbActive = false;
         enemy.orbMesh.visible = false;
-        enemy.orbCooldown = 6.5;
-        // Stagger bonus damage directly to boss!
-        enemy.hp -= enemy.maxHp * 0.1;
-        this.cb.onBijudamaNeutralized?.(orbWorldPos);
-        if (enemy.hp <= 0) {
-          this.destroyEnemyAt(idx);
-          return { hit: true, killed: true, crit: true, pos: orbWorldPos };
+        enemy.sparkyStage = 0;
+        enemy.orbCooldown = 6.2;
+        if (enemy.sparkyCoils) {
+          for (const coil of enemy.sparkyCoils) {
+            (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+          }
         }
+        // Stagger bonus damage directly to current boss bar!
+        enemy.hp = Math.max(1, enemy.hp - enemy.maxHp * 0.15);
+        this.cb.onBijudamaNeutralized?.(orbWorldPos);
       }
       return { hit: true, killed: false, crit: true, pos: orbWorldPos };
     }
@@ -1013,6 +1034,28 @@ export class EnemyManager {
 
     const pos = enemy.group.position.clone();
     if (enemy.hp <= 0) {
+      // === 3 FULL-REFILL HP BARS FOR CENTIPEDE TITAN ===
+      if (enemy.kind === 'centipede-titan' && enemy.bossStyle === 'serpent' && (enemy.bossPhase === 1 || enemy.bossPhase === 2)) {
+        const nextPhase: 2 | 3 = enemy.bossPhase === 1 ? 2 : 3;
+        enemy.bossPhase = nextPhase;
+        const nextMaxHp = enemy.isTwoPlayer ? (nextPhase === 2 ? 175 : 200) : nextPhase === 2 ? 120 : 140;
+        enemy.maxHp = nextMaxHp;
+        enemy.hp = nextMaxHp; // REFILL TO 100% FULL & STRONGER!
+        enemy.orbActive = false;
+        if (enemy.orbMesh) enemy.orbMesh.visible = false;
+        enemy.orbCooldown = 1.4;
+        enemy.blackoutCooldown = 0.7;
+        enemy.sparkyStage = 0;
+        if (enemy.sparkyCoils) {
+          for (const coil of enemy.sparkyCoils) {
+            (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+          }
+        }
+        this.cb.onSpawnExplosion(pos, nextPhase === 2 ? 0x00f3ff : 0xff0055, 28, 1.8);
+        this.cb.onBossPhaseChange?.(nextPhase);
+        return { hit: true, killed: false, crit: isWeakPoint, pos };
+      }
+
       this.destroyEnemyAt(idx);
       return { hit: true, killed: true, crit: isWeakPoint, pos };
     }
@@ -1449,23 +1492,17 @@ export class EnemyManager {
           }
         }
       } else if (e.kind === 'centipede-titan') {
-        // === 3-PHASE CYBERCITY CENTIPEDE TITAN ===
-        const hpRatio = e.hp / e.maxHp;
-        const nextPhase: 1 | 2 | 3 = hpRatio <= 0.33 ? 3 : hpRatio <= 0.66 ? 2 : 1;
-        if (e.bossPhase && nextPhase !== e.bossPhase) {
-          e.bossPhase = nextPhase;
-          this.cb.onBossPhaseChange?.(nextPhase);
-          if (nextPhase === 3 && e.orbMesh) {
-            e.orbActive = false;
-            e.orbMesh.visible = false;
-            e.blackoutCooldown = 0.6;
-          }
-        }
-
-        // Phase 2: Bijudama Energy Orb Charging Mechanic
+        // === 3 FULL-REFILL HP BARS CYBERCITY CENTIPEDE TITAN ===
+        // Phase 2: Sparky-Style 3-Coil Sequential Energy Charge!
         if (e.bossPhase === 2) {
           if (!e.orbActive) {
             e.orbCooldown = (e.orbCooldown ?? 2.0) - dt;
+            if (e.sparkyCoils) {
+              for (const coil of e.sparkyCoils) {
+                (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+              }
+            }
+            e.sparkyStage = 0;
             if (e.orbCooldown <= 0 && e.orbMesh) {
               e.orbActive = true;
               e.orbHp = e.orbMaxHp ?? 18;
@@ -1476,16 +1513,42 @@ export class EnemyManager {
           } else if (e.orbMesh) {
             e.orbTimer = (e.orbTimer ?? 0) - dt;
             const chargeProgress = 1 - Math.max(0, e.orbTimer / (e.orbMaxTimer ?? 6.5));
-            const s = 0.35 + chargeProgress * 1.15 + Math.sin(e.age * 24) * 0.06;
+            // Sequential Sparky coil ignition: Coil 1 -> Coil 2 -> Coil 3!
+            const stage = chargeProgress >= 0.66 ? 3 : chargeProgress >= 0.33 ? 2 : 1;
+            e.sparkyStage = stage;
+
+            if (e.sparkyCoils) {
+              const coilColors = [0x00f3ff, 0xfbbf24, 0xff0055];
+              for (let c = 0; c < e.sparkyCoils.length; c++) {
+                const mat = e.sparkyCoils[c].material as THREE.MeshBasicMaterial;
+                if (c < stage) {
+                  // Charged coil pulses brightly with electric energy!
+                  const pulse = Math.sin(e.age * (18 + stage * 8)) > -0.2;
+                  mat.color.setHex(pulse ? coilColors[c] : 0xffffff);
+                  e.sparkyCoils[c].scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
+                } else {
+                  mat.color.setHex(0x1e293b);
+                  e.sparkyCoils[c].scale.setScalar(1.0);
+                }
+              }
+            }
+
+            const s = 0.28 + chargeProgress * 1.32 + Math.sin(e.age * (18 + stage * 10)) * 0.07;
             e.orbMesh.scale.setScalar(s);
-            e.orbMesh.rotation.y += dt * 4.5;
-            e.orbMesh.rotation.x += dt * 2.8;
+            e.orbMesh.rotation.y += dt * (2.5 + stage * 2.2);
+            e.orbMesh.rotation.x += dt * (1.8 + stage * 1.6);
 
             if (e.orbTimer <= 0) {
-              // Failed to shatter Bijudama -> MASSIVE BLAST!
+              // Coil 3/3 maxed -> MASSIVE SPARKY DISCHARGE!
               e.orbActive = false;
               e.orbMesh.visible = false;
-              e.orbCooldown = 6.5;
+              e.sparkyStage = 0;
+              e.orbCooldown = 6.2;
+              if (e.sparkyCoils) {
+                for (const coil of e.sparkyCoils) {
+                  (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+                }
+              }
               this.cb.onBijudamaFailed?.(e.orbMesh.getWorldPosition(new THREE.Vector3()));
             }
           }

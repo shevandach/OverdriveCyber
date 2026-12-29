@@ -18,7 +18,11 @@ export class HudManager {
   private bossPhaseTag = document.getElementById('boss-phase-tag')!;
   private bossHpPct = document.getElementById('boss-hp-pct')!;
   private bossFill = document.getElementById('boss-bar-fill')!;
+  private bossPip1 = document.getElementById('boss-pip-1')!;
+  private bossPip2 = document.getElementById('boss-pip-2')!;
+  private bossPip3 = document.getElementById('boss-pip-3')!;
   private orbWrap = document.getElementById('orb-bar-wrap')!;
+  private orbCoilLabel = document.getElementById('orb-coil-label')!;
   private orbFill = document.getElementById('orb-bar-fill')!;
   private orbTimerLabel = document.getElementById('orb-timer-label')!;
 
@@ -123,7 +127,7 @@ export class HudManager {
     qte: QteState,
     arcId: ArcId = 'cybercity',
     bossPhase?: 1 | 2 | 3,
-    orbState?: { active: boolean; hpRatio: number; timer: number }
+    orbState?: { active: boolean; hpRatio: number; timer: number; coilStage?: number }
   ): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
@@ -151,20 +155,28 @@ export class HudManager {
       this.empFill.style.width = `${ePct}%`;
     }
 
-    // Boss HP bar + 3-Phase tag
+    // Boss HP bar + 3 full-refill bar pips
     this.bossWrap.classList.toggle('hidden', bossHpRatio === null);
     if (bossHpRatio !== null) {
       const bPct = Math.max(0, Math.round(bossHpRatio * 100));
       this.bossHpPct.textContent = `${bPct}%`;
       this.bossFill.style.width = `${bPct}%`;
-      this.bossPhaseTag.textContent = bossPhase ? `PHASE ${bossPhase} / 3` : '';
+      const phase = bossPhase ?? 1;
+      this.bossPhaseTag.textContent = `BAR ${phase} / 3`;
+      this.bossFill.classList.toggle('phase-2', phase === 2);
+      this.bossFill.classList.toggle('phase-3', phase === 3);
+      // Remaining full bars stay lit
+      this.bossPip1.classList.toggle('active', phase <= 1);
+      this.bossPip2.classList.toggle('active', phase <= 2);
+      this.bossPip3.classList.toggle('active', phase <= 3);
     }
 
-    // Phase 2 Bijudama Orb bar
+    // Phase 2 Sparky Coil Orb bar
     const showOrb = Boolean(orbState && orbState.active);
     this.orbWrap.classList.toggle('hidden', !showOrb);
     if (showOrb && orbState) {
       this.orbFill.style.width = `${Math.max(0, Math.round(orbState.hpRatio * 100))}%`;
+      this.orbCoilLabel.textContent = `⚡ SPARKY COIL ${orbState.coilStage ?? 1}/3 — TEMBAK BOLA!`;
       this.orbTimerLabel.textContent = `${Math.max(0, orbState.timer).toFixed(1)}s`;
     }
 

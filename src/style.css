@@ -123,6 +123,37 @@ body,
   letter-spacing: 0.1em;
 }
 
+.boss-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.boss-pips .pip {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.boss-pips .pip.active {
+  background: #ff0055;
+  box-shadow: 0 0 8px rgba(255, 0, 85, 0.9);
+  border-color: #ffe4e6;
+}
+
+#boss-bar-fill.phase-2 {
+  background: linear-gradient(90deg, #00f3ff, #d946ef);
+  box-shadow: 0 0 14px rgba(217, 70, 239, 0.9);
+}
+
+#boss-bar-fill.phase-3 {
+  background: linear-gradient(90deg, #ff003c, #fde047);
+  box-shadow: 0 0 16px rgba(255, 0, 60, 0.95);
+}
+
 #orb-bar-wrap {
   width: 100%;
   background: rgba(34, 8, 28, 0.88);
