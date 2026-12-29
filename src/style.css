@@ -16,6 +16,8 @@
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 html,
@@ -27,6 +29,7 @@ body,
   background: var(--bg-dark);
   color: #eaf6ff;
   font-family: var(--font-ui);
+  touch-action: none;
 }
 
 #game-canvas {
@@ -34,6 +37,7 @@ body,
   width: 100%;
   height: 100%;
   cursor: none;
+  touch-action: none;
 }
 
 .hidden {

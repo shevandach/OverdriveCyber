@@ -16,6 +16,7 @@ export class InputManager {
   private prevPadFire = false;
   private prevPadCool = false;
   private prevPadQte = false;
+  private activeTouchId: number | null = null;
 
   constructor(p1: PlayerState, p2: PlayerState, cb: InputCallbacks) {
     this.p1 = p1;
@@ -30,27 +31,50 @@ export class InputManager {
     this.p2 = p2;
   }
 
+  private setAimFromEvent(e: PointerEvent): void {
+    this.p1.x = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
+    this.p1.y = Math.min(1, Math.max(0, e.clientY / window.innerHeight));
+  }
+
   private bindEvents(): void {
     window.addEventListener('pointermove', (e) => {
-      this.p1.x = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
-      this.p1.y = Math.min(1, Math.max(0, e.clientY / window.innerHeight));
+      if (e.pointerType === 'touch' && this.activeTouchId !== null && e.pointerId !== this.activeTouchId) return;
+      this.setAimFromEvent(e);
     });
 
     window.addEventListener('pointerdown', (e) => {
-      // Ignore clicks on UI buttons
+      // Ignore clicks/taps on UI buttons
       if ((e.target as HTMLElement)?.closest('button')) return;
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (this.activeTouchId === null) {
+          this.activeTouchId = e.pointerId;
+          this.setAimFromEvent(e);
+          this.p1.firing = true;
+        }
+        return;
+      }
       if (e.button === 0) {
+        this.setAimFromEvent(e);
         this.p1.firing = true;
       } else if (e.button === 2) {
         this.cb.onCool(1);
       }
     });
 
-    window.addEventListener('pointerup', (e) => {
+    const endFire = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (e.pointerId === this.activeTouchId) {
+          this.activeTouchId = null;
+          this.p1.firing = false;
+        }
+        return;
+      }
       if (e.button === 0) {
         this.p1.firing = false;
       }
-    });
+    };
+    window.addEventListener('pointerup', endFire);
+    window.addEventListener('pointercancel', endFire);
 
     window.addEventListener('contextmenu', (e) => {
       e.preventDefault();

@@ -360,18 +360,43 @@ export class NeonOverdriveGame {
       }
     });
 
-    // Track Guest local mouse / firing / QTE independently for ultra-low latency
-    window.addEventListener('pointermove', (e) => {
+    // Track Guest local mouse / touch / firing / QTE independently for ultra-low latency
+    let guestTouchId: number | null = null;
+    const setGuestAim = (e: PointerEvent) => {
       this.guestLocalX = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
       this.guestLocalY = Math.min(1, Math.max(0, e.clientY / window.innerHeight));
+    };
+    window.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' && guestTouchId !== null && e.pointerId !== guestTouchId) return;
+      setGuestAim(e);
     });
     window.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement)?.closest('button')) return;
-      if (e.button === 0) this.guestLocalFiring = true;
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (guestTouchId === null) {
+          guestTouchId = e.pointerId;
+          setGuestAim(e);
+          this.guestLocalFiring = true;
+        }
+        return;
+      }
+      if (e.button === 0) {
+        setGuestAim(e);
+        this.guestLocalFiring = true;
+      }
     });
-    window.addEventListener('pointerup', (e) => {
+    const endGuestFire = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+        if (e.pointerId === guestTouchId) {
+          guestTouchId = null;
+          this.guestLocalFiring = false;
+        }
+        return;
+      }
       if (e.button === 0) this.guestLocalFiring = false;
-    });
+    };
+    window.addEventListener('pointerup', endGuestFire);
+    window.addEventListener('pointercancel', endGuestFire);
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' || e.code === 'KeyF') this.guestLocalQte = true;
     });
@@ -618,7 +643,7 @@ export class NeonOverdriveGame {
       this.stage3ExitQteDone = false;
       this.stage3BossSpawned = true;
       this.enemies.spawnCentipedeTitan(this.activeArc, this.p2.active);
-      this.startCutscene('boss-intro', 3.8);
+      this.startCutscene('boss-intro', 5.2);
     } else if (endedMode === 'trans-3-4') {
       if (!this.cutsceneSwapped) {
         this.stageId = 4;
@@ -660,7 +685,7 @@ export class NeonOverdriveGame {
     if (id === 3) {
       this.stage3BossSpawned = true;
       this.enemies.spawnCentipedeTitan(this.activeArc, this.p2.active);
-      this.startCutscene('boss-intro', 4.2);
+      this.startCutscene('boss-intro', 5.2);
     }
   }
 
@@ -1239,15 +1264,30 @@ export class NeonOverdriveGame {
           this.particles.spawnExplosion(new THREE.Vector3((Math.random() - 0.5) * 14, 1, -24), 0xff003c, 12, 1.4);
         }
       } else if (this.cutsceneMode === 'boss-intro') {
+        const boss = this.enemies.getBoss();
+        if (t < 0.38) {
+          this.cineKicker.textContent = 'PERINGATAN ANCAMAN TINGKAT OMEGA';
+          this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} TERDETEKSI DI TEROWONGAN!`;
+        } else if (t < 0.74) {
+          this.cineKicker.textContent = 'REAKTOR BIO-MEK AKTIF';
+          this.cineCaption.textContent = 'BIDIK INTI MENYALA & HANCURKAN RAHANGNYA!';
+        } else {
+          this.cineKicker.textContent = 'VALKYRIE-X SIAP TEMPUR';
+          this.cineCaption.textContent = 'SERANG SEKARANG!';
+        }
         if (this.cutsceneFxTimer <= 0) {
-          this.cutsceneFxTimer = 0.65;
-          this.particles.spawnExplosion(
-            new THREE.Vector3((Math.random() - 0.5) * 10, 4 + Math.random() * 4, -26 - Math.random() * 8),
-            0xff003c,
-            14,
-            1.4
-          );
-          this.world.triggerShake(0.35);
+          this.cutsceneFxTimer = t > 0.38 && t < 0.74 ? 0.32 : 0.55;
+          const bx = (Math.random() - 0.5) * 9;
+          const by = 3.5 + Math.random() * 3.5;
+          const bz = -25 - Math.random() * 8;
+          this.particles.spawnExplosion(new THREE.Vector3(bx, by, bz), t < 0.74 ? 0xff003c : 0xffbe0b, 16, 1.5);
+          if (boss) {
+            this.particles.spawnLightningArc(
+              new THREE.Vector3(boss.group.position.x + (Math.random() - 0.5) * 4, boss.group.position.y + 1.5, boss.group.position.z + 2),
+              new THREE.Vector3(boss.group.position.x + (Math.random() - 0.5) * 5, boss.group.position.y - 0.5, boss.group.position.z - 6)
+            );
+          }
+          this.world.triggerShake(t > 0.38 && t < 0.74 ? 0.42 : 0.28);
         }
         this.enemies.update(dt, true);
       } else if (this.cutsceneMode === 'victory-outro') {

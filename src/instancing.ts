@@ -35,8 +35,8 @@ export class CybercityInstancing {
 
     const rand = createSeededRandom(RENDER_CONFIG.instancing.seed);
 
-    // 1. Sci-Fi Rooftop Antennas (tapered cylinders along skyscrapers & ledges)
-    const antGeo = new THREE.CylinderGeometry(0.06, 0.24, 9.5, 5);
+    // 1. Sci-Fi Rooftop Antennas (smooth tapered cylinders along skyscrapers & ledges)
+    const antGeo = new THREE.CylinderGeometry(0.05, 0.22, 9.5, 12);
     antGeo.translate(0, 4.75, 0);
     const antMat = new THREE.MeshStandardMaterial({
       map: hullPBR.map,
@@ -91,8 +91,8 @@ export class CybercityInstancing {
     });
     this.layers.push(acUnits);
 
-    // 3. Angled Cyber Streetlight Poles lining the wet highway
-    const poleGeo = new THREE.BoxGeometry(0.24, 7.6, 0.24);
+    // 3. Smooth Tapered Cyber Streetlight Poles lining the wet highway
+    const poleGeo = new THREE.CylinderGeometry(0.09, 0.16, 7.6, 12);
     poleGeo.translate(0, 3.8, 0);
     const poleMat = new THREE.MeshStandardMaterial({
       map: hullPBR.map,

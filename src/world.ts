@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ARCS, ArcId, StageId, getStageConfig } from './types';
 import { RENDER_CONFIG } from './renderConfig';
 import {
@@ -134,6 +135,13 @@ export class WorldScene {
 
   private gunLeftRecoil = 0;
   private gunRightRecoil = 0;
+  private targetAimP1X = 0.5;
+  private targetAimP1Y = 0.5;
+  private targetAimP2X = 0.5;
+  private targetAimP2Y = 0.5;
+  private smoothBankZ = 0;
+  private smoothPitchX = 0;
+  private smoothAimSwayX = 0;
   private muzzleLightL: THREE.PointLight;
   private muzzleLightR: THREE.PointLight;
 
@@ -256,6 +264,8 @@ export class WorldScene {
     // === Upgraded Valkyrie-X 3D Armored Cockpit & Hood ===
     this.valkyrieGroup = new THREE.Group();
     this.scene.add(this.valkyrieGroup);
+    const chassisFallback = new THREE.Group();
+    this.valkyrieGroup.add(chassisFallback);
 
     const armorMat = new THREE.MeshStandardMaterial({
       map: this.hullPBR.map,
@@ -278,65 +288,133 @@ export class WorldScene {
       envMapIntensity: 1.25,
     });
 
-    // Sculpted center hood + angled side fenders
-    const hoodCenter = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.36, 3.6), armorMat);
-    hoodCenter.position.set(0, 0.9, -2.3);
-    this.valkyrieGroup.add(hoodCenter);
+    // Sculpted beveled aerodynamic center hood
+    const hoodShape = new THREE.Shape();
+    hoodShape.moveTo(-1.18, 0);
+    hoodShape.quadraticCurveTo(-1.14, 1.85, -0.78, 3.15);
+    hoodShape.quadraticCurveTo(-0.46, 3.55, 0, 3.68);
+    hoodShape.quadraticCurveTo(0.46, 3.55, 0.78, 3.15);
+    hoodShape.quadraticCurveTo(1.14, 1.85, 1.18, 0);
+    hoodShape.closePath();
+
+    const hoodGeo = new THREE.ExtrudeGeometry(hoodShape, {
+      depth: 0.24,
+      bevelEnabled: true,
+      bevelThickness: 0.09,
+      bevelSize: 0.09,
+      bevelSegments: 4,
+      curveSegments: 16,
+    });
+    hoodGeo.rotateX(-Math.PI / 2);
+    const hoodCenter = new THREE.Mesh(hoodGeo, armorMat);
+    hoodCenter.position.set(0, 0.78, -0.68);
+    chassisFallback.add(hoodCenter);
+
+    // Center aerodynamic spine ridge
+    const spineGeo = new THREE.CylinderGeometry(0.06, 0.14, 2.75, 12);
+    spineGeo.rotateX(Math.PI / 2);
+    const spine = new THREE.Mesh(spineGeo, darkMetal);
+    spine.position.set(0, 1.12, -2.18);
+    chassisFallback.add(spine);
 
     for (const side of [-1, 1]) {
-      const fender = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 3.4), darkMetal);
-      fender.position.set(side * 1.48, 0.98, -2.15);
-      fender.rotation.z = side * -0.18;
-      this.valkyrieGroup.add(fender);
+      // Swept beveled side fenders / canards
+      const fenderShape = new THREE.Shape();
+      fenderShape.moveTo(0, 0);
+      fenderShape.lineTo(side * 0.95, 0.15);
+      fenderShape.quadraticCurveTo(side * 1.05, 1.55, side * 0.62, 2.85);
+      fenderShape.quadraticCurveTo(side * 0.35, 3.2, 0, 3.05);
+      fenderShape.closePath();
 
-      // Hood air intake vents
+      const fenderGeo = new THREE.ExtrudeGeometry(fenderShape, {
+        depth: 0.24,
+        bevelEnabled: true,
+        bevelThickness: 0.08,
+        bevelSize: 0.08,
+        bevelSegments: 4,
+        curveSegments: 12,
+      });
+      fenderGeo.rotateX(-Math.PI / 2);
+      const fender = new THREE.Mesh(fenderGeo, darkMetal);
+      fender.position.set(side * 1.06, 0.84, -0.62);
+      fender.rotation.z = side * -0.14;
+      chassisFallback.add(fender);
+
+      // Swept winglet accent tip
+      const wingletGeo = new THREE.CylinderGeometry(0.015, 0.055, 1.25, 10);
+      wingletGeo.rotateX(Math.PI / 2);
+      const winglet = new THREE.Mesh(wingletGeo, armorMat);
+      winglet.position.set(side * 2.08, 1.02, -2.1);
+      winglet.rotation.y = side * -0.18;
+      chassisFallback.add(winglet);
+
+      // Recessed glowing intake strip
+      const ventGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.65, 12);
+      ventGeo.rotateX(Math.PI / 2);
       const vent = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45, 0.08, 0.9),
+        ventGeo,
         new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
       );
-      vent.position.set(side * 0.72, 1.09, -2.6);
-      this.valkyrieGroup.add(vent);
+      vent.position.set(side * 0.88, 1.11, -2.55);
+      vent.rotation.y = side * 0.12;
+      chassisFallback.add(vent);
     }
 
-    // Front glowing bumper trim
-    const trimCyan = new THREE.Mesh(
-      new THREE.BoxGeometry(3.6, 0.07, 0.14),
-      new THREE.MeshBasicMaterial({ color: 0x00f3ff })
-    );
-    trimCyan.position.set(0, 1.09, -4.08);
-    this.valkyrieGroup.add(trimCyan);
+    // Smooth curved front energy splitter bar
+    const trimGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.5, 16);
+    trimGeo.rotateZ(Math.PI / 2);
+    const trimCyan = new THREE.Mesh(trimGeo, new THREE.MeshBasicMaterial({ color: 0x00f3ff }));
+    trimCyan.position.set(0, 0.96, -4.22);
+    chassisFallback.add(trimCyan);
 
-    // Dashboard console
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 0.9), armorMat);
-    dash.position.set(0, 1.18, -1.25);
-    this.valkyrieGroup.add(dash);
+    // Sculpted beveled dashboard console
+    const dashShape = new THREE.Shape();
+    dashShape.moveTo(-2.22, 0);
+    dashShape.quadraticCurveTo(0, -0.18, 2.22, 0);
+    dashShape.lineTo(2.14, 0.62);
+    dashShape.quadraticCurveTo(0, 0.78, -2.14, 0.62);
+    dashShape.closePath();
+    const dashGeo = new THREE.ExtrudeGeometry(dashShape, {
+      depth: 0.22,
+      bevelEnabled: true,
+      bevelThickness: 0.06,
+      bevelSize: 0.06,
+      bevelSegments: 3,
+      curveSegments: 16,
+    });
+    dashGeo.rotateX(-Math.PI / 2);
+    const dash = new THREE.Mesh(dashGeo, armorMat);
+    dash.position.set(0, 1.04, -0.92);
+    chassisFallback.add(dash);
 
     // Physical 3D glowing red Overdrive button on center console
-    const odBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.12, 16), darkMetal);
-    odBase.position.set(0, 1.36, -1.25);
-    this.valkyrieGroup.add(odBase);
+    const odBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.11, 24), darkMetal);
+    odBase.position.set(0, 1.33, -1.25);
+    chassisFallback.add(odBase);
     const odCap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.19, 0.12, 16),
+      new THREE.CylinderGeometry(0.17, 0.19, 0.11, 24),
       new THREE.MeshBasicMaterial({ color: 0xff003c })
     );
-    odCap.position.set(0, 1.44, -1.25);
-    this.valkyrieGroup.add(odCap);
+    odCap.position.set(0, 1.40, -1.25);
+    chassisFallback.add(odCap);
 
-    // Windshield roll-cage pillars
-    const pillarGeo = new THREE.BoxGeometry(0.15, 2.35, 0.16);
+    // Smooth tapered windshield roll-cage pillars
+    const pillarGeo = new THREE.CylinderGeometry(0.068, 0.092, 2.42, 16);
     for (const side of [-1, 1]) {
       const pillar = new THREE.Mesh(pillarGeo, armorMat);
-      pillar.position.set(side * 2.38, 2.02, -1.65);
+      pillar.position.set(side * 2.34, 2.02, -1.62);
       pillar.rotation.z = side * 0.22;
-      this.valkyrieGroup.add(pillar);
+      pillar.rotation.x = 0.06;
+      chassisFallback.add(pillar);
 
       const neonRail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.04, 2.2, 0.05),
+        new THREE.CylinderGeometry(0.02, 0.02, 2.25, 12),
         new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
       );
-      neonRail.position.set(side * 2.28, 2.02, -1.58);
+      neonRail.position.set(side * 2.24, 2.02, -1.55);
       neonRail.rotation.z = side * 0.22;
-      this.valkyrieGroup.add(neonRail);
+      neonRail.rotation.x = 0.06;
+      chassisFallback.add(neonRail);
     }
 
     // Dual Upgraded Plasma Light-Gun Turrets
@@ -347,6 +425,9 @@ export class WorldScene {
     this.gunRight = this.createTurret(0xff00e5);
     this.gunRight.position.set(1.35, 1.28, -1.72);
     this.valkyrieGroup.add(this.gunRight);
+
+    // Load Blender-crafted 3D Valkyrie-X GLB models (exported from Colab)
+    this.loadValkyrieModels(chassisFallback);
 
     // Muzzle flash point lights
     this.muzzleLightL = new THREE.PointLight(0x00f3ff, 0, 14);
@@ -437,39 +518,122 @@ export class WorldScene {
 
   private createTurret(neonColor: number): THREE.Group {
     const g = new THREE.Group();
-    const housingMat = new THREE.MeshStandardMaterial({ color: 0x1a243a, metalness: 0.9, roughness: 0.2 });
+    const housingMat = new THREE.MeshStandardMaterial({ color: 0x1a243a, metalness: 0.9, roughness: 0.22 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c1322, metalness: 0.94, roughness: 0.28 });
     const glowMat = new THREE.MeshBasicMaterial({ color: neonColor });
 
-    // Main receiver
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 1.35), housingMat);
-    body.position.z = -0.45;
+    // Smooth chamfered receiver housing
+    const bodyShape = new THREE.Shape();
+    bodyShape.moveTo(-0.18, -0.11);
+    bodyShape.lineTo(0.18, -0.11);
+    bodyShape.lineTo(0.21, 0);
+    bodyShape.lineTo(0.15, 0.13);
+    bodyShape.lineTo(-0.15, 0.13);
+    bodyShape.lineTo(-0.21, 0);
+    bodyShape.closePath();
+
+    const bodyGeo = new THREE.ExtrudeGeometry(bodyShape, {
+      depth: 1.05,
+      bevelEnabled: true,
+      bevelThickness: 0.035,
+      bevelSize: 0.028,
+      bevelSegments: 3,
+    });
+    const body = new THREE.Mesh(bodyGeo, housingMat);
+    body.position.z = -0.92;
     g.add(body);
 
-    // Dual cooling fins
-    for (const sy of [-0.14, 0.14]) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.65), glowMat);
-      fin.position.set(0, sy, -0.55);
-      g.add(fin);
+    // Sleek glowing cooling rails on both sides
+    for (const sx of [-0.19, 0.19]) {
+      const railGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.78, 12);
+      railGeo.rotateX(Math.PI / 2);
+      const rail = new THREE.Mesh(railGeo, glowMat);
+      rail.position.set(sx, 0.02, -0.45);
+      g.add(rail);
     }
 
-    // Twin plasma barrels
-    for (const sx of [-0.09, 0.09]) {
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.062, 1.15, 8), housingMat);
-      barrel.rotation.x = Math.PI / 2;
+    // Twin smooth tapered plasma barrels with cooling torus rings
+    for (const sx of [-0.088, 0.088]) {
+      const barrelGeo = new THREE.CylinderGeometry(0.042, 0.056, 1.18, 20);
+      barrelGeo.rotateX(Math.PI / 2);
+      const barrel = new THREE.Mesh(barrelGeo, darkMat);
       barrel.position.set(sx, 0, -1.0);
       g.add(barrel);
 
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.16, 8), glowMat);
-      tip.rotation.x = Math.PI / 2;
+      for (const rz of [-0.78, -1.08, -1.34]) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.054, 0.011, 10, 20),
+          rz < -1.25 ? glowMat : housingMat
+        );
+        ring.position.set(sx, 0, rz);
+        g.add(ring);
+      }
+
+      const tipGeo = new THREE.CylinderGeometry(0.046, 0.046, 0.14, 20);
+      tipGeo.rotateX(Math.PI / 2);
+      const tip = new THREE.Mesh(tipGeo, glowMat);
       tip.position.set(sx, 0, -1.52);
       g.add(tip);
     }
 
-    // Plasma energy core
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), glowMat);
-    core.position.set(0, 0.14, -0.3);
+    // Top smooth plasma energy spine
+    const coreGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.62, 16);
+    coreGeo.rotateX(Math.PI / 2);
+    const core = new THREE.Mesh(coreGeo, glowMat);
+    core.position.set(0, 0.155, -0.32);
     g.add(core);
     return g;
+  }
+
+  private loadValkyrieModels(chassisFallback: THREE.Group): void {
+    const loader = new GLTFLoader();
+
+    loader.load(
+      '/models/valkyrie_chassis.glb',
+      (gltf) => {
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            const name = obj.material.name;
+            if (name === 'HullArmor' || name === 'HullDark') {
+              obj.material.envMapIntensity = RENDER_CONFIG.pbr.hullEnvIntensity;
+              obj.material.needsUpdate = true;
+            }
+          }
+        });
+        chassisFallback.visible = false;
+        this.valkyrieGroup.add(gltf.scene);
+      },
+      undefined,
+      (err) => console.warn('Valkyrie chassis GLB load failed, using procedural fallback:', err)
+    );
+
+    loader.load(
+      '/models/valkyrie_turret.glb',
+      (gltf) => {
+        const applyTurret = (target: THREE.Group, neonHex: number) => {
+          const clone = gltf.scene.clone(true);
+          clone.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+              const mat = obj.material.clone();
+              if (mat.name === 'TurretGlow') {
+                mat.color.setHex(neonHex);
+                mat.emissive.setHex(neonHex);
+                mat.emissiveIntensity = 3.2;
+              } else {
+                mat.envMapIntensity = 1.2;
+              }
+              obj.material = mat;
+            }
+          });
+          target.clear();
+          target.add(clone);
+        };
+        applyTurret(this.gunLeft, 0x00f3ff);
+        applyTurret(this.gunRight, 0xff00e5);
+      },
+      undefined,
+      (err) => console.warn('Valkyrie turret GLB load failed, using procedural fallback:', err)
+    );
   }
 
   public triggerGunRecoil(playerId: 1 | 2): void {
@@ -717,9 +881,16 @@ export class WorldScene {
           chunk.add(iceArch);
         }
       } else if (stageId === 1) {
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0x162038, metalness: 0.78, roughness: 0.34 });
         for (const side of [-1, 1]) {
+          // Smooth beveled sidewalk curb separating road and buildings
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.34, chunkLength), curbMat);
+          curb.position.set(side * (roadWidth * 0.5 + 0.85), 0.17, 0);
+          chunk.add(curb);
+
           const h = 22 + ((i * 7 + (side > 0 ? 5 : 2)) % 22);
           const facade = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? this.facadeCyanPBR : this.facadeMagentaPBR;
+          const accentColor = side < 0 ? 0x00f3ff : 0xff00e5;
           const bldg = new THREE.Mesh(
             new THREE.BoxGeometry(8.5, h, chunkLength - 1.5),
             new THREE.MeshStandardMaterial({
@@ -739,52 +910,83 @@ export class WorldScene {
           bldg.position.set(side * 13.8, h / 2, 0);
           chunk.add(bldg);
 
-          const crown = new THREE.Mesh(
-            new THREE.BoxGeometry(8.7, 0.35, chunkLength - 1.2),
-            new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
+          // Recessed glowing horizontal trim band & smooth crown
+          const midBand = new THREE.Mesh(
+            new THREE.BoxGeometry(8.75, 0.22, chunkLength - 1.3),
+            new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.72 })
           );
-          crown.position.set(side * 13.8, h + 0.15, 0);
+          midBand.position.set(side * 13.8, 10.5 + (i % 3) * 2.4, 0);
+          chunk.add(midBand);
+
+          const crown = new THREE.Mesh(
+            new THREE.BoxGeometry(8.9, 0.36, chunkLength - 1.0),
+            new THREE.MeshBasicMaterial({ color: accentColor })
+          );
+          crown.position.set(side * 13.8, h + 0.16, 0);
           chunk.add(crown);
 
           const bbMat = new THREE.MeshBasicMaterial({
             map: billboards[(i + (side > 0 ? 1 : 0)) % billboards.length],
             side: THREE.DoubleSide,
           });
+          const bbFrame = new THREE.Mesh(new THREE.BoxGeometry(7.35, 3.85, 0.16), curbMat);
+          bbFrame.position.set(side * 9.08, 6.8 + (i % 2) * 2.5, -5);
+          bbFrame.rotation.y = side * -Math.PI * 0.38;
+          chunk.add(bbFrame);
+
           const bb = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 3.5), bbMat);
-          bb.position.set(side * 9.0, 6.8 + (i % 2) * 2.5, -5);
+          bb.position.set(side * 8.95, 6.8 + (i % 2) * 2.5, -5);
           bb.rotation.y = side * -Math.PI * 0.38;
           chunk.add(bb);
         }
 
+        // Smooth curved neon overhead sky-arch instead of a flat floating bar
         if (i % 2 === 0) {
-          const arch = new THREE.Mesh(
-            new THREE.BoxGeometry(17.5, 0.45, 0.55),
-            new THREE.MeshBasicMaterial({ color: i % 4 === 0 ? 0x00f3ff : 0xff00e5 })
+          const archColor = i % 4 === 0 ? 0x00f3ff : 0xff00e5;
+          const archRib = new THREE.Mesh(
+            new THREE.TorusGeometry(9.4, 0.32, 12, 32, Math.PI),
+            new THREE.MeshStandardMaterial({ color: 0x162038, metalness: 0.88, roughness: 0.24 })
           );
-          arch.position.set(0, 9.8, 0);
-          chunk.add(arch);
+          archRib.position.set(0, 6.4, 0);
+          chunk.add(archRib);
+
+          const archGlow = new THREE.Mesh(
+            new THREE.TorusGeometry(9.12, 0.11, 10, 32, Math.PI),
+            new THREE.MeshBasicMaterial({ color: archColor })
+          );
+          archGlow.position.set(0, 6.4, 0);
+          chunk.add(archGlow);
         }
       } else if (stageId === 2) {
         for (const side of [-1, 1]) {
           const rail = new THREE.Mesh(
-            new THREE.BoxGeometry(0.45, 1.2, chunkLength),
-            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.25 })
+            new THREE.BoxGeometry(0.45, 1.05, chunkLength),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.24 })
           );
-          rail.position.set(side * 8.2, 0.6, 0);
+          rail.position.set(side * 8.2, 0.52, 0);
           chunk.add(rail);
 
-          const pole = new THREE.Mesh(
-            new THREE.BoxGeometry(0.28, 7.5, 0.28),
-            new THREE.MeshStandardMaterial({ color: 0x26324d })
+          const railGlow = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.05, 0.05, chunkLength, 8),
+            new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
           );
-          pole.position.set(side * 8.5, 3.75, -10);
+          railGlow.rotation.x = Math.PI / 2;
+          railGlow.position.set(side * 8.05, 1.12, 0);
+          chunk.add(railGlow);
+
+          const pole = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.18, 7.6, 12),
+            new THREE.MeshStandardMaterial({ color: 0x26324d, metalness: 0.9, roughness: 0.24 })
+          );
+          pole.position.set(side * 8.5, 3.8, -10);
           chunk.add(pole);
 
           const lamp = new THREE.Mesh(
-            new THREE.BoxGeometry(1.8, 0.22, 0.55),
+            new THREE.CylinderGeometry(0.12, 0.12, 1.9, 12),
             new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
           );
-          lamp.position.set(side * 7.7, 7.4, -10);
+          lamp.rotation.z = Math.PI / 2;
+          lamp.position.set(side * 7.65, 7.45, -10);
           chunk.add(lamp);
 
           const farH = 30 + ((i * 9) % 24);
@@ -801,16 +1003,24 @@ export class WorldScene {
           chunk.add(farTower);
         }
       } else if (stageId === 3) {
-        for (const side of [-1, 1]) {
-          const arch = new THREE.Mesh(
-            new THREE.BoxGeometry(1.3, 12.2, 2.6),
-            new THREE.MeshStandardMaterial({ color: 0x210b13, metalness: 0.78, roughness: 0.35 })
-          );
-          arch.position.set(side * 9.0, 6.1, 0);
-          chunk.add(arch);
+        // Smooth curved Bio-Reactor tunnel arch ribs
+        const ribMat = new THREE.MeshStandardMaterial({ color: 0x210b13, metalness: 0.85, roughness: 0.28 });
+        for (const zOff of [-10, 0, 10]) {
+          const rib = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.68, 12, 28, Math.PI), ribMat);
+          rib.position.set(0, 3.0, zOff);
+          chunk.add(rib);
 
+          const ribGlow = new THREE.Mesh(
+            new THREE.TorusGeometry(8.92, 0.12, 8, 28, Math.PI),
+            new THREE.MeshBasicMaterial({ color: zOff === 0 ? 0xff003c : 0xff6b00 })
+          );
+          ribGlow.position.set(0, 3.0, zOff);
+          chunk.add(ribGlow);
+        }
+
+        for (const side of [-1, 1]) {
           const conduit = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.28, 0.28, chunkLength, 8),
+            new THREE.CylinderGeometry(0.28, 0.28, chunkLength, 16),
             new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xff003c : 0xff6b00 })
           );
           conduit.rotation.x = Math.PI / 2;
@@ -819,33 +1029,43 @@ export class WorldScene {
         }
 
         const ceiling = new THREE.Mesh(
-          new THREE.BoxGeometry(19.5, 1.3, chunkLength),
-          new THREE.MeshStandardMaterial({ color: 0x12060a, metalness: 0.65, roughness: 0.45 })
+          new THREE.BoxGeometry(20.5, 1.2, chunkLength),
+          new THREE.MeshStandardMaterial({ color: 0x12060a, metalness: 0.72, roughness: 0.42 })
         );
-        ceiling.position.set(0, 12.1, 0);
+        ceiling.position.set(0, 12.6, 0);
         chunk.add(ceiling);
 
         const beacon = new THREE.Mesh(
-          new THREE.BoxGeometry(1.0, 0.42, 2.8),
+          new THREE.CylinderGeometry(0.32, 0.32, 2.8, 12),
           new THREE.MeshBasicMaterial({ color: 0xff003c })
         );
-        beacon.position.set(0, 11.2, 0);
+        beacon.rotation.x = Math.PI / 2;
+        beacon.position.set(0, 11.4, 0);
         chunk.add(beacon);
       } else if (stageId === 4) {
         for (const side of [-1, 1]) {
           const parapet = new THREE.Mesh(
             new THREE.BoxGeometry(0.7, 1.5, chunkLength),
-            new THREE.MeshStandardMaterial({ color: 0x191230, metalness: 0.82 })
+            new THREE.MeshStandardMaterial({ color: 0x191230, metalness: 0.86, roughness: 0.26 })
           );
           parapet.position.set(side * 13, 0.75, 0);
           chunk.add(parapet);
 
+          const pylonColor = i % 2 === 0 ? 0xb026ff : 0x00f3ff;
           const pylon = new THREE.Mesh(
-            new THREE.BoxGeometry(0.65, 9.5, 0.65),
-            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xb026ff : 0x00f3ff })
+            new THREE.CylinderGeometry(0.22, 0.46, 9.5, 12),
+            new THREE.MeshStandardMaterial({ color: 0x181330, metalness: 0.9, roughness: 0.22 })
           );
           pylon.position.set(side * 13, 4.75, -8);
           chunk.add(pylon);
+
+          const pylonRing = new THREE.Mesh(
+            new THREE.TorusGeometry(0.56, 0.08, 8, 20),
+            new THREE.MeshBasicMaterial({ color: pylonColor })
+          );
+          pylonRing.rotation.x = Math.PI / 2;
+          pylonRing.position.set(side * 13, 8.8, -8);
+          chunk.add(pylonRing);
         }
       }
 
@@ -873,8 +1093,8 @@ export class WorldScene {
           : 0xff003c;
       this.hiveTower = new THREE.Group();
       const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.6, 4.8, 52, 8),
-        new THREE.MeshStandardMaterial({ color: towerColor, emissive: towerEmissive, emissiveIntensity: arcId === 'cybercity' ? 1.0 : 0, roughness: 0.8 })
+        new THREE.CylinderGeometry(2.6, 4.8, 52, 24),
+        new THREE.MeshStandardMaterial({ color: towerColor, emissive: towerEmissive, emissiveIntensity: arcId === 'cybercity' ? 1.0 : 0, roughness: 0.4 })
       );
       core.position.set(0, 22, -110);
       this.hiveTower.add(core);
@@ -920,10 +1140,10 @@ export class WorldScene {
   }
 
   public aimTurrets(p1X: number, p1Y: number, p2X: number, p2Y: number): void {
-    this.gunLeft.rotation.y = (0.5 - p1X) * 0.9;
-    this.gunLeft.rotation.x = (0.5 - p1Y) * 0.65;
-    this.gunRight.rotation.y = (0.5 - p2X) * 0.9;
-    this.gunRight.rotation.x = (0.5 - p2Y) * 0.65;
+    this.targetAimP1X = p1X;
+    this.targetAimP1Y = p1Y;
+    this.targetAimP2X = p2X;
+    this.targetAimP2Y = p2Y;
   }
 
   public getMuzzleWorldPos(playerId: 1 | 2): THREE.Vector3 {
@@ -962,13 +1182,24 @@ export class WorldScene {
       }
     }
 
-    // Gun recoil & muzzle flash decay
-    this.gunLeftRecoil = Math.max(0, this.gunLeftRecoil - dt * 1.6);
-    this.gunRightRecoil = Math.max(0, this.gunRightRecoil - dt * 1.6);
+    // Smooth frame-rate-independent turret tracking, recoil & muzzle decay
+    const targetL_Y = (0.5 - this.targetAimP1X) * 0.9;
+    const targetL_X = (0.5 - this.targetAimP1Y) * 0.65;
+    const targetR_Y = (0.5 - this.targetAimP2X) * 0.9;
+    const targetR_X = (0.5 - this.targetAimP2Y) * 0.65;
+    this.gunLeft.rotation.y = THREE.MathUtils.damp(this.gunLeft.rotation.y, targetL_Y, 16, dt);
+    this.gunLeft.rotation.x = THREE.MathUtils.damp(this.gunLeft.rotation.x, targetL_X, 16, dt);
+    this.gunRight.rotation.y = THREE.MathUtils.damp(this.gunRight.rotation.y, targetR_Y, 16, dt);
+    this.gunRight.rotation.x = THREE.MathUtils.damp(this.gunRight.rotation.x, targetR_X, 16, dt);
+
+    this.gunLeftRecoil = THREE.MathUtils.damp(this.gunLeftRecoil, 0, 14, dt);
+    this.gunRightRecoil = THREE.MathUtils.damp(this.gunRightRecoil, 0, 14, dt);
     this.gunLeft.position.z = -1.72 + this.gunLeftRecoil;
     this.gunRight.position.z = -1.72 + this.gunRightRecoil;
-    this.muzzleLightL.intensity = Math.max(0, this.muzzleLightL.intensity - dt * 55);
-    this.muzzleLightR.intensity = Math.max(0, this.muzzleLightR.intensity - dt * 55);
+    this.gunLeft.rotation.x += this.gunLeftRecoil * 0.14;
+    this.gunRight.rotation.x += this.gunRightRecoil * 0.14;
+    this.muzzleLightL.intensity = THREE.MathUtils.damp(this.muzzleLightL.intensity, 0, 20, dt);
+    this.muzzleLightR.intensity = THREE.MathUtils.damp(this.muzzleLightR.intensity, 0, 20, dt);
 
     if (cfg.emergencyLight) {
       this.emergencyLight.intensity = 2.5 + Math.sin(elapsed * 8) * 2.8;
@@ -1025,8 +1256,14 @@ export class WorldScene {
       }
     }
 
+    const avgAimX = (this.targetAimP1X + this.targetAimP2X) * 0.5 - 0.5;
+    const avgAimY = 0.5 - (this.targetAimP1Y + this.targetAimP2Y) * 0.5;
     const swayX = Math.sin(elapsed * 1.1) * 0.25;
-    const bobY = Math.sin(elapsed * 9.5) * 0.035 + this.jumpOffsetY;
+    const bobY = Math.sin(elapsed * 6.5) * 0.032 + this.jumpOffsetY;
+    this.smoothAimSwayX = THREE.MathUtils.damp(this.smoothAimSwayX, avgAimX * 0.42, 6, dt);
+    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -avgAimX * 0.085, 6, dt);
+    this.smoothPitchX = THREE.MathUtils.damp(this.smoothPitchX, avgAimY * 0.045, 6, dt);
+
     let sx = 0;
     let sy = 0;
     if (this.shakeIntensity > 0.01) {
@@ -1037,11 +1274,11 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Always keep camera straight & level ahead (no residual tilt from cutscenes!)
-    this.camera.position.set(swayX + sx, 2.3 + bobY + sy, 0);
-    this.camera.rotation.set(0, 0, 0);
-    this.valkyrieGroup.position.set(swayX, bobY, 0);
-    this.valkyrieGroup.rotation.set(0, 0, 0);
+    // Smooth camera & cockpit banking tied gently to aim direction
+    this.camera.position.set(swayX + this.smoothAimSwayX * 0.5 + sx, 2.3 + bobY + sy, 0);
+    this.camera.rotation.set(this.smoothPitchX * 0.35, 0, this.smoothBankZ * 0.35);
+    this.valkyrieGroup.position.set(swayX + this.smoothAimSwayX, bobY, 0);
+    this.valkyrieGroup.rotation.set(this.smoothPitchX, 0, this.smoothBankZ);
 
     if (this.hiveTower) {
       this.hiveTower.children[1].rotation.z += dt * 1.4;
@@ -1121,14 +1358,51 @@ export class WorldScene {
       this.valkyrieGroup.position.y = arc * 6.5;
       this.valkyrieGroup.rotation.x = Math.cos(t * Math.PI) * 0.16;
     } else if (mode === 'boss-intro') {
-      // Dramatic zoom down Bio-Reactor Tunnel facing Centipede Titan
-      this.valkyrieGroup.visible = false;
-      const push = Math.sin(t * Math.PI);
-      this.camera.position.set(Math.sin(elapsed * 2.5) * 1.4, THREE.MathUtils.lerp(2.4, 1.8, push), THREE.MathUtils.lerp(-2, -10.5, push));
-      this.camera.lookAt(0, 4.0, -24);
-      this.camera.fov = THREE.MathUtils.lerp(65, 52, push);
-      this.camera.updateProjectionMatrix();
-      this.emergencyLight.intensity = 4.5 + Math.sin(elapsed * 18) * 3.5;
+      // Dramatic 3-act cinematic boss reveal cutscene
+      if (t < 0.38) {
+        // Act 1: Low sweeping Dutch-angle orbit revealing the Titan in the red-lit tunnel
+        const a = t / 0.38;
+        const ease = 1 - Math.pow(1 - a, 3);
+        this.valkyrieGroup.visible = false;
+        this.camera.position.set(
+          THREE.MathUtils.lerp(-7.5, 4.2, ease),
+          THREE.MathUtils.lerp(1.3, 3.2, ease),
+          THREE.MathUtils.lerp(-8.0, -14.5, ease)
+        );
+        this.camera.lookAt(0, 3.8, -26);
+        this.camera.rotation.z += Math.sin(a * Math.PI) * 0.14;
+        this.camera.fov = THREE.MathUtils.lerp(66, 56, ease);
+        this.camera.updateProjectionMatrix();
+        this.emergencyLight.intensity = 4.2 + Math.sin(elapsed * 16) * 3.0;
+      } else if (t < 0.74) {
+        // Act 2: Tense close-up push onto the glowing mandibles & reactor core
+        const b = (t - 0.38) / 0.36;
+        const ease = b * b * (3 - 2 * b);
+        this.valkyrieGroup.visible = false;
+        this.camera.position.set(
+          Math.sin(elapsed * 3.5) * 0.65,
+          THREE.MathUtils.lerp(3.2, 2.8, ease),
+          THREE.MathUtils.lerp(-14.5, -18.5, ease)
+        );
+        this.camera.lookAt(0, 3.7, -27);
+        this.camera.fov = THREE.MathUtils.lerp(56, 44, ease);
+        this.camera.updateProjectionMatrix();
+        this.emergencyLight.intensity = 6.5 + Math.sin(elapsed * 24) * 4.0;
+      } else {
+        // Act 3: Snap back to Valkyrie-X cockpit combat framing
+        const c = (t - 0.74) / 0.26;
+        const ease = 1 - Math.pow(1 - c, 3);
+        this.valkyrieGroup.visible = c > 0.35;
+        this.camera.position.set(
+          THREE.MathUtils.lerp(0.6, 0, ease),
+          THREE.MathUtils.lerp(2.8, 2.3, ease),
+          THREE.MathUtils.lerp(-18.5, 0, ease)
+        );
+        this.camera.lookAt(0, THREE.MathUtils.lerp(3.7, 2.3, ease), -28);
+        this.camera.fov = THREE.MathUtils.lerp(44, 65, ease);
+        this.camera.updateProjectionMatrix();
+        this.emergencyLight.intensity = 4.0 + Math.sin(elapsed * 14) * 2.5;
+      }
     } else if (mode === 'victory-outro') {
       // Extended 3-Act Ending:
       // Act 1 (0.00 - 0.38): EMP detonation & serene blue sky

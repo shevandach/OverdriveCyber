@@ -196,51 +196,106 @@ export class EnemyManager {
           wings.push(pivot);
         }
       } else {
+        // === ARC 1 (CYBERCITY): STEALTH CYBER-WASP DRONE ===
         const shellMat = new THREE.MeshStandardMaterial({
           color: 0x161d34,
-          metalness: 0.85,
-          roughness: 0.25,
+          metalness: 0.9,
+          roughness: 0.2,
+          envMapIntensity: 1.4,
         });
-        const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 1), shellMat);
-        body.scale.set(1.05, 0.62, 1.4);
+        const darkMat = new THREE.MeshStandardMaterial({
+          color: 0x0b0f1d,
+          metalness: 0.92,
+          roughness: 0.28,
+        });
+        const crimsonGlow = new THREE.MeshBasicMaterial({ color: 0xff003c });
+        const amberGlow = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+        const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+
+        // Sculpted tapered fuselage
+        const bodyGeo = new THREE.CylinderGeometry(0.32, 0.56, 1.45, 16);
+        bodyGeo.rotateX(Math.PI / 2);
+        const body = new THREE.Mesh(bodyGeo, shellMat);
+        body.scale.set(1.12, 0.68, 1.0);
         g.add(body);
         this.registerHitMesh(body, id, false);
 
-        const rearPlate = new THREE.Mesh(
-          new THREE.BoxGeometry(0.55, 0.28, 0.45),
-          new THREE.MeshBasicMaterial({ color: 0xff003c })
-        );
-        rearPlate.position.set(0, 0.14, -0.58);
+        // Armored dorsal spine ridge
+        const dorsalGeo = new THREE.BoxGeometry(0.24, 0.16, 1.15);
+        const dorsal = new THREE.Mesh(dorsalGeo, darkMat);
+        dorsal.position.set(0, 0.28, -0.05);
+        g.add(dorsal);
+
+        // Glowing rear reactor core (weakpoint!)
+        const rearPlate = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), crimsonGlow);
+        rearPlate.scale.set(1.0, 0.72, 1.25);
+        rearPlate.position.set(0, 0.06, -0.78);
         g.add(rearPlate);
         this.registerHitMesh(rearPlate, id, true);
 
-        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
-        for (const sx of [-0.26, 0.26]) {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), eyeMat);
-          eye.position.set(sx, 0.1, 0.68);
-          g.add(eye);
-          this.registerHitMesh(eye, id, true);
+        const rearRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.045, 8, 20), amberGlow);
+        rearRing.position.set(0, 0.06, -0.68);
+        g.add(rearRing);
 
-          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 5), eyeMat);
-          ant.position.set(sx * 1.1, 0.34, 0.72);
-          ant.rotation.x = 0.65;
-          ant.rotation.z = sx * -0.45;
+        // Tapered tail stinger
+        const stinger = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.62, 10), crimsonGlow);
+        stinger.rotation.x = -Math.PI / 2;
+        stinger.position.set(0, -0.02, -1.25);
+        g.add(stinger);
+
+        // Menacing front optic visor + antennae
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.22), amberGlow);
+        visor.position.set(0, 0.08, 0.72);
+        g.add(visor);
+        this.registerHitMesh(visor, id, true);
+
+        for (const sx of [-0.24, 0.24]) {
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.036, 0.58, 8), cyanGlow);
+          ant.position.set(sx * 1.15, 0.34, 0.74);
+          ant.rotation.x = 0.72;
+          ant.rotation.z = sx * -0.5;
           g.add(ant);
+
+          // Twin under-wing thruster pods
+          const podGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.52, 10);
+          podGeo.rotateX(Math.PI / 2);
+          const pod = new THREE.Mesh(podGeo, darkMat);
+          pod.position.set(sx * 1.85, -0.14, -0.12);
+          g.add(pod);
+          const thrust = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), cyanGlow);
+          thrust.position.set(sx * 1.85, -0.14, -0.39);
+          g.add(thrust);
         }
 
+        // Sleek swept energy blade wings
         const wingMat = new THREE.MeshBasicMaterial({
           color: 0xff003c,
           transparent: true,
-          opacity: 0.75,
+          opacity: 0.62,
           side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
         });
         for (const side of [-1, 1]) {
           const pivot = new THREE.Group();
-          pivot.position.set(side * 0.4, 0.22, -0.05);
-          const blade = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.48), wingMat);
-          blade.position.set(side * 0.58, 0, 0);
+          pivot.position.set(side * 0.42, 0.18, 0.02);
+
+          const wShape = new THREE.Shape();
+          wShape.moveTo(0, 0.2);
+          wShape.quadraticCurveTo(side * 0.65, 0.45, side * 1.28, -0.05);
+          wShape.lineTo(side * 0.88, -0.26);
+          wShape.quadraticCurveTo(side * 0.4, -0.18, 0, -0.2);
+          wShape.closePath();
+
+          const blade = new THREE.Mesh(new THREE.ShapeGeometry(wShape), wingMat);
           blade.rotation.x = -Math.PI / 2;
           pivot.add(blade);
+
+          const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.036, 1.25, 8), crimsonGlow);
+          spar.rotation.z = side * -Math.PI / 2;
+          spar.position.set(side * 0.62, 0.01, -0.04);
+          pivot.add(spar);
+
           g.add(pivot);
           wings.push(pivot);
         }
@@ -357,49 +412,99 @@ export class EnemyManager {
         legs.push(pivot);
       }
     } else {
-      const chassisMat = new THREE.MeshStandardMaterial({ color: 0x151b32, metalness: 0.85, roughness: 0.22 });
+      // === ARC 1 (CYBERCITY): ARMORED CYBER-ARACHNID ===
+      const chassisMat = new THREE.MeshStandardMaterial({
+        color: 0x151b32,
+        metalness: 0.9,
+        roughness: 0.18,
+        envMapIntensity: 1.4,
+      });
+      const darkArmor = new THREE.MeshStandardMaterial({
+        color: 0x0a0e1d,
+        metalness: 0.94,
+        roughness: 0.28,
+      });
       const trimMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xb026ff });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xdf80ff });
 
-      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 12), chassisMat);
-      torso.scale.set(1.15, 0.72, 1.25);
+      // Sculpted armored carapace dome
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(1.0, 20, 14), chassisMat);
+      torso.scale.set(1.2, 0.68, 1.32);
       g.add(torso);
       this.registerHitMesh(torso, id, false);
 
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.2), trimMat);
-      visor.position.set(0, 0.05, 1.05);
-      g.add(visor);
-      this.registerHitMesh(visor, id, false);
+      // Overlapping dorsal shoulder collar
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.14, 10, 20), darkArmor);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(0, 0.24, 0.05);
+      g.add(collar);
 
-      const coreMat = new THREE.MeshBasicMaterial({ color: 0xb026ff });
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.66, 1), coreMat);
-      core.position.set(0, 0.72, -0.15);
+      // Rear twin plasma capacitor pods
+      for (const sx of [-0.56, 0.56]) {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.72, 12), darkArmor);
+        cap.rotation.x = Math.PI / 2 + 0.2;
+        cap.position.set(sx, 0.26, -0.88);
+        g.add(cap);
+        const capGlow = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), trimMat);
+        capGlow.position.set(sx, 0.32, -1.24);
+        g.add(capGlow);
+      }
+
+      // Triple-optic menacing cyber visor cluster
+      const eyePositions: [number, number, number, number][] = [
+        [0, 0.08, 1.18, 0.22],
+        [-0.36, 0.14, 1.08, 0.13],
+        [0.36, 0.14, 1.08, 0.13],
+      ];
+      for (const [ex, ey, ez, er] of eyePositions) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(er, 12, 10), trimMat);
+        eye.scale.set(1.15, 0.78, 0.85);
+        eye.position.set(ex, ey, ez);
+        g.add(eye);
+        this.registerHitMesh(eye, id, false);
+      }
+
+      // Glowing reactor core weakpoint + dual gyro rings
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 2), coreMat);
+      core.position.set(0, 0.78, -0.15);
       g.add(core);
       this.registerHitMesh(core, id, true);
 
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.88, 0.07, 8, 24),
-        new THREE.MeshBasicMaterial({ color: 0xdf80ff })
-      );
-      ring.position.set(0, 0.72, -0.15);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.068, 10, 28), ringMat);
+      ring.position.set(0, 0.78, -0.15);
       ring.rotation.x = Math.PI / 2;
       g.add(ring);
       coreRing = ring;
 
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.045, 8, 24), trimMat);
+      innerRing.position.set(0, 0.78, -0.15);
+      innerRing.rotation.y = Math.PI / 3;
+      g.add(innerRing);
+
+      // 4 pairs of articulated smooth cyber-legs
       for (let i = 0; i < 4; i++) {
-        const zOff = -0.65 + i * 0.44;
+        const zOff = -0.68 + i * 0.45;
         for (const side of [-1, 1]) {
           const pivot = new THREE.Group();
-          pivot.position.set(side * 0.75, 0.05, zOff);
+          pivot.position.set(side * 0.82, 0.04, zOff);
 
-          const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 0.16), chassisMat);
-          upperLeg.position.set(side * 0.48, 0.18, 0);
-          upperLeg.rotation.z = side * 0.35;
+          const hip = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), darkArmor);
+          pivot.add(hip);
+
+          const upperLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.125, 1.12, 12), chassisMat);
+          upperLeg.position.set(side * 0.5, 0.22, 0);
+          upperLeg.rotation.z = side * -1.16;
           pivot.add(upperLeg);
           this.registerHitMesh(upperLeg, id, false);
 
-          const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), trimMat);
-          lowerLeg.position.set(side * 0.96, -0.32, 0);
-          lowerLeg.rotation.z = side * -0.25;
+          const knee = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), trimMat);
+          knee.position.set(side * 0.98, 0.42, 0);
+          pivot.add(knee);
+
+          const lowerLeg = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.38, 10), trimMat);
+          lowerLeg.position.set(side * 1.12, -0.24, 0);
+          lowerLeg.rotation.z = side * 0.22 + Math.PI;
           pivot.add(lowerLeg);
 
           g.add(pivot);
@@ -516,42 +621,117 @@ export class EnemyManager {
         arms.push(pivot);
       }
     } else {
-      const armorMat = new THREE.MeshStandardMaterial({ color: 0x0e2922, metalness: 0.88, roughness: 0.2 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.65, 2.0), armorMat);
+      // === ARC 1 (CYBERCITY): CYBER-ASSASSIN MANTIS ===
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: 0x0e2922,
+        metalness: 0.9,
+        roughness: 0.18,
+        envMapIntensity: 1.4,
+      });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x071512, metalness: 0.94, roughness: 0.28 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
+      const jointMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+      const bladeMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+      const bladeEdgeMat = new THREE.MeshBasicMaterial({
+        color: 0xa7f3d0,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      // Sculpted armored torso
+      const bodyGeo = new THREE.CylinderGeometry(0.55, 0.68, 1.9, 14);
+      const body = new THREE.Mesh(bodyGeo, armorMat);
+      body.scale.set(1.05, 1.0, 1.25);
+      body.rotation.x = 0.22;
       g.add(body);
       this.registerHitMesh(body, id, false);
 
-      const thorax = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.4, 6), armorMat);
-      thorax.position.set(0, 0.55, -0.75);
-      thorax.rotation.x = -0.85;
-      g.add(thorax);
+      // Chest reactor stripe
+      const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), bladeMat);
+      chestCore.position.set(0, 0.22, 0.72);
+      g.add(chestCore);
 
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
-      const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), eyeMat);
-      head.scale.set(1.2, 0.7, 1.0);
-      head.position.set(0, 1.08, 0.68);
+      // Layered tapered abdomen tail segments
+      for (let t = 0; t < 3; t++) {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.48 - t * 0.1, 0.54 - t * 0.1, 0.75, 12),
+          t % 2 === 0 ? armorMat : darkMat
+        );
+        seg.rotation.x = -0.95 - t * 0.15;
+        seg.position.set(0, 0.15 + t * 0.22, -0.82 - t * 0.55);
+        g.add(seg);
+      }
+
+      // Sleek cyber-hunter triangular head (weakpoint!)
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.05, 6), darkMat);
+      head.rotation.x = Math.PI * 0.58;
+      head.scale.set(1.25, 1.0, 0.65);
+      head.position.set(0, 1.16, 0.72);
       g.add(head);
       this.registerHitMesh(head, id, true);
 
-      const jointMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
-      const bladeMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+      for (const s of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.16), eyeMat);
+        eye.position.set(s * 0.26, 1.18, 1.02);
+        eye.rotation.z = s * -0.25;
+        g.add(eye);
+        this.registerHitMesh(eye, id, true);
+
+        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.95, 8), bladeMat);
+        crest.position.set(s * 0.24, 1.56, 0.34);
+        crest.rotation.x = -0.78;
+        crest.rotation.z = s * -0.22;
+        g.add(crest);
+      }
+
+      // Curved plasma scythe arms
+      const scytheShape = new THREE.Shape();
+      scytheShape.moveTo(0, -0.18);
+      scytheShape.quadraticCurveTo(1.35, -0.35, 2.55, 0.35);
+      scytheShape.quadraticCurveTo(1.75, 0.38, 0.95, 0.22);
+      scytheShape.lineTo(0, 0.16);
+      scytheShape.closePath();
+
+      const scytheGeo = new THREE.ExtrudeGeometry(scytheShape, {
+        depth: 0.08,
+        bevelEnabled: true,
+        bevelThickness: 0.025,
+        bevelSize: 0.025,
+        bevelSegments: 2,
+        curveSegments: 14,
+      });
+      scytheGeo.rotateY(-Math.PI / 2);
+
       for (const s of [-1, 1]) {
         const armPivot = new THREE.Group();
-        armPivot.position.set(s * 0.85, 0.42, 0.62);
+        armPivot.position.set(s * 0.88, 0.45, 0.62);
 
-        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), jointMat);
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), jointMat);
         armPivot.add(joint);
         this.registerHitMesh(joint, id, true);
 
-        const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 1.3), armorMat);
-        forearm.position.set(s * 0.12, -0.25, 0.65);
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 8, 16), darkMat);
+        collar.rotation.y = Math.PI / 2;
+        armPivot.add(collar);
+
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 1.25, 12), armorMat);
+        forearm.rotation.x = Math.PI / 2 + 0.22;
+        forearm.position.set(s * 0.12, -0.22, 0.62);
         armPivot.add(forearm);
 
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 2.3), bladeMat);
-        blade.position.set(s * 0.12, -0.15, 1.75);
-        blade.rotation.x = 0.28;
+        const blade = new THREE.Mesh(scytheGeo, bladeMat);
+        blade.position.set(s * 0.16, -0.22, 1.12);
+        blade.rotation.x = 0.22;
         armPivot.add(blade);
         this.registerHitMesh(blade, id, false);
+
+        const aura = new THREE.Mesh(scytheGeo, bladeEdgeMat);
+        aura.scale.set(1.3, 1.15, 1.06);
+        aura.position.copy(blade.position);
+        aura.rotation.copy(blade.rotation);
+        armPivot.add(aura);
 
         g.add(armPivot);
         arms.push(armPivot);
@@ -815,46 +995,148 @@ export class EnemyManager {
       this.enemies.push(owlBoss);
       return owlBoss;
     } else {
-      // === ARC 1 BOSS: CENTIPEDE TITAN ===
-      const armorMat = new THREE.MeshStandardMaterial({ color: 0x1e0b15, metalness: 0.88, roughness: 0.22 });
+      // === ARC 1 BOSS: CENTIPEDE TITAN (CYBER-MECHANICAL LEVIATHAN) ===
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: 0x1e0b15,
+        metalness: 0.92,
+        roughness: 0.18,
+        envMapIntensity: 1.5,
+      });
+      const darkPlateMat = new THREE.MeshStandardMaterial({
+        color: 0x0d040c,
+        metalness: 0.95,
+        roughness: 0.28,
+      });
       const coreMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
       const spineMat = new THREE.MeshBasicMaterial({ color: 0xff6b00 });
       const mandiblesMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+      const cyanTrim = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+
+      // Curved pincer mandible geometry for the boss head
+      const mandShape = new THREE.Shape();
+      mandShape.moveTo(0, 0);
+      mandShape.quadraticCurveTo(0.95, 1.35, 0.2, 2.85);
+      mandShape.quadraticCurveTo(0.32, 1.45, -0.35, 0.25);
+      mandShape.closePath();
+      const mandGeo = new THREE.ExtrudeGeometry(mandShape, {
+        depth: 0.26,
+        bevelEnabled: true,
+        bevelThickness: 0.08,
+        bevelSize: 0.06,
+        bevelSegments: 3,
+        curveSegments: 14,
+      });
+      mandGeo.rotateX(Math.PI / 2);
 
       const numSegs = 8;
       for (let i = 0; i < numSegs; i++) {
         const seg = new THREE.Group();
-        const radius = i === 0 ? 1.95 : 1.55 - i * 0.08;
-        const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 2.2, 10), armorMat);
+        const radius = i === 0 ? 2.1 : 1.62 - i * 0.08;
+
+        // Smooth armored cylindrical hull segment
+        const shell = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius * 0.95, radius, 2.35, 20),
+          armorMat
+        );
         shell.rotation.x = Math.PI / 2;
         seg.add(shell);
         this.registerHitMesh(shell, id, false);
 
-        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 5), spineMat);
-        spine.position.set(0, radius + 0.45, 0);
+        // Overlapping beveled armor collar rings (front & back)
+        for (const rz of [-0.92, 0.92]) {
+          const collar = new THREE.Mesh(
+            new THREE.TorusGeometry(radius * 0.98, 0.16, 10, 24),
+            darkPlateMat
+          );
+          collar.position.set(0, 0, rz);
+          seg.add(collar);
+        }
+
+        // Glowing dorsal reactor fins
+        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.55, 8), spineMat);
+        spine.scale.set(0.75, 1.0, 1.35);
+        spine.position.set(0, radius + 0.55, 0);
+        spine.rotation.x = -0.28;
         seg.add(spine);
 
-        const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.65, 12, 12), coreMat);
-        core.position.set(0, -0.2, 0.72);
+        // Pulsing ventral reactor core weakpoint
+        const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.62, 16, 14), coreMat);
+        core.position.set(0, -0.18, 0.78);
         seg.add(core);
         this.registerHitMesh(core, id, true);
 
+        // Twin glowing energy side vents
         for (const side of [-1, 1]) {
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 0.28), spineMat);
-          leg.position.set(side * (radius + 0.65), -0.35, 0);
-          leg.rotation.z = side * -0.45;
-          seg.add(leg);
-          legs.push(leg);
+          const vent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 1.4), i % 2 === 0 ? coreMat : cyanTrim);
+          vent.position.set(side * (radius + 0.04), 0.35, 0);
+          seg.add(vent);
+
+          // Articulated cyber-leg (femur + glowing knee + tapered claw)
+          const legGroup = new THREE.Group();
+          legGroup.position.set(side * radius, -0.25, 0);
+
+          const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.45, 10), darkPlateMat);
+          femur.rotation.z = side * -1.1;
+          femur.position.set(side * 0.62, 0.1, 0);
+          legGroup.add(femur);
+
+          const knee = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), spineMat);
+          knee.position.set(side * 1.24, 0.36, 0);
+          legGroup.add(knee);
+
+          const tibia = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.7, 10), spineMat);
+          tibia.position.set(side * 1.48, -0.45, 0);
+          tibia.rotation.z = side * 0.24 + Math.PI;
+          legGroup.add(tibia);
+
+          seg.add(legGroup);
+          legs.push(legGroup);
         }
 
+        // Menacing armored dragon-centipede head on segment 0
         if (i === 0) {
+          // Crown visor plate
+          const crown = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.05, 1.35, 12), darkPlateMat);
+          crown.rotation.x = Math.PI / 2;
+          crown.position.set(0, 0.55, 0.85);
+          seg.add(crown);
+
+          // Glowing multi-eye optic cluster
+          const eyeCoords: [number, number, number, number][] = [
+            [-0.78, 0.72, 1.56, 0.3],
+            [0.78, 0.72, 1.56, 0.3],
+            [-1.32, 0.42, 1.32, 0.2],
+            [1.32, 0.42, 1.32, 0.2],
+            [0, 1.05, 1.62, 0.22],
+          ];
+          for (const [ex, ey, ez, er] of eyeCoords) {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(er, 12, 10), coreMat);
+            eye.position.set(ex, ey, ez);
+            seg.add(eye);
+            this.registerHitMesh(eye, id, true);
+          }
+
+          // Swept crown horns + curved pincer mandibles
           for (const s of [-1, 1]) {
-            const mand = new THREE.Mesh(new THREE.ConeGeometry(0.38, 2.2, 6), mandiblesMat);
-            mand.rotation.x = Math.PI / 2;
-            mand.position.set(s * 1.15, -0.05, 1.8);
+            const horn = new THREE.Mesh(new THREE.ConeGeometry(0.26, 2.2, 10), spineMat);
+            horn.position.set(s * 1.38, 2.15, -0.25);
+            horn.rotation.x = -0.72;
+            horn.rotation.z = s * -0.42;
+            seg.add(horn);
+
+            const mand = new THREE.Mesh(mandGeo, mandiblesMat);
+            mand.scale.set(s, 1, 1);
+            mand.position.set(s * 1.25, -0.15, 1.25);
+            mand.rotation.y = s * 0.2;
             seg.add(mand);
             this.registerHitMesh(mand, id, true);
           }
+
+          // Glowing furnace jaw core
+          const jawGlow = new THREE.Mesh(new THREE.SphereGeometry(0.92, 16, 14), coreMat);
+          jawGlow.position.set(0, -0.35, 1.35);
+          seg.add(jawGlow);
+          this.registerHitMesh(jawGlow, id, true);
         }
 
         seg.position.set(0, 0, -i * 2.55);

@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 
 interface Bolt {
+  group: THREE.Group;
+  coreMat: THREE.MeshBasicMaterial;
+  auraMat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
+}
+
+interface MuzzleFlash {
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
   life: number;
   maxLife: number;
 }
@@ -21,27 +30,21 @@ interface LightningArc {
 export class ParticleSystem {
   private scene: THREE.Scene;
   private bolts: Bolt[] = [];
+  private flashes: MuzzleFlash[] = [];
   private sparks: Spark[] = [];
   private arcs: LightningArc[] = [];
 
-  private boltGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5);
+  private boltCoreGeo = new THREE.CylinderGeometry(0.036, 0.022, 1, 12);
+  private boltAuraGeo = new THREE.CylinderGeometry(0.11, 0.06, 1, 12);
+  private flashGeo = new THREE.SphereGeometry(0.28, 12, 10);
   private sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-  private boltMats = new Map<number, THREE.MeshBasicMaterial>();
   private sparkMats = new Map<number, THREE.MeshBasicMaterial>();
   private arcMat = new THREE.LineBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.9 });
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
-    this.boltGeo.rotateX(Math.PI / 2);
-  }
-
-  private getBoltMat(colorHex: number): THREE.MeshBasicMaterial {
-    let mat = this.boltMats.get(colorHex);
-    if (!mat) {
-      mat = new THREE.MeshBasicMaterial({ color: colorHex });
-      this.boltMats.set(colorHex, mat);
-    }
-    return mat;
+    this.boltCoreGeo.rotateX(Math.PI / 2);
+    this.boltAuraGeo.rotateX(Math.PI / 2);
   }
 
   private getSparkMat(colorHex: number): THREE.MeshBasicMaterial {
@@ -57,21 +60,67 @@ export class ParticleSystem {
     // Hard cap active bolts to prevent stutter during 2P full-auto fire
     if (this.bolts.length > 28) {
       const oldest = this.bolts.shift()!;
-      this.scene.remove(oldest.mesh);
+      this.scene.remove(oldest.group);
+      oldest.coreMat.dispose();
+      oldest.auraMat.dispose();
     }
 
-    const dist = from.distanceTo(to);
-    const mesh = new THREE.Mesh(this.boltGeo, this.getBoltMat(electric ? 0xffbe0b : colorHex));
-    mesh.scale.set(electric ? 1.5 : 1, electric ? 1.5 : 1, Math.max(1, dist));
-    mesh.position.copy(from).lerp(to, 0.5);
-    mesh.lookAt(to);
-    this.scene.add(mesh);
+    const boltColor = electric ? 0xffbe0b : colorHex;
+    const dist = Math.max(1, from.distanceTo(to));
+    const widthMult = electric ? 1.45 : 1.0;
+
+    const group = new THREE.Group();
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.98,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: boltColor,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    const core = new THREE.Mesh(this.boltCoreGeo, coreMat);
+    const aura = new THREE.Mesh(this.boltAuraGeo, auraMat);
+    group.add(core);
+    group.add(aura);
+
+    group.scale.set(widthMult, widthMult, dist);
+    group.position.copy(from).lerp(to, 0.5);
+    group.lookAt(to);
+    this.scene.add(group);
 
     this.bolts.push({
-      mesh,
-      life: 0.08,
-      maxLife: 0.08,
+      group,
+      coreMat,
+      auraMat,
+      life: 0.11,
+      maxLife: 0.11,
     });
+
+    // Smooth additive muzzle flare pulse
+    if (this.flashes.length > 12) {
+      const oldFlash = this.flashes.shift()!;
+      this.scene.remove(oldFlash.mesh);
+      oldFlash.mat.dispose();
+    }
+    const flashMat = new THREE.MeshBasicMaterial({
+      color: boltColor,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const flashMesh = new THREE.Mesh(this.flashGeo, flashMat);
+    flashMesh.position.copy(from);
+    flashMesh.scale.setScalar(electric ? 1.25 : 0.9);
+    this.scene.add(flashMesh);
+    this.flashes.push({ mesh: flashMesh, mat: flashMat, life: 0.075, maxLife: 0.075 });
   }
 
   public spawnExplosion(pos: THREE.Vector3, colorHex: number, count = 10, scale = 1): void {
@@ -123,12 +172,31 @@ export class ParticleSystem {
       const b = this.bolts[i];
       b.life -= dt;
       if (b.life <= 0) {
-        this.scene.remove(b.mesh);
+        this.scene.remove(b.group);
+        b.coreMat.dispose();
+        b.auraMat.dispose();
         this.bolts.splice(i, 1);
       } else {
         const s = b.life / b.maxLife;
-        b.mesh.scale.x = s * 1.1;
-        b.mesh.scale.y = s * 1.1;
+        const ease = s * s;
+        b.group.scale.x = Math.max(0.15, s * 1.15);
+        b.group.scale.y = Math.max(0.15, s * 1.15);
+        b.coreMat.opacity = 0.98 * ease;
+        b.auraMat.opacity = 0.65 * s;
+      }
+    }
+
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.life -= dt;
+      if (f.life <= 0) {
+        this.scene.remove(f.mesh);
+        f.mat.dispose();
+        this.flashes.splice(i, 1);
+      } else {
+        const s = f.life / f.maxLife;
+        f.mesh.scale.setScalar(0.55 + (1 - s) * 1.15);
+        f.mat.opacity = 0.85 * s * s;
       }
     }
 
@@ -160,13 +228,22 @@ export class ParticleSystem {
   }
 
   public clear(): void {
-    for (const b of this.bolts) this.scene.remove(b.mesh);
+    for (const b of this.bolts) {
+      this.scene.remove(b.group);
+      b.coreMat.dispose();
+      b.auraMat.dispose();
+    }
+    for (const f of this.flashes) {
+      this.scene.remove(f.mesh);
+      f.mat.dispose();
+    }
     for (const s of this.sparks) this.scene.remove(s.mesh);
     for (const a of this.arcs) {
       this.scene.remove(a.line);
       a.line.geometry.dispose();
     }
     this.bolts = [];
+    this.flashes = [];
     this.sparks = [];
     this.arcs = [];
   }
