@@ -596,10 +596,14 @@ export class WorldScene {
           if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
             const name = obj.material.name;
             if (name === 'HullArmor' || name === 'HullDark') {
-              obj.material.envMapIntensity = RENDER_CONFIG.pbr.hullEnvIntensity;
+              obj.material.envMapIntensity = 0.85;
               obj.material.needsUpdate = true;
-            } else if (obj.material.emissiveIntensity > 0.85) {
-              obj.material.emissiveIntensity = 0.85;
+            } else {
+              // Keep cockpit neon strips subtle right in front of the camera
+              obj.material.color.multiplyScalar(0.35);
+              obj.material.emissiveIntensity = 0.28;
+              obj.material.envMapIntensity = 0.2;
+              obj.material.roughness = 0.45;
               obj.material.needsUpdate = true;
             }
           }
@@ -620,11 +624,13 @@ export class WorldScene {
             if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
               const mat = obj.material.clone();
               if (mat.name === 'TurretGlow') {
-                mat.color.setHex(neonHex);
+                mat.color.setHex(neonHex).multiplyScalar(0.45);
                 mat.emissive.setHex(neonHex);
-                mat.emissiveIntensity = 0.95;
+                mat.emissiveIntensity = 0.32;
+                mat.envMapIntensity = 0.2;
+                mat.roughness = 0.45;
               } else {
-                mat.envMapIntensity = 1.1;
+                mat.envMapIntensity = 0.85;
               }
               obj.material = mat;
             }
@@ -686,10 +692,10 @@ export class WorldScene {
   public triggerGunRecoil(playerId: 1 | 2): void {
     if (playerId === 1) {
       this.gunLeftRecoil = 0.22;
-      this.muzzleLightL.intensity = 2.2;
+      this.muzzleLightL.intensity = 1.1;
     } else {
       this.gunRightRecoil = 0.22;
-      this.muzzleLightR.intensity = 2.2;
+      this.muzzleLightR.intensity = 1.1;
     }
   }
 
