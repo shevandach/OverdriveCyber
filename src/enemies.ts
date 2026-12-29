@@ -81,6 +81,9 @@ export class EnemyManager {
   public hitMeshes: THREE.Object3D[] = [];
   private droneTemplate: THREE.Group | null = null;
   private spiderTemplate: THREE.Group | null = null;
+  private mantisTemplate: THREE.Group | null = null;
+  private titanHeadTemplate: THREE.Group | null = null;
+  private titanSegTemplate: THREE.Group | null = null;
 
   constructor(scene: THREE.Scene, cb: EnemyCallbacks) {
     this.scene = scene;
@@ -88,36 +91,31 @@ export class EnemyManager {
     this.preloadCyberModels();
   }
 
+  private tuneLoadedModel(root: THREE.Group): THREE.Group {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+        obj.material.envMapIntensity = 1.05;
+        if (obj.material.emissiveIntensity > 0.85) obj.material.emissiveIntensity = 0.85;
+      }
+    });
+    return root;
+  }
+
   private preloadCyberModels(): void {
     const loader = new GLTFLoader();
-    loader.load(
-      '/models/cyber_drone.glb',
-      (gltf) => {
-        gltf.scene.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            obj.material.envMapIntensity = 1.15;
-            if (obj.material.emissiveIntensity > 0.95) obj.material.emissiveIntensity = 0.95;
-          }
-        });
-        this.droneTemplate = gltf.scene;
-      },
-      undefined,
-      (err) => console.warn('Cyber drone GLB load failed, using procedural fallback:', err)
-    );
-    loader.load(
-      '/models/cyber_spider.glb',
-      (gltf) => {
-        gltf.scene.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            obj.material.envMapIntensity = 1.15;
-            if (obj.material.emissiveIntensity > 0.95) obj.material.emissiveIntensity = 0.95;
-          }
-        });
-        this.spiderTemplate = gltf.scene;
-      },
-      undefined,
-      (err) => console.warn('Cyber spider GLB load failed, using procedural fallback:', err)
-    );
+    const loadOne = (url: string, assign: (g: THREE.Group) => void, label: string) => {
+      loader.load(
+        url,
+        (gltf) => assign(this.tuneLoadedModel(gltf.scene)),
+        undefined,
+        (err) => console.warn(`${label} GLB load failed, using procedural fallback:`, err)
+      );
+    };
+    loadOne('/models/cyber_drone.glb', (g) => (this.droneTemplate = g), 'Cyber drone');
+    loadOne('/models/cyber_spider.glb', (g) => (this.spiderTemplate = g), 'Cyber spider');
+    loadOne('/models/cyber_mantis.glb', (g) => (this.mantisTemplate = g), 'Cyber mantis');
+    loadOne('/models/cyber_titan_head.glb', (g) => (this.titanHeadTemplate = g), 'Cyber titan head');
+    loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg');
   }
 
   private registerHitMesh(mesh: THREE.Object3D, enemyId: number, isWeakPoint: boolean): void {
@@ -700,50 +698,62 @@ export class EnemyManager {
         depthWrite: false,
       });
 
-      // Sculpted armored torso
-      const bodyGeo = new THREE.CylinderGeometry(0.55, 0.68, 1.9, 14);
-      const body = new THREE.Mesh(bodyGeo, armorMat);
-      body.scale.set(1.05, 1.0, 1.25);
-      body.rotation.x = 0.22;
-      g.add(body);
-      this.registerHitMesh(body, id, false);
+      if (this.mantisTemplate) {
+        const model = this.mantisTemplate.clone(true);
+        model.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            const matName = (obj.material as THREE.MeshStandardMaterial)?.name || '';
+            const isWeak = matName === 'MantisEye' || matName === 'MantisCore';
+            this.registerHitMesh(obj, id, isWeak);
+          }
+        });
+        g.add(model);
+      } else {
+        // Sculpted armored torso (procedural fallback)
+        const bodyGeo = new THREE.CylinderGeometry(0.55, 0.68, 1.9, 14);
+        const body = new THREE.Mesh(bodyGeo, armorMat);
+        body.scale.set(1.05, 1.0, 1.25);
+        body.rotation.x = 0.22;
+        g.add(body);
+        this.registerHitMesh(body, id, false);
 
-      // Chest reactor stripe
-      const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), bladeMat);
-      chestCore.position.set(0, 0.22, 0.72);
-      g.add(chestCore);
+        // Chest reactor stripe
+        const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), bladeMat);
+        chestCore.position.set(0, 0.22, 0.72);
+        g.add(chestCore);
 
-      // Layered tapered abdomen tail segments
-      for (let t = 0; t < 3; t++) {
-        const seg = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.48 - t * 0.1, 0.54 - t * 0.1, 0.75, 12),
-          t % 2 === 0 ? armorMat : darkMat
-        );
-        seg.rotation.x = -0.95 - t * 0.15;
-        seg.position.set(0, 0.15 + t * 0.22, -0.82 - t * 0.55);
-        g.add(seg);
-      }
+        // Layered tapered abdomen tail segments
+        for (let t = 0; t < 3; t++) {
+          const seg = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.48 - t * 0.1, 0.54 - t * 0.1, 0.75, 12),
+            t % 2 === 0 ? armorMat : darkMat
+          );
+          seg.rotation.x = -0.95 - t * 0.15;
+          seg.position.set(0, 0.15 + t * 0.22, -0.82 - t * 0.55);
+          g.add(seg);
+        }
 
-      // Sleek cyber-hunter triangular head (weakpoint!)
-      const head = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.05, 6), darkMat);
-      head.rotation.x = Math.PI * 0.58;
-      head.scale.set(1.25, 1.0, 0.65);
-      head.position.set(0, 1.16, 0.72);
-      g.add(head);
-      this.registerHitMesh(head, id, true);
+        // Sleek cyber-hunter triangular head (weakpoint!)
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.05, 6), darkMat);
+        head.rotation.x = Math.PI * 0.58;
+        head.scale.set(1.25, 1.0, 0.65);
+        head.position.set(0, 1.16, 0.72);
+        g.add(head);
+        this.registerHitMesh(head, id, true);
 
-      for (const s of [-1, 1]) {
-        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.16), eyeMat);
-        eye.position.set(s * 0.26, 1.18, 1.02);
-        eye.rotation.z = s * -0.25;
-        g.add(eye);
-        this.registerHitMesh(eye, id, true);
+        for (const s of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.16), eyeMat);
+          eye.position.set(s * 0.26, 1.18, 1.02);
+          eye.rotation.z = s * -0.25;
+          g.add(eye);
+          this.registerHitMesh(eye, id, true);
 
-        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.95, 8), bladeMat);
-        crest.position.set(s * 0.24, 1.56, 0.34);
-        crest.rotation.x = -0.78;
-        crest.rotation.z = s * -0.22;
-        g.add(crest);
+          const crest = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.95, 8), bladeMat);
+          crest.position.set(s * 0.24, 1.56, 0.34);
+          crest.rotation.x = -0.78;
+          crest.rotation.z = s * -0.22;
+          g.add(crest);
+        }
       }
 
       // Curved plasma scythe arms
@@ -1093,45 +1103,107 @@ export class EnemyManager {
         const seg = new THREE.Group();
         const radius = i === 0 ? 2.1 : 1.62 - i * 0.08;
 
-        // Smooth armored cylindrical hull segment (optimized for 60 FPS)
-        const shell = new THREE.Mesh(
-          new THREE.CylinderGeometry(radius * 0.95, radius, 2.35, 14),
-          armorMat
-        );
-        shell.rotation.x = Math.PI / 2;
-        seg.add(shell);
-        this.registerHitMesh(shell, id, false);
+        const useGlbHead = i === 0 && this.titanHeadTemplate !== null;
+        const useGlbSeg = i > 0 && this.titanSegTemplate !== null;
 
-        // Overlapping beveled armor collar rings (front & back)
-        for (const rz of [-0.92, 0.92]) {
-          const collar = new THREE.Mesh(
-            new THREE.TorusGeometry(radius * 0.98, 0.16, 6, 14),
-            darkPlateMat
+        if (useGlbHead && this.titanHeadTemplate) {
+          const headModel = this.titanHeadTemplate.clone(true);
+          headModel.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const matName = (obj.material as THREE.MeshStandardMaterial)?.name || '';
+              const isWeak = matName === 'TitanCore' || matName === 'TitanMandible';
+              this.registerHitMesh(obj, id, isWeak);
+            }
+          });
+          seg.add(headModel);
+        } else if (useGlbSeg && this.titanSegTemplate) {
+          const segModel = this.titanSegTemplate.clone(true);
+          segModel.scale.setScalar(radius);
+          segModel.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const matName = (obj.material as THREE.MeshStandardMaterial)?.name || '';
+              this.registerHitMesh(obj, id, matName === 'SegCore');
+            }
+          });
+          seg.add(segModel);
+        } else {
+          // Smooth armored cylindrical hull segment (procedural fallback)
+          const shell = new THREE.Mesh(
+            new THREE.CylinderGeometry(radius * 0.95, radius, 2.35, 14),
+            armorMat
           );
-          collar.position.set(0, 0, rz);
-          seg.add(collar);
+          shell.rotation.x = Math.PI / 2;
+          seg.add(shell);
+          this.registerHitMesh(shell, id, false);
+
+          for (const rz of [-0.92, 0.92]) {
+            const collar = new THREE.Mesh(
+              new THREE.TorusGeometry(radius * 0.98, 0.16, 6, 14),
+              darkPlateMat
+            );
+            collar.position.set(0, 0, rz);
+            seg.add(collar);
+          }
+
+          const spine = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.55, 6), spineMat);
+          spine.scale.set(0.75, 1.0, 1.35);
+          spine.position.set(0, radius + 0.55, 0);
+          spine.rotation.x = -0.28;
+          seg.add(spine);
+
+          const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.62, 10, 8), coreMat);
+          core.position.set(0, -0.18, 0.78);
+          seg.add(core);
+          this.registerHitMesh(core, id, true);
+
+          if (i === 0) {
+            const crown = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.05, 1.35, 12), darkPlateMat);
+            crown.rotation.x = Math.PI / 2;
+            crown.position.set(0, 0.55, 0.85);
+            seg.add(crown);
+
+            const eyeCoords: [number, number, number, number][] = [
+              [-0.78, 0.72, 1.56, 0.3],
+              [0.78, 0.72, 1.56, 0.3],
+              [-1.32, 0.42, 1.32, 0.2],
+              [1.32, 0.42, 1.32, 0.2],
+              [0, 1.05, 1.62, 0.22],
+            ];
+            for (const [ex, ey, ez, er] of eyeCoords) {
+              const eye = new THREE.Mesh(new THREE.SphereGeometry(er, 12, 10), coreMat);
+              eye.position.set(ex, ey, ez);
+              seg.add(eye);
+              this.registerHitMesh(eye, id, true);
+            }
+
+            for (const s of [-1, 1]) {
+              const horn = new THREE.Mesh(new THREE.ConeGeometry(0.26, 2.2, 10), spineMat);
+              horn.position.set(s * 1.38, 2.15, -0.25);
+              horn.rotation.x = -0.72;
+              horn.rotation.z = s * -0.42;
+              seg.add(horn);
+
+              const mand = new THREE.Mesh(mandGeo, mandiblesMat);
+              mand.scale.set(s, 1, 1);
+              mand.position.set(s * 1.25, -0.15, 1.25);
+              mand.rotation.y = s * 0.2;
+              seg.add(mand);
+              this.registerHitMesh(mand, id, true);
+            }
+
+            const jawGlow = new THREE.Mesh(new THREE.SphereGeometry(0.92, 16, 14), coreMat);
+            jawGlow.position.set(0, -0.35, 1.35);
+            seg.add(jawGlow);
+            this.registerHitMesh(jawGlow, id, true);
+          }
         }
 
-        // Glowing dorsal reactor fins
-        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.55, 6), spineMat);
-        spine.scale.set(0.75, 1.0, 1.35);
-        spine.position.set(0, radius + 0.55, 0);
-        spine.rotation.x = -0.28;
-        seg.add(spine);
-
-        // Pulsing ventral reactor core weakpoint
-        const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.62, 10, 8), coreMat);
-        core.position.set(0, -0.18, 0.78);
-        seg.add(core);
-        this.registerHitMesh(core, id, true);
-
-        // Twin glowing energy side vents
+        // Twin glowing energy side vents & articulated cyber-legs on every segment
         for (const side of [-1, 1]) {
           const vent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 1.4), i % 2 === 0 ? coreMat : cyanTrim);
           vent.position.set(side * (radius + 0.04), 0.35, 0);
           seg.add(vent);
 
-          // Articulated cyber-leg (femur + glowing knee + tapered claw)
           const legGroup = new THREE.Group();
           legGroup.position.set(side * radius, -0.25, 0);
 
@@ -1151,52 +1223,6 @@ export class EnemyManager {
 
           seg.add(legGroup);
           legs.push(legGroup);
-        }
-
-        // Menacing armored dragon-centipede head on segment 0
-        if (i === 0) {
-          // Crown visor plate
-          const crown = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.05, 1.35, 12), darkPlateMat);
-          crown.rotation.x = Math.PI / 2;
-          crown.position.set(0, 0.55, 0.85);
-          seg.add(crown);
-
-          // Glowing multi-eye optic cluster
-          const eyeCoords: [number, number, number, number][] = [
-            [-0.78, 0.72, 1.56, 0.3],
-            [0.78, 0.72, 1.56, 0.3],
-            [-1.32, 0.42, 1.32, 0.2],
-            [1.32, 0.42, 1.32, 0.2],
-            [0, 1.05, 1.62, 0.22],
-          ];
-          for (const [ex, ey, ez, er] of eyeCoords) {
-            const eye = new THREE.Mesh(new THREE.SphereGeometry(er, 12, 10), coreMat);
-            eye.position.set(ex, ey, ez);
-            seg.add(eye);
-            this.registerHitMesh(eye, id, true);
-          }
-
-          // Swept crown horns + curved pincer mandibles
-          for (const s of [-1, 1]) {
-            const horn = new THREE.Mesh(new THREE.ConeGeometry(0.26, 2.2, 10), spineMat);
-            horn.position.set(s * 1.38, 2.15, -0.25);
-            horn.rotation.x = -0.72;
-            horn.rotation.z = s * -0.42;
-            seg.add(horn);
-
-            const mand = new THREE.Mesh(mandGeo, mandiblesMat);
-            mand.scale.set(s, 1, 1);
-            mand.position.set(s * 1.25, -0.15, 1.25);
-            mand.rotation.y = s * 0.2;
-            seg.add(mand);
-            this.registerHitMesh(mand, id, true);
-          }
-
-          // Glowing furnace jaw core
-          const jawGlow = new THREE.Mesh(new THREE.SphereGeometry(0.92, 16, 14), coreMat);
-          jawGlow.position.set(0, -0.35, 1.35);
-          seg.add(jawGlow);
-          this.registerHitMesh(jawGlow, id, true);
         }
 
         seg.position.set(0, 0, -i * 2.55);
@@ -1634,8 +1660,11 @@ export class EnemyManager {
       if (e.segments) {
         for (let s = 0; s < e.segments.length; s++) {
           const seg = e.segments[s];
-          seg.position.x = Math.sin(e.age * 3.2 - s * 0.55) * 1.45;
-          seg.position.y = Math.cos(e.age * 2.5 - s * 0.4) * 0.65;
+          const phase = e.age * 3.0 - s * 0.55;
+          seg.position.x = Math.sin(phase) * 1.55;
+          seg.position.y = Math.cos(e.age * 2.4 - s * 0.42) * 0.65;
+          seg.rotation.y = Math.cos(phase) * 0.24;
+          seg.rotation.z = -Math.sin(phase) * 0.14;
         }
       }
       if (e.legs && e.kind === 'centipede-titan') {
@@ -1664,9 +1693,12 @@ export class EnemyManager {
           e.wings[1].rotation.z = -flap;
         }
         if (!e.latched) {
+          const weave = Math.sin(e.age * 4.6);
           e.group.position.z += 15 * dt;
-          e.group.position.x += Math.sin(e.age * 5) * 3.5 * dt;
-          e.group.position.y = THREE.MathUtils.lerp(e.group.position.y, e.latchOffset.y, dt * 2.2);
+          e.group.position.x += weave * 3.5 * dt;
+          e.group.position.y = THREE.MathUtils.lerp(e.group.position.y, e.latchOffset.y, dt * 2.6);
+          e.group.rotation.z = THREE.MathUtils.damp(e.group.rotation.z, -weave * 0.28, 10, dt);
+          e.group.rotation.y = THREE.MathUtils.damp(e.group.rotation.y, weave * 0.18, 10, dt);
           if (e.group.position.z >= e.latchOffset.z) {
             if (shockShieldActive) {
               this.destroyEnemyAt(i);
@@ -1915,8 +1947,11 @@ export class EnemyManager {
         if (e.segments) {
           for (let s = 0; s < e.segments.length; s++) {
             const seg = e.segments[s];
-            seg.position.x = Math.sin(e.age * 3.2 - s * 0.55) * 1.45;
-            seg.position.y = Math.cos(e.age * 2.5 - s * 0.4) * 0.65;
+            const phase = e.age * 3.0 - s * 0.55;
+            seg.position.x = Math.sin(phase) * 1.55;
+            seg.position.y = Math.cos(e.age * 2.4 - s * 0.42) * 0.65;
+            seg.rotation.y = Math.cos(phase) * 0.24;
+            seg.rotation.z = -Math.sin(phase) * 0.14;
           }
         }
         if (e.legs) {
