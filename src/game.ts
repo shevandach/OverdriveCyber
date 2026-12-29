@@ -605,7 +605,7 @@ export class NeonOverdriveGame {
     }
   }
 
-  private finishCutscene(): void {
+  private finishCutscene(fromHostEnd = false): void {
     const endedMode = this.cutsceneMode;
     this.cutsceneMode = 'none';
     this.cutsceneOverlay.classList.add('hidden');
@@ -613,6 +613,13 @@ export class NeonOverdriveGame {
     this.world.resetCamera();
     if (this.net.role === 'host' && this.net.connected) {
       this.net.send({ type: 'host_cutscene_end' });
+    }
+
+    if (fromHostEnd || this.net.role === 'guest') {
+      // Guest follows host cutscene transitions directly without spawning duplicate bosses or re-chaining cutscenes
+      this.hud.setPhase('playing');
+      this.hudEl.classList.remove('hidden');
+      return;
     }
 
     if (endedMode === 'intro') {
@@ -1143,7 +1150,7 @@ export class NeonOverdriveGame {
       } else if (pkt.type === 'host_cutscene') {
         this.startCutscene(pkt.mode, pkt.durationSec);
       } else if (pkt.type === 'host_cutscene_end') {
-        if (this.cutsceneMode !== 'none') this.finishCutscene();
+        this.finishCutscene(true);
       } else if (pkt.type === 'host_fx') {
         this.hud.flashFx(pkt.fx, pkt.durationMs);
       } else if (pkt.type === 'host_explosion') {
