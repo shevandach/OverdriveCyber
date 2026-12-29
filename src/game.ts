@@ -5,7 +5,7 @@ import { HudManager } from './hud';
 import { InputManager } from './input';
 import { NetManager, NetPacket } from './net';
 import { ParticleSystem } from './particles';
-import { GamePhase, PlayerState, QteState, STAGES, StageId, SyncState } from './types';
+import { ARCS, ArcId, GamePhase, PlayerState, QteState, StageId, SyncState, getStageConfig } from './types';
 import { WorldScene } from './world';
 
 export class NeonOverdriveGame {
@@ -26,6 +26,8 @@ export class NeonOverdriveGame {
   private raycaster = new THREE.Raycaster();
 
   private phase: GamePhase = 'title';
+  private activeArc: ArcId = 'cybercity';
+  private pendingTwoPlayers = false;
   private stageId: StageId = 1;
   private stageTimer = 0;
   private spawnTimer = 0;
@@ -38,12 +40,33 @@ export class NeonOverdriveGame {
   private crackTimeout: number | null = null;
   private toastTimeout: number | null = null;
 
+  // Phase 3 Boss Vision Blackout + Random Key Spam
+  private blackoutActive = false;
+  private blackoutKey = 'E';
+  private blackoutProgress = 0;
+  private blackoutOverlay = document.getElementById('blackout-overlay')!;
+  private blackoutKeyLabel = document.getElementById('blackout-key-label')!;
+  private blackoutBarFill = document.getElementById('blackout-bar-fill')!;
+  private readonly blackoutKeyPool: { code: string; label: string }[] = [
+    { code: 'KeyQ', label: 'Q' },
+    { code: 'KeyE', label: 'E' },
+    { code: 'KeyR', label: 'R' },
+    { code: 'KeyF', label: 'F' },
+    { code: 'KeyZ', label: 'Z' },
+    { code: 'KeyX', label: 'X' },
+    { code: 'Space', label: 'SPACE' },
+  ];
+  private blackoutCode = 'KeyE';
+
   private cutsceneMode: 'none' | 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4' = 'none';
   private cutsceneTimer = 0;
   private cutsceneDuration = 0;
   private cutsceneFxTimer = 0;
   private cutsceneSwapped = false;
   private cutsceneOverlay = document.getElementById('cutscene-overlay')!;
+  private cliffhangerCard = document.getElementById('cliffhanger-card')!;
+  private outroAnomalyTriggered = false;
+  private outroCliffTriggered = false;
   private cineKicker = document.getElementById('cine-kicker')!;
   private cineCaption = document.getElementById('cine-caption')!;
   private hudEl = document.getElementById('hud')!;
@@ -105,6 +128,37 @@ export class NeonOverdriveGame {
         }
       },
       onEnemyDestroyed: (enemy) => this.handleEnemyDestroyed(enemy),
+      onBossPhaseChange: (phase) => {
+        sound.playQteAlert();
+        if (phase === 2) {
+          this.showPickupToast('PHASE 2: HATI-HATI BOLA ENERGI!', true);
+          sound.speakWarning('Phase two. Energy sphere incoming.');
+        } else if (phase === 3) {
+          this.showPickupToast('PHASE 3: GANGGUAN SINYAL HIVE-9!', true);
+          sound.speakWarning('Phase three. Signal blackout detected.');
+        }
+      },
+      onBijudamaStart: () => {
+        sound.playQteAlert();
+        this.showPickupToast('TEMBAK BOLA ENERGI SEKARANG!', true);
+        sound.speakWarning('Warning. Energy sphere charging. Focus fire.');
+      },
+      onBijudamaNeutralized: (pos) => {
+        this.particles.spawnExplosion(pos, 0x00f3ff, 34, 2.0);
+        sound.playPowerUp();
+        this.world.triggerShake(0.4);
+        this.hud.flashFx('nitro', 340);
+        this.showPickupToast('BOLA ENERGI HANCUR! BOSS STAGGER!', true);
+        sound.speakWarning('Energy sphere neutralized.');
+      },
+      onBijudamaFailed: (pos) => {
+        this.particles.spawnExplosion(pos, 0xff0055, 42, 2.5);
+        this.damageHull(28);
+        this.world.triggerShake(0.85);
+        this.showPickupToast('LEDAKAN BIJUDAMA! -28% HULL', false);
+        sound.speakWarning('Critical impact.');
+      },
+      onBlackoutTrigger: () => this.triggerBlackout(),
     });
     this.hud = new HudManager();
 
@@ -118,9 +172,15 @@ export class NeonOverdriveGame {
 
     // Allow skipping active cutscenes with Space or click (after short 0.4s guard)
     window.addEventListener('keydown', (e) => {
+      if (this.blackoutActive && e.code === this.blackoutCode) {
+        this.advanceBlackoutClear();
+      }
       if (this.cutsceneMode !== 'none' && this.cutsceneTimer > 0.4 && (e.code === 'Space' || e.code === 'Enter')) {
         this.finishCutscene();
       }
+    });
+    document.getElementById('blackout-key-btn')!.addEventListener('click', () => {
+      if (this.blackoutActive) this.advanceBlackoutClear();
     });
     window.addEventListener('pointerdown', (e) => {
       if (this.cutsceneMode !== 'none' && this.cutsceneTimer > 0.4 && !(e.target as HTMLElement)?.closest('button')) {
@@ -152,11 +212,68 @@ export class NeonOverdriveGame {
   }
 
   private bindUiButtons(): void {
-    document.getElementById('btn-start-1p')!.addEventListener('click', () => this.startGame(false));
-    document.getElementById('btn-start-2p')!.addEventListener('click', () => this.startGame(true));
+    const titleScreen = document.getElementById('screen-title')!;
+    const modeScreen = document.getElementById('screen-mode')!;
+    const quitScreen = document.getElementById('screen-quit')!;
+    const arcScreen = document.getElementById('screen-arc')!;
+    const btnNextArc = document.getElementById('btn-next-arc')!;
+
+    // Main Menu: PLAY & QUIT
+    document.getElementById('btn-main-play')!.addEventListener('click', () => {
+      titleScreen.classList.add('hidden');
+      modeScreen.classList.remove('hidden');
+    });
+    document.getElementById('btn-main-quit')!.addEventListener('click', () => {
+      try {
+        window.close();
+      } catch {
+        // browsers block window.close on user-opened tabs
+      }
+      titleScreen.classList.add('hidden');
+      quitScreen.classList.remove('hidden');
+    });
+    document.getElementById('btn-quit-back')!.addEventListener('click', () => {
+      quitScreen.classList.add('hidden');
+      titleScreen.classList.remove('hidden');
+    });
+    document.getElementById('btn-mode-back')!.addEventListener('click', () => {
+      modeScreen.classList.add('hidden');
+      titleScreen.classList.remove('hidden');
+    });
+
+    const openArcSelect = (twoPlayers: boolean) => {
+      this.pendingTwoPlayers = twoPlayers;
+      modeScreen.classList.add('hidden');
+      arcScreen.classList.remove('hidden');
+    };
+    const closeArcSelect = () => {
+      arcScreen.classList.add('hidden');
+      modeScreen.classList.remove('hidden');
+    };
+
+    document.getElementById('btn-start-1p')!.addEventListener('click', () => openArcSelect(false));
+    document.getElementById('btn-start-2p')!.addEventListener('click', () => openArcSelect(true));
+    document.getElementById('btn-close-arc')!.addEventListener('click', closeArcSelect);
+    document.getElementById('btn-arc-back')!.addEventListener('click', closeArcSelect);
+
+    document.querySelectorAll<HTMLButtonElement>('.arc-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const arc = (card.dataset.arc as ArcId) || 'cybercity';
+        arcScreen.classList.add('hidden');
+        this.startGame(this.pendingTwoPlayers, arc);
+      });
+    });
+
+    btnNextArc.addEventListener('click', () => {
+      const next = ARCS[this.activeArc].nextArc;
+      if (next) {
+        this.startGame(this.p2.active, next);
+      }
+    });
+
     document.getElementById('btn-resume')!.addEventListener('click', () => this.togglePause());
-    document.getElementById('btn-restart-pause')!.addEventListener('click', () => this.startGame(this.p2.active));
-    document.getElementById('btn-play-again')!.addEventListener('click', () => this.startGame(this.p2.active));
+    document.getElementById('btn-restart-pause')!.addEventListener('click', () => this.startGame(this.p2.active, this.activeArc));
+    document.getElementById('btn-play-again')!.addEventListener('click', () => this.startGame(this.p2.active, this.activeArc));
     document.getElementById('btn-end-menu')!.addEventListener('click', () => this.returnToMenu());
     document.getElementById('btn-pause-menu')!.addEventListener('click', () => this.returnToMenu());
     document.getElementById('btn-pause')!.addEventListener('click', () => this.togglePause());
@@ -291,7 +408,8 @@ export class NeonOverdriveGame {
     this.p2.y = 0.5;
   }
 
-  public startGame(twoPlayers: boolean): void {
+  public startGame(twoPlayers: boolean, arcId: ArcId = this.activeArc): void {
+    this.activeArc = arcId;
     sound.startMusic();
     sound.setIntensity('normal');
 
@@ -333,9 +451,45 @@ export class NeonOverdriveGame {
     this.lastTime = performance.now();
   }
 
+  private triggerBlackout(): void {
+    if (this.phase !== 'playing' || this.blackoutActive) return;
+    const choice = this.blackoutKeyPool[Math.floor(Math.random() * this.blackoutKeyPool.length)];
+    this.blackoutActive = true;
+    this.blackoutCode = choice.code;
+    this.blackoutKey = choice.label;
+    this.blackoutProgress = 0;
+    this.blackoutKeyLabel.textContent = choice.label;
+    this.blackoutBarFill.style.width = '0%';
+    this.blackoutOverlay.classList.remove('hidden');
+    sound.playQteAlert();
+    sound.speakWarning(`Vision obstructed. Spam ${choice.label} to clear.`);
+  }
+
+  private advanceBlackoutClear(): void {
+    if (!this.blackoutActive) return;
+    const step = this.p2.active ? 7.5 : 11;
+    this.blackoutProgress = Math.min(100, this.blackoutProgress + step);
+    this.blackoutBarFill.style.width = `${Math.round(this.blackoutProgress)}%`;
+    sound.playHit(true);
+    if (this.blackoutProgress >= 100) {
+      this.clearBlackout();
+      sound.playPowerUp();
+      this.showPickupToast('PANDANGAN KEMBALI NORMAL!', false);
+      sound.speakWarning('Systems restored.');
+    }
+  }
+
+  private clearBlackout(): void {
+    this.blackoutActive = false;
+    this.blackoutProgress = 0;
+    this.blackoutOverlay.classList.add('hidden');
+  }
+
   private returnToMenu(): void {
+    this.clearBlackout();
     this.cutsceneMode = 'none';
     this.cutsceneOverlay.classList.add('hidden');
+    this.cliffhangerCard.classList.add('hidden');
     this.qte.active = false;
     this.p1.firing = false;
     this.p2.firing = false;
@@ -343,7 +497,7 @@ export class NeonOverdriveGame {
     this.particles.clear();
     this.world.resetEmpWave();
     this.world.valkyrieGroup.visible = true;
-    this.world.buildStage(1);
+    this.world.buildStage(1, this.activeArc);
     sound.setIntensity('normal');
     this.phase = 'title';
     this.hud.setPhase('title');
@@ -369,11 +523,12 @@ export class NeonOverdriveGame {
     this.cutsceneOverlay.classList.remove('hidden');
 
     if (mode === 'intro') {
-      this.cineKicker.textContent = 'NEO-VERIDIA // 2089';
-      this.cineCaption.textContent = 'SINYAL HIVE-9 MENGAMBIL ALIH KOTA...';
-      this.enemies.spawnByteSwarm(5);
+      const arc = ARCS[this.activeArc];
+      this.cineKicker.textContent = `${arc.title.toUpperCase()} // VALKYRIE-X`;
+      this.cineCaption.textContent = arc.subtitle;
+      this.enemies.spawnByteSwarm(5, this.activeArc);
       sound.playExplosion(true);
-      sound.speakWarning('HIVE 9 signal detected. Valkyrie X deploying.');
+      sound.speakWarning(`${arc.title} sector. Valkyrie X deploying.`);
     } else if (mode === 'trans-1-2') {
       this.cineKicker.textContent = 'NITRO BOOST AKTIF';
       this.cineCaption.textContent = 'MELOMPATI JEMBATAN MENUJU JALAN TOL LAYANG (SKYWAY)...';
@@ -396,17 +551,21 @@ export class NeonOverdriveGame {
       sound.playOverdrive('nitro');
       sound.speakWarning('Reactor critical. Launching to rooftop.');
     } else if (mode === 'boss-intro') {
+      const arc = ARCS[this.activeArc];
       this.cineKicker.textContent = 'PERINGATAN ANCAMAN TINGKAT OMEGA';
-      this.cineCaption.textContent = 'CENTIPEDE TITAN MUNCUL!';
+      this.cineCaption.textContent = `${arc.bossName} MUNCUL!`;
       sound.setIntensity('boss');
       sound.playQteAlert();
-      sound.speakWarning('Warning. Omega threat detected. Centipede Titan.');
+      sound.speakWarning(arc.bossSpeech);
     } else if (mode === 'victory-outro') {
+      this.outroAnomalyTriggered = false;
+      this.outroCliffTriggered = false;
+      this.cliffhangerCard.classList.add('hidden');
       this.cineKicker.textContent = 'INTI EMP 100% DIAKTIFKAN';
       this.cineCaption.textContent = 'SINYAL HIVE-9 TERPUTUS — NEO-VERIDIA SELAMAT!';
       this.enemies.clearAll();
       sound.playOverdrive('emp');
-      sound.speakWarning('EMP detonated. HIVE 9 signal terminated. Neo Veridia is saved.');
+      sound.speakWarning('EMP detonated. HIVE 9 signal terminated.');
     }
   }
 
@@ -414,59 +573,54 @@ export class NeonOverdriveGame {
     const endedMode = this.cutsceneMode;
     this.cutsceneMode = 'none';
     this.cutsceneOverlay.classList.add('hidden');
-    this.world.valkyrieGroup.visible = true;
-    this.world.valkyrieGroup.rotation.x = 0;
-    this.world.valkyrieGroup.position.y = 0;
-    this.world.camera.rotation.z = 0;
-    this.world.camera.fov = 65;
-    this.world.camera.lookAt(0, 2.3, -10);
-    this.world.camera.updateProjectionMatrix();
+    this.cliffhangerCard.classList.add('hidden');
+    this.world.resetCamera();
 
     if (endedMode === 'intro') {
       this.enemies.clearAll();
       this.hud.setPhase('playing');
-      this.hud.showStageBanner(1);
+      this.hud.showStageBanner(1, this.activeArc);
     } else if (endedMode === 'trans-1-2') {
       if (!this.cutsceneSwapped) {
         this.stageId = 2;
-        this.world.buildStage(2);
+        this.world.buildStage(2, this.activeArc);
       }
       this.stageTimer = 0;
       this.spawnTimer = 1.0;
       this.stage2QteDone = false;
       this.stage2ExitQteDone = false;
       this.hud.setPhase('playing');
-      this.hud.showStageBanner(2);
+      this.hud.showStageBanner(2, this.activeArc);
       sound.setIntensity('normal');
       this.world.triggerShake(0.32);
     } else if (endedMode === 'trans-2-3') {
       if (!this.cutsceneSwapped) {
         this.stageId = 3;
-        this.world.buildStage(3);
+        this.world.buildStage(3, this.activeArc);
       }
       this.stageTimer = 0;
       this.spawnTimer = 1.0;
       this.stage3QteDone = false;
       this.stage3ExitQteDone = false;
       this.stage3BossSpawned = true;
-      this.enemies.spawnCentipedeTitan();
+      this.enemies.spawnCentipedeTitan(this.activeArc, this.p2.active);
       this.startCutscene('boss-intro', 3.8);
     } else if (endedMode === 'trans-3-4') {
       if (!this.cutsceneSwapped) {
         this.stageId = 4;
-        this.world.buildStage(4);
+        this.world.buildStage(4, this.activeArc);
       }
       this.stageTimer = 0;
       this.spawnTimer = 1.0;
       this.stage4QteDone = false;
       this.empCharge = 0;
       this.hud.setPhase('playing');
-      this.hud.showStageBanner(4);
+      this.hud.showStageBanner(4, this.activeArc);
       sound.setIntensity('boss');
       this.world.triggerShake(0.32);
     } else if (endedMode === 'boss-intro') {
       this.hud.setPhase('playing');
-      this.hud.showStageBanner(3);
+      this.hud.showStageBanner(3, this.activeArc);
     } else if (endedMode === 'victory-outro') {
       this.world.resetEmpWave();
       this.endGame(true);
@@ -485,13 +639,13 @@ export class NeonOverdriveGame {
     this.stage3ExitQteDone = false;
     this.stage4QteDone = false;
     this.enemies.clearAll();
-    this.world.buildStage(id);
-    if (showBanner) this.hud.showStageBanner(id);
+    this.world.buildStage(id, this.activeArc);
+    if (showBanner) this.hud.showStageBanner(id, this.activeArc);
     sound.setIntensity(id >= 3 ? 'boss' : 'normal');
 
     if (id === 3) {
       this.stage3BossSpawned = true;
-      this.enemies.spawnCentipedeTitan();
+      this.enemies.spawnCentipedeTitan(this.activeArc, this.p2.active);
       this.startCutscene('boss-intro', 4.2);
     }
   }
@@ -647,9 +801,10 @@ export class NeonOverdriveGame {
     if (hits.length > 0) {
       const hitObj = hits[0].object;
       targetPoint = hits[0].point.clone();
-      const { enemyId, isWeakPoint, projectileId, powerupId } = hitObj.userData as {
+      const { enemyId, isWeakPoint, isOrb, projectileId, powerupId } = hitObj.userData as {
         enemyId?: number;
         isWeakPoint?: boolean;
+        isOrb?: boolean;
         projectileId?: number;
         powerupId?: number;
       };
@@ -682,7 +837,7 @@ export class NeonOverdriveGame {
           sound.playHit(false);
         }
       } else if (enemyId !== undefined) {
-        const res = this.enemies.damageEnemy(enemyId, dmg, Boolean(isWeakPoint));
+        const res = this.enemies.damageEnemy(enemyId, dmg, Boolean(isWeakPoint), Boolean(isOrb));
         if (res.hit) {
           p.shotsHit++;
           sound.playHit(res.crit);
@@ -729,7 +884,7 @@ export class NeonOverdriveGame {
     this.stageTimer += dt;
     this.spawnTimer -= dt;
     this.powerUpTimer -= dt;
-    const cfg = STAGES[this.stageId];
+    const cfg = getStageConfig(this.activeArc, this.stageId);
 
     // Periodically spawn a shootable Repair Hull or Mini EMP bonus crate
     if (this.powerUpTimer <= 0 && !this.qte.active) {
@@ -743,9 +898,9 @@ export class NeonOverdriveGame {
       if (this.spawnTimer <= 0 && this.stageTimer < cfg.durationSec - 8) {
         this.spawnTimer = 2.6;
         if (this.enemies.enemies.length < 9) {
-          this.enemies.spawnByteSwarm(3 + Math.floor(Math.random() * 2));
+          this.enemies.spawnByteSwarm(3 + Math.floor(Math.random() * 2), this.activeArc);
           if (this.stageTimer > 18 && Math.random() < 0.55) {
-            this.enemies.spawnVoltSpider();
+            this.enemies.spawnVoltSpider(this.activeArc);
           }
         }
       }
@@ -768,9 +923,9 @@ export class NeonOverdriveGame {
       if (this.spawnTimer <= 0 && this.stageTimer < cfg.durationSec - 7) {
         this.spawnTimer = 2.4;
         if (this.enemies.enemies.length < 9) {
-          this.enemies.spawnMantisRipper();
-          if (Math.random() < 0.65) this.enemies.spawnByteSwarm(3);
-          if (Math.random() < 0.45) this.enemies.spawnVoltSpider();
+          this.enemies.spawnMantisRipper(Math.random() < 0.5 ? -1 : 1, this.activeArc);
+          if (Math.random() < 0.65) this.enemies.spawnByteSwarm(3, this.activeArc);
+          if (Math.random() < 0.45) this.enemies.spawnVoltSpider(this.activeArc);
         }
       }
       if (!this.stage2QteDone && this.stageTimer >= 46) {
@@ -802,12 +957,12 @@ export class NeonOverdriveGame {
       // Stage 3: Bio-Reactor Tunnel — Boss Centipede Titan
       if (!this.stage3BossSpawned && this.stageTimer >= 2.5) {
         this.stage3BossSpawned = true;
-        this.enemies.spawnCentipedeTitan();
+        this.enemies.spawnCentipedeTitan(this.activeArc);
       }
       if (this.spawnTimer <= 0 && this.stageTimer > 8 && !this.stage3ExitQteDone) {
         this.spawnTimer = 4.2;
         if (this.enemies.enemies.length < 5) {
-          this.enemies.spawnByteSwarm(2);
+          this.enemies.spawnByteSwarm(2, this.activeArc);
         }
       }
       if (!this.stage3QteDone && this.stageTimer >= 42 && !this.stage3ExitQteDone) {
@@ -843,9 +998,9 @@ export class NeonOverdriveGame {
       if (this.spawnTimer <= 0 && this.empCharge < 98) {
         this.spawnTimer = 2.2;
         if (this.enemies.enemies.length < 10) {
-          this.enemies.spawnByteSwarm(3);
-          if (Math.random() < 0.55) this.enemies.spawnVoltSpider();
-          if (Math.random() < 0.5) this.enemies.spawnMantisRipper();
+          this.enemies.spawnByteSwarm(3, this.activeArc);
+          if (Math.random() < 0.55) this.enemies.spawnVoltSpider(this.activeArc);
+          if (Math.random() < 0.5) this.enemies.spawnMantisRipper(Math.random() < 0.5 ? -1 : 1, this.activeArc);
         }
       }
 
@@ -856,10 +1011,10 @@ export class NeonOverdriveGame {
           'TEKAN OVERDRIVE BERSAMA UNTUK MEMUTUS HIVE-9!',
           'emp',
           5.0,
-          () => this.startCutscene('victory-outro', 5.0),
+          () => this.startCutscene('victory-outro', 12.0),
           () => {
             this.damageHull(20);
-            if (this.hull > 0) this.startCutscene('victory-outro', 5.0);
+            if (this.hull > 0) this.startCutscene('victory-outro', 12.0);
           }
         );
       }
@@ -867,9 +1022,19 @@ export class NeonOverdriveGame {
   }
 
   private endGame(victory: boolean): void {
+    this.clearBlackout();
     this.phase = victory ? 'victory' : 'gameover';
     this.hud.setPhase(this.phase);
     sound.setIntensity('normal');
+
+    const btnNextArc = document.getElementById('btn-next-arc')!;
+    const nextArc = ARCS[this.activeArc].nextArc;
+    if (victory && nextArc) {
+      btnNextArc.textContent = `Lanjut ke ${ARCS[nextArc].title}`;
+      btnNextArc.classList.remove('hidden');
+    } else {
+      btnNextArc.classList.add('hidden');
+    }
 
     const totalFired = this.p1.shotsFired + this.p2.shotsFired;
     const totalHit = this.p1.shotsHit + this.p2.shotsHit;
@@ -1006,22 +1171,22 @@ export class NeonOverdriveGame {
         if (!this.cutsceneSwapped && t >= 0.52) {
           this.cutsceneSwapped = true;
           this.stageId = 2;
-          this.world.buildStage(2);
-          this.cineCaption.textContent = 'MENDARAT DI JALAN TOL LAYANG (SKYWAY)!';
+          this.world.buildStage(2, this.activeArc);
+          this.cineCaption.textContent = getStageConfig(this.activeArc, 2).name;
         }
       } else if (this.cutsceneMode === 'trans-2-3') {
         if (!this.cutsceneSwapped && t >= 0.52) {
           this.cutsceneSwapped = true;
           this.stageId = 3;
-          this.world.buildStage(3);
-          this.cineCaption.textContent = 'MEMASUKI TEROWONGAN BIO-REAKTOR!';
+          this.world.buildStage(3, this.activeArc);
+          this.cineCaption.textContent = getStageConfig(this.activeArc, 3).name;
         }
       } else if (this.cutsceneMode === 'trans-3-4') {
         if (!this.cutsceneSwapped && t >= 0.52) {
           this.cutsceneSwapped = true;
           this.stageId = 4;
-          this.world.buildStage(4);
-          this.cineCaption.textContent = 'TIBA DI PUNCAK MENARA HIVE-9!';
+          this.world.buildStage(4, this.activeArc);
+          this.cineCaption.textContent = getStageConfig(this.activeArc, 4).name;
         }
         if (this.cutsceneFxTimer <= 0) {
           this.cutsceneFxTimer = 0.45;
@@ -1040,15 +1205,44 @@ export class NeonOverdriveGame {
         }
         this.enemies.update(dt, true);
       } else if (this.cutsceneMode === 'victory-outro') {
-        if (this.cutsceneFxTimer <= 0) {
-          this.cutsceneFxTimer = 0.4;
-          const col = Math.random() < 0.5 ? 0x00f3ff : 0x00ff88;
-          this.particles.spawnExplosion(
-            new THREE.Vector3((Math.random() - 0.5) * 28, 6 + Math.random() * 16, -24 - Math.random() * 30),
-            col,
-            22,
-            1.8
-          );
+        if (t < 0.38) {
+          if (this.cutsceneFxTimer <= 0) {
+            this.cutsceneFxTimer = 0.4;
+            const col = Math.random() < 0.5 ? 0x00f3ff : 0x00ff88;
+            this.particles.spawnExplosion(
+              new THREE.Vector3((Math.random() - 0.5) * 28, 6 + Math.random() * 16, -24 - Math.random() * 30),
+              col,
+              18,
+              1.6
+            );
+          }
+        } else {
+          if (!this.outroAnomalyTriggered) {
+            this.outroAnomalyTriggered = true;
+            this.cineKicker.textContent = 'TUNGGU... ANOMALI TERDETEKSI!';
+            this.cineCaption.textContent = 'PROTOKOL OMEGA-0 AKTIF DI BAWAH MENARA...';
+            this.hud.flashFx('hit', 420);
+            this.world.triggerShake(0.65);
+            sound.setIntensity('boss');
+            sound.playQteAlert();
+            sound.playExplosion(true);
+            sound.speakWarning('Warning. Unknown signal detected beneath the tower. Protocol Omega Zero active.');
+          }
+          if (this.cutsceneFxTimer <= 0) {
+            this.cutsceneFxTimer = 0.55;
+            this.particles.spawnExplosion(
+              new THREE.Vector3((Math.random() - 0.5) * 26, 10 + Math.random() * 14, -56 - Math.random() * 16),
+              Math.random() < 0.5 ? 0xff0055 : 0xc026d3,
+              14,
+              1.8
+            );
+          }
+          if (!this.outroCliffTriggered && t >= 0.68) {
+            this.outroCliffTriggered = true;
+            this.cineKicker.textContent = 'BERSAMBUNG...';
+            this.cineCaption.textContent = 'ANCAMAN BARU TELAH BANGKIT!';
+            this.cliffhangerCard.classList.remove('hidden');
+          }
         }
       }
 
@@ -1095,7 +1289,8 @@ export class NeonOverdriveGame {
         this.p1,
         this.p2,
         { ...this.sync, multiplier: Math.floor(this.sync.multiplier) },
-        this.qte
+        this.qte,
+        this.activeArc
       );
     } else if (this.phase === 'playing') {
       this.elapsed += dt;
@@ -1130,6 +1325,14 @@ export class NeonOverdriveGame {
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
+      const orbState =
+        boss && boss.orbActive
+          ? {
+              active: true,
+              hpRatio: (boss.orbHp ?? 0) / (boss.orbMaxHp ?? 1),
+              timer: boss.orbTimer ?? 0,
+            }
+          : undefined;
 
       this.hud.update(
         dt,
@@ -1140,7 +1343,10 @@ export class NeonOverdriveGame {
         this.p1,
         this.p2,
         { ...this.sync, multiplier: Math.floor(this.sync.multiplier) },
-        this.qte
+        this.qte,
+        this.activeArc,
+        boss?.bossPhase,
+        orbState
       );
 
       // Host authoritative state broadcast (~18 Hz)

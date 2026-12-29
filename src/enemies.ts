@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EnemyKind } from './types';
+import { ArcId, EnemyKind } from './types';
 
 export interface EnemyEntity {
   id: number;
@@ -20,6 +20,21 @@ export interface EnemyEntity {
   legs?: THREE.Object3D[];
   arms?: THREE.Object3D[];
   coreRing?: THREE.Object3D;
+  bossStyle?: 'serpent' | 'venom-bloom' | 'dune-scorpion' | 'frost-owl';
+  petals?: THREE.Object3D[];
+  petalOpen?: number; // 0 = closed guard, 1 = wide open vulnerable
+  phaseTimer?: number;
+  bioVariant?: 'none' | 'jungle' | 'desert' | 'glacier';
+  // 3-Phase Cybercity Centipede Titan mechanics
+  bossPhase?: 1 | 2 | 3;
+  orbActive?: boolean;
+  orbMesh?: THREE.Group;
+  orbHp?: number;
+  orbMaxHp?: number;
+  orbTimer?: number;
+  orbMaxTimer?: number;
+  orbCooldown?: number;
+  blackoutCooldown?: number;
 }
 
 export interface EnemyProjectile {
@@ -44,6 +59,11 @@ export interface EnemyCallbacks {
   onDamageHull: (amount: number) => void;
   onSpawnExplosion: (pos: THREE.Vector3, color: number, count?: number, scale?: number) => void;
   onEnemyDestroyed: (enemy: EnemyEntity) => void;
+  onBossPhaseChange?: (phase: 1 | 2 | 3) => void;
+  onBijudamaStart?: () => void;
+  onBijudamaNeutralized?: (pos: THREE.Vector3) => void;
+  onBijudamaFailed?: (pos: THREE.Vector3) => void;
+  onBlackoutTrigger?: () => void;
 }
 
 let nextEntityId = 1;
@@ -77,62 +97,150 @@ export class EnemyManager {
     this.hitMeshes = this.hitMeshes.filter((m) => !toRemove.has(m));
   }
 
-  public spawnByteSwarm(count = 4): void {
+  public spawnByteSwarm(count = 4, arcId: ArcId = 'cybercity'): void {
+    const isJungle = arcId === 'jungle';
+    const isDesert = arcId === 'desert';
+    const isGlacier = arcId === 'glacier';
     for (let i = 0; i < count; i++) {
       const id = nextEntityId++;
       const g = new THREE.Group();
-
-      const shellMat = new THREE.MeshStandardMaterial({
-        color: 0x161d34,
-        metalness: 0.85,
-        roughness: 0.25,
-      });
-      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 1), shellMat);
-      body.scale.set(1.05, 0.62, 1.4);
-      g.add(body);
-      this.registerHitMesh(body, id, false);
-
-      // Rear carapace glow plate
-      const rearPlate = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.28, 0.45),
-        new THREE.MeshBasicMaterial({ color: 0xff003c })
-      );
-      rearPlate.position.set(0, 0.14, -0.58);
-      g.add(rearPlate);
-      this.registerHitMesh(rearPlate, id, true);
-
-      // Glowing eyes & antennae
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
-      for (const sx of [-0.26, 0.26]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), eyeMat);
-        eye.position.set(sx, 0.1, 0.68);
-        g.add(eye);
-        this.registerHitMesh(eye, id, true);
-
-        const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 5), eyeMat);
-        ant.position.set(sx * 1.1, 0.34, 0.72);
-        ant.rotation.x = 0.65;
-        ant.rotation.z = sx * -0.45;
-        g.add(ant);
-      }
-
-      // Flapping articulated wings
       const wings: THREE.Object3D[] = [];
-      const wingMat = new THREE.MeshBasicMaterial({
-        color: 0xff003c,
-        transparent: true,
-        opacity: 0.75,
-        side: THREE.DoubleSide,
-      });
-      for (const side of [-1, 1]) {
-        const pivot = new THREE.Group();
-        pivot.position.set(side * 0.4, 0.22, -0.05);
-        const blade = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.48), wingMat);
-        blade.position.set(side * 0.58, 0, 0);
-        blade.rotation.x = -Math.PI / 2;
-        pivot.add(blade);
-        g.add(pivot);
-        wings.push(pivot);
+
+      if (isDesert) {
+        // === ARC 3: SAND-LOCUST (Natural Bronze-Tan Desert Locust) ===
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.72 });
+        const glowMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.45 });
+        const thorax = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.5, 6), bodyMat);
+        thorax.rotation.x = Math.PI / 2;
+        g.add(thorax);
+        this.registerHitMesh(thorax, id, false);
+        const eyes = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.24, 0.28), glowMat);
+        eyes.position.set(0, 0.14, 0.72);
+        g.add(eyes);
+        this.registerHitMesh(eyes, id, true);
+        const wingMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.68, side: THREE.DoubleSide });
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.26, 0.22, -0.05);
+          const blade = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38), wingMat);
+          blade.position.set(side * 0.65, 0, -0.1);
+          blade.rotation.x = -Math.PI / 2;
+          pivot.add(blade);
+          g.add(pivot);
+          wings.push(pivot);
+        }
+      } else if (isGlacier) {
+        // === ARC 4: FROST-MOTH (Natural Snowy Ice-Moth) ===
+        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b5875, roughness: 0.65 });
+        const iceMat = new THREE.MeshStandardMaterial({ color: 0xcbe4f5, roughness: 0.45 });
+        const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), bodyMat);
+        body.scale.set(0.85, 0.85, 1.6);
+        g.add(body);
+        this.registerHitMesh(body, id, false);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), iceMat);
+        head.position.set(0, 0.1, 0.6);
+        g.add(head);
+        this.registerHitMesh(head, id, true);
+        const wingMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.22, 0.15, 0);
+          const blade = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.25, 3), wingMat);
+          blade.rotation.z = side * -Math.PI / 2;
+          blade.position.set(side * 0.65, 0, 0);
+          pivot.add(blade);
+          g.add(pivot);
+          wings.push(pivot);
+        }
+      } else if (isJungle) {
+        // === ARC 2: MOSS-WASP (Natural Forest Wasp) ===
+        const thoraxMat = new THREE.MeshStandardMaterial({ color: 0x2a3b1f, roughness: 0.72 });
+        const stripeMat = new THREE.MeshStandardMaterial({ color: 0xc9b44a, roughness: 0.6 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), thoraxMat);
+        head.position.set(0, 0.05, 0.52);
+        g.add(head);
+        this.registerHitMesh(head, id, true);
+
+        const abdomen = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.35, 7), thoraxMat);
+        abdomen.rotation.x = -Math.PI / 2;
+        abdomen.position.set(0, 0, -0.35);
+        g.add(abdomen);
+        this.registerHitMesh(abdomen, id, false);
+
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.06, 6, 12), stripeMat);
+        ring.position.set(0, 0, -0.2);
+        g.add(ring);
+
+        const stinger = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.58, 5), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+        stinger.rotation.x = -Math.PI / 2;
+        stinger.position.set(0, -0.05, -1.15);
+        g.add(stinger);
+
+        const wingMat = new THREE.MeshBasicMaterial({
+          color: 0x4ade80,
+          transparent: true,
+          opacity: 0.65,
+          side: THREE.DoubleSide,
+        });
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.25, 0.26, 0.05);
+          const blade = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.42), wingMat);
+          blade.position.set(side * 0.62, 0, 0);
+          blade.rotation.x = -Math.PI / 2;
+          pivot.add(blade);
+          g.add(pivot);
+          wings.push(pivot);
+        }
+      } else {
+        const shellMat = new THREE.MeshStandardMaterial({
+          color: 0x161d34,
+          metalness: 0.85,
+          roughness: 0.25,
+        });
+        const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 1), shellMat);
+        body.scale.set(1.05, 0.62, 1.4);
+        g.add(body);
+        this.registerHitMesh(body, id, false);
+
+        const rearPlate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.55, 0.28, 0.45),
+          new THREE.MeshBasicMaterial({ color: 0xff003c })
+        );
+        rearPlate.position.set(0, 0.14, -0.58);
+        g.add(rearPlate);
+        this.registerHitMesh(rearPlate, id, true);
+
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+        for (const sx of [-0.26, 0.26]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), eyeMat);
+          eye.position.set(sx, 0.1, 0.68);
+          g.add(eye);
+          this.registerHitMesh(eye, id, true);
+
+          const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 5), eyeMat);
+          ant.position.set(sx * 1.1, 0.34, 0.72);
+          ant.rotation.x = 0.65;
+          ant.rotation.z = sx * -0.45;
+          g.add(ant);
+        }
+
+        const wingMat = new THREE.MeshBasicMaterial({
+          color: 0xff003c,
+          transparent: true,
+          opacity: 0.75,
+          side: THREE.DoubleSide,
+        });
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.4, 0.22, -0.05);
+          const blade = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.48), wingMat);
+          blade.position.set(side * 0.58, 0, 0);
+          blade.rotation.x = -Math.PI / 2;
+          pivot.add(blade);
+          g.add(pivot);
+          wings.push(pivot);
+        }
       }
 
       const startPos = new THREE.Vector3(
@@ -149,7 +257,7 @@ export class EnemyManager {
         group: g,
         hp: 2,
         maxHp: 2,
-        scoreValue: 150,
+        scoreValue: isJungle ? 170 : 150,
         age: Math.random() * 3,
         latched: false,
         latchOffset: new THREE.Vector3((Math.random() - 0.5) * 2.2, 1.7 + Math.random() * 1.1, -3.6 - Math.random() * 0.45),
@@ -158,64 +266,142 @@ export class EnemyManager {
         flankSide: Math.random() < 0.5 ? -1 : 1,
         hitFlash: 0,
         wings,
+        bioVariant: arcId === 'cybercity' ? 'none' : arcId,
       });
     }
   }
 
-  public spawnVoltSpider(): void {
+  public spawnVoltSpider(arcId: ArcId = 'cybercity'): void {
+    const isJungle = arcId === 'jungle';
+    const isDesert = arcId === 'desert';
+    const isGlacier = arcId === 'glacier';
     const id = nextEntityId++;
     const g = new THREE.Group();
-
-    const chassisMat = new THREE.MeshStandardMaterial({ color: 0x151b32, metalness: 0.85, roughness: 0.22 });
-    const trimMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
-
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 12), chassisMat);
-    torso.scale.set(1.15, 0.72, 1.25);
-    g.add(torso);
-    this.registerHitMesh(torso, id, false);
-
-    // Front glowing visor eyes
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.2), trimMat);
-    visor.position.set(0, 0.05, 1.05);
-    g.add(visor);
-    this.registerHitMesh(visor, id, false);
-
-    // Weakpoint: Pulsing Purple Battery Core + Energy Ring on back
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xb026ff });
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.66, 1), coreMat);
-    core.position.set(0, 0.72, -0.15);
-    g.add(core);
-    this.registerHitMesh(core, id, true);
-
-    const coreRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.88, 0.07, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0xdf80ff })
-    );
-    coreRing.position.set(0, 0.72, -0.15);
-    coreRing.rotation.x = Math.PI / 2;
-    g.add(coreRing);
-
-    // 8 Articulated animated mechanical legs
     const legs: THREE.Object3D[] = [];
-    for (let i = 0; i < 4; i++) {
-      const zOff = -0.65 + i * 0.44;
+    let coreRing: THREE.Object3D | undefined;
+
+    if (isDesert) {
+      // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
+      const sunMat = new THREE.MeshBasicMaterial({ color: 0xff6b00 });
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 10), goldMat);
+      shell.scale.set(1.2, 0.68, 1.35);
+      g.add(shell);
+      this.registerHitMesh(shell, id, false);
+      const sunCore = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), sunMat);
+      sunCore.position.set(0, 0.72, 0);
+      g.add(sunCore);
+      this.registerHitMesh(sunCore, id, true);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 6, 18), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+      halo.position.set(0, 0.72, 0);
+      halo.rotation.x = Math.PI / 2;
+      g.add(halo);
+      coreRing = halo;
+    } else if (isGlacier) {
+      // === ARC 4: ICE-GOLEM (Crystalline Ice Brute with Cryo Heart Weakpoint) ===
+      const iceMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0c4a6e, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.16 });
+      const heartMat = new THREE.MeshBasicMaterial({ color: 0xc4b5fd });
+      const torso = new THREE.Mesh(new THREE.OctahedronGeometry(1.2, 0), iceMat);
+      torso.scale.set(1.25, 1.15, 0.95);
+      g.add(torso);
+      this.registerHitMesh(torso, id, false);
+      const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.64, 1), heartMat);
+      heart.position.set(0, 0.15, 0.95);
+      g.add(heart);
+      this.registerHitMesh(heart, id, true);
+      coreRing = heart;
+      for (const side of [-1, 1]) {
+        const fist = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.75), iceMat);
+        fist.position.set(side * 1.45, -0.1, 0.35);
+        g.add(fist);
+        legs.push(fist);
+      }
+    } else if (isJungle) {
+      // === ARC 2: SPORE-FROG (Giant Leaping Poison Frog with Glowing Throat Sac Weakpoint) ===
+      const frogMat = new THREE.MeshStandardMaterial({ color: 0x154734, metalness: 0.45, roughness: 0.42 });
+      const spotMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+      const sacMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1.05, 10, 10), frogMat);
+      body.scale.set(1.15, 0.78, 1.3);
+      g.add(body);
+      this.registerHitMesh(body, id, false);
+
+      // Glowing bulging throat sac (weakpoint!)
+      const sac = new THREE.Mesh(new THREE.SphereGeometry(0.68, 10, 10), sacMat);
+      sac.position.set(0, -0.22, 1.02);
+      g.add(sac);
+      this.registerHitMesh(sac, id, true);
+      coreRing = sac;
+
+      // Eyes on top
+      for (const sx of [-0.55, 0.55]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), spotMat);
+        eye.position.set(sx, 0.58, 0.72);
+        g.add(eye);
+        this.registerHitMesh(eye, id, true);
+      }
+
+      // Strong rear crouching legs
       for (const side of [-1, 1]) {
         const pivot = new THREE.Group();
-        pivot.position.set(side * 0.75, 0.05, zOff);
-
-        const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 0.16), chassisMat);
-        upperLeg.position.set(side * 0.48, 0.18, 0);
-        upperLeg.rotation.z = side * 0.35;
-        pivot.add(upperLeg);
-        this.registerHitMesh(upperLeg, id, false);
-
-        const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), trimMat);
-        lowerLeg.position.set(side * 0.96, -0.32, 0);
-        lowerLeg.rotation.z = side * -0.25;
-        pivot.add(lowerLeg);
-
+        pivot.position.set(side * 0.95, -0.25, -0.45);
+        const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.85), frogMat);
+        thigh.position.set(side * 0.3, 0.1, 0);
+        thigh.rotation.x = 0.5;
+        pivot.add(thigh);
         g.add(pivot);
         legs.push(pivot);
+      }
+    } else {
+      const chassisMat = new THREE.MeshStandardMaterial({ color: 0x151b32, metalness: 0.85, roughness: 0.22 });
+      const trimMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff });
+
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 12), chassisMat);
+      torso.scale.set(1.15, 0.72, 1.25);
+      g.add(torso);
+      this.registerHitMesh(torso, id, false);
+
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.2), trimMat);
+      visor.position.set(0, 0.05, 1.05);
+      g.add(visor);
+      this.registerHitMesh(visor, id, false);
+
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xb026ff });
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.66, 1), coreMat);
+      core.position.set(0, 0.72, -0.15);
+      g.add(core);
+      this.registerHitMesh(core, id, true);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.88, 0.07, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xdf80ff })
+      );
+      ring.position.set(0, 0.72, -0.15);
+      ring.rotation.x = Math.PI / 2;
+      g.add(ring);
+      coreRing = ring;
+
+      for (let i = 0; i < 4; i++) {
+        const zOff = -0.65 + i * 0.44;
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * 0.75, 0.05, zOff);
+
+          const upperLeg = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.16, 0.16), chassisMat);
+          upperLeg.position.set(side * 0.48, 0.18, 0);
+          upperLeg.rotation.z = side * 0.35;
+          pivot.add(upperLeg);
+          this.registerHitMesh(upperLeg, id, false);
+
+          const lowerLeg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), trimMat);
+          lowerLeg.position.set(side * 0.96, -0.32, 0);
+          lowerLeg.rotation.z = side * -0.25;
+          pivot.add(lowerLeg);
+
+          g.add(pivot);
+          legs.push(pivot);
+        }
       }
     }
 
@@ -227,68 +413,146 @@ export class EnemyManager {
       id,
       kind: 'volt-spider',
       group: g,
-      hp: 8,
-      maxHp: 8,
-      scoreValue: 450,
+      hp: isJungle ? 9 : 8,
+      maxHp: isJungle ? 9 : 8,
+      scoreValue: isJungle ? 500 : 450,
       age: 0,
       latched: false,
       latchOffset: new THREE.Vector3(),
-      attackTimer: 2.2,
+      attackTimer: isJungle ? 2.4 : 2.2,
       basePos: startPos.clone(),
       flankSide: Math.random() < 0.5 ? -1 : 1,
       hitFlash: 0,
       legs,
       coreRing,
+      bioVariant: arcId === 'cybercity' ? 'none' : arcId,
     });
   }
 
-  public spawnMantisRipper(side: -1 | 1 = Math.random() < 0.5 ? -1 : 1): void {
+  public spawnMantisRipper(side: -1 | 1 = Math.random() < 0.5 ? -1 : 1, arcId: ArcId = 'cybercity'): void {
+    const isJungle = arcId === 'jungle';
+    const isDesert = arcId === 'desert';
+    const isGlacier = arcId === 'glacier';
     const id = nextEntityId++;
     const g = new THREE.Group();
-
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x0e2922, metalness: 0.88, roughness: 0.2 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.65, 2.0), armorMat);
-    g.add(body);
-    this.registerHitMesh(body, id, false);
-
-    // Hunched cyber thorax plate
-    const thorax = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.4, 6), armorMat);
-    thorax.position.set(0, 0.55, -0.75);
-    thorax.rotation.x = -0.85;
-    g.add(thorax);
-
-    // Weakpoint: Glowing Optic Head
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
-    const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), eyeMat);
-    head.scale.set(1.2, 0.7, 1.0);
-    head.position.set(0, 1.08, 0.68);
-    g.add(head);
-    this.registerHitMesh(head, id, true);
-
-    // Animated Scythe Arms with glowing weakpoint joints
     const arms: THREE.Object3D[] = [];
-    const jointMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
-    const bladeMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
-    for (const s of [-1, 1]) {
-      const armPivot = new THREE.Group();
-      armPivot.position.set(s * 0.85, 0.42, 0.62);
 
-      const joint = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), jointMat);
-      armPivot.add(joint);
-      this.registerHitMesh(joint, id, true);
+    if (isDesert) {
+      // === ARC 3: MIRAGE-JACKAL (Sleek Brass/Sandstone Flank Hunter with Heat Blades) ===
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.75, roughness: 0.3 });
+      const glowMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.05, 2.35), bodyMat);
+      g.add(body);
+      this.registerHitMesh(body, id, false);
+      const visor = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.1, 4), glowMat);
+      visor.rotation.x = Math.PI / 2;
+      visor.position.set(0, 0.55, 1.25);
+      g.add(visor);
+      this.registerHitMesh(visor, id, true);
+      for (const s of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 0.78, 0.15, 0.75);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 2.2), new THREE.MeshBasicMaterial({ color: 0xff6b00 }));
+        blade.position.set(s * 0.15, 0, 1.1);
+        pivot.add(blade);
+        const node = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), glowMat);
+        pivot.add(node);
+        this.registerHitMesh(node, id, true);
+        g.add(pivot);
+        arms.push(pivot);
+      }
+    } else if (isGlacier) {
+      // === ARC 4: CRYO-WOLF (Arctic Mechanical Wolf with Crystal Claws) ===
+      const furMat = new THREE.MeshStandardMaterial({ color: 0x244c73, metalness: 0.7, roughness: 0.22 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.15, 2.4), furMat);
+      g.add(body);
+      this.registerHitMesh(body, id, false);
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.25, 5), eyeMat);
+      snout.rotation.x = Math.PI / 2;
+      snout.position.set(0, 0.58, 1.3);
+      g.add(snout);
+      this.registerHitMesh(snout, id, true);
+      for (const s of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 0.8, 0.2, 0.85);
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.22, 2.1, 4), new THREE.MeshBasicMaterial({ color: 0xc4b5fd }));
+        claw.rotation.x = Math.PI / 2;
+        claw.position.set(s * 0.12, -0.1, 1.05);
+        pivot.add(claw);
+        this.registerHitMesh(claw, id, true);
+        g.add(pivot);
+        arms.push(pivot);
+      }
+    } else if (isJungle) {
+      // === ARC 2: VINE-STALKER (Armored Jungle Predator with Whipping Thorny Tendrils) ===
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x263820, metalness: 0.4, roughness: 0.72 });
+      const thornMat = new THREE.MeshBasicMaterial({ color: 0x84cc16 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
 
-      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 1.3), armorMat);
-      forearm.position.set(s * 0.12, -0.25, 0.65);
-      armPivot.add(forearm);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.85, 2.2, 7), barkMat);
+      body.rotation.x = Math.PI / 2.2;
+      g.add(body);
+      this.registerHitMesh(body, id, false);
 
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 2.3), bladeMat);
-      blade.position.set(s * 0.12, -0.15, 1.75);
-      blade.rotation.x = 0.28;
-      armPivot.add(blade);
-      this.registerHitMesh(blade, id, false);
+      const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58, 0), eyeMat);
+      head.position.set(0, 0.55, 1.05);
+      g.add(head);
+      this.registerHitMesh(head, id, true);
 
-      g.add(armPivot);
-      arms.push(armPivot);
+      for (const s of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 0.78, 0.25, 0.65);
+        const node = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), eyeMat);
+        pivot.add(node);
+        this.registerHitMesh(node, id, true);
+        const whip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 2.5), thornMat);
+        whip.position.set(s * 0.2, -0.05, 1.35);
+        pivot.add(whip);
+        g.add(pivot);
+        arms.push(pivot);
+      }
+    } else {
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x0e2922, metalness: 0.88, roughness: 0.2 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.65, 2.0), armorMat);
+      g.add(body);
+      this.registerHitMesh(body, id, false);
+
+      const thorax = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.4, 6), armorMat);
+      thorax.position.set(0, 0.55, -0.75);
+      thorax.rotation.x = -0.85;
+      g.add(thorax);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
+      const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), eyeMat);
+      head.scale.set(1.2, 0.7, 1.0);
+      head.position.set(0, 1.08, 0.68);
+      g.add(head);
+      this.registerHitMesh(head, id, true);
+
+      const jointMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+      const bladeMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+      for (const s of [-1, 1]) {
+        const armPivot = new THREE.Group();
+        armPivot.position.set(s * 0.85, 0.42, 0.62);
+
+        const joint = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), jointMat);
+        armPivot.add(joint);
+        this.registerHitMesh(joint, id, true);
+
+        const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 1.3), armorMat);
+        forearm.position.set(s * 0.12, -0.25, 0.65);
+        armPivot.add(forearm);
+
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 2.3), bladeMat);
+        blade.position.set(s * 0.12, -0.15, 1.75);
+        blade.rotation.x = 0.28;
+        armPivot.add(blade);
+        this.registerHitMesh(blade, id, false);
+
+        g.add(armPivot);
+        arms.push(armPivot);
+      }
     }
 
     const startPos = new THREE.Vector3(side * 6.2, 2.0, -24);
@@ -301,7 +565,7 @@ export class EnemyManager {
       group: g,
       hp: 10,
       maxHp: 10,
-      scoreValue: 650,
+      scoreValue: isJungle ? 700 : 650,
       age: 0,
       latched: false,
       latchOffset: new THREE.Vector3(),
@@ -310,75 +574,342 @@ export class EnemyManager {
       flankSide: side,
       hitFlash: 0,
       arms,
+      bioVariant: arcId === 'cybercity' ? 'none' : arcId,
     });
   }
 
-  public spawnCentipedeTitan(): EnemyEntity {
+  public spawnCentipedeTitan(arcId: ArcId = 'cybercity', isTwoPlayer = false): EnemyEntity {
     const id = nextEntityId++;
     const g = new THREE.Group();
     const segments: THREE.Group[] = [];
     const legs: THREE.Object3D[] = [];
+    const arms: THREE.Object3D[] = [];
 
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x1e0b15, metalness: 0.88, roughness: 0.22 });
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
-    const spineMat = new THREE.MeshBasicMaterial({ color: 0xff6b00 });
-    const mandiblesMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+    if (arcId === 'jungle') {
+      // === ARC 2: VENOM-BLOOM (Natural Giant Carnivorous Plant — NO Neon!) ===
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x27472a, roughness: 0.85 });
+      const petalMat = new THREE.MeshStandardMaterial({
+        color: 0x6e233b,
+        roughness: 0.72,
+      });
+      const coreMat = new THREE.MeshStandardMaterial({ color: 0xe3b229, emissive: 0x5c4200, emissiveIntensity: 0.3, roughness: 0.5 });
+      const vineMat = new THREE.MeshStandardMaterial({ color: 0x2f5e32, roughness: 0.88 });
 
-    const numSegs = 8;
-    for (let i = 0; i < numSegs; i++) {
-      const seg = new THREE.Group();
-      const radius = i === 0 ? 1.95 : 1.55 - i * 0.08;
-      const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 2.2, 10), armorMat);
-      shell.rotation.x = Math.PI / 2;
-      seg.add(shell);
-      this.registerHitMesh(shell, id, false);
+      // Central bulbous base
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 12, 12), stemMat);
+      bulb.position.set(0, -0.3, -0.5);
+      g.add(bulb);
+      this.registerHitMesh(bulb, id, false);
 
-      // Dorsal armor spine
-      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 5), spineMat);
-      spine.position.set(0, radius + 0.45, 0);
-      seg.add(spine);
-
-      // Weakpoint: Glowing red chest core
-      const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.65, 12, 12), coreMat);
-      core.position.set(0, -0.2, 0.72);
-      seg.add(core);
+      // Pulsing golden nectar weakpoint core (exposed during BLOOM phase!)
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 1), coreMat);
+      core.position.set(0, 0, 1.0);
+      g.add(core);
       this.registerHitMesh(core, id, true);
 
-      // Animated lateral legs per segment
-      for (const side of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 0.28), spineMat);
-        leg.position.set(side * (radius + 0.65), -0.35, 0);
-        leg.rotation.z = side * -0.45;
-        seg.add(leg);
-        legs.push(leg);
+      // 6 Articulated Outer Petals that FOLD CLOSED to shield core & OPEN WIDE to expose weakpoint!
+      const petals: THREE.Object3D[] = [];
+      for (let p = 0; p < 6; p++) {
+        const ang = (p / 6) * Math.PI * 2;
+        const holder = new THREE.Group();
+        holder.rotation.z = ang;
+        const hinge = new THREE.Group();
+        hinge.position.set(0, 1.6, 0.3);
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(1.45, 4.2, 4), petalMat);
+        blade.scale.set(1.1, 1.0, 0.35);
+        blade.position.set(0, 2.0, 0);
+        hinge.add(blade);
+        this.registerHitMesh(blade, id, false);
+        holder.add(hinge);
+        g.add(holder);
+        petals.push(hinge);
       }
 
-      if (i === 0) {
-        for (const s of [-1, 1]) {
-          const mand = new THREE.Mesh(new THREE.ConeGeometry(0.38, 2.2, 6), mandiblesMat);
-          mand.rotation.x = Math.PI / 2;
-          mand.position.set(s * 1.15, -0.05, 1.8);
-          seg.add(mand);
-          this.registerHitMesh(mand, id, true);
+      // 3 Thrashing thorny vine tentacles
+      for (let t = 0; t < 3; t++) {
+        const pivot = new THREE.Group();
+        pivot.position.set((t - 1) * 2.8, -1.6, 0.4);
+        const vine = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 3.6), vineMat);
+        vine.position.set(0, 0, 1.6);
+        pivot.add(vine);
+        g.add(pivot);
+        arms.push(pivot);
+      }
+
+      const startPos = new THREE.Vector3(0, 3.9, -24);
+      g.position.copy(startPos);
+      this.scene.add(g);
+
+      const bloomBoss: EnemyEntity = {
+        id,
+        kind: 'centipede-titan',
+        bossStyle: 'venom-bloom',
+        group: g,
+        hp: 150,
+        maxHp: 150,
+        scoreValue: 5500,
+        age: 0,
+        latched: false,
+        latchOffset: new THREE.Vector3(),
+        attackTimer: 2.2,
+        basePos: startPos.clone(),
+        flankSide: 1,
+        hitFlash: 0,
+        petals,
+        arms,
+        petalOpen: 0,
+        phaseTimer: 3.2,
+      };
+      this.enemies.push(bloomBoss);
+      return bloomBoss;
+    } else if (arcId === 'desert') {
+      // === ARC 3 BOSS: DUNE-SCORPION (Natural Matte Desert Chitin Scorpion — NO Neon!) ===
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.68, metalness: 0.22 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xb8762d, roughness: 0.55 });
+      const laserMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, emissive: 0x4a1600, emissiveIntensity: 0.28, roughness: 0.4 });
+
+      const carapace = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.65, 3.8), armorMat);
+      g.add(carapace);
+      this.registerHitMesh(carapace, id, false);
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), goldMat);
+      core.position.set(0, 0.1, 1.9);
+      g.add(core);
+      this.registerHitMesh(core, id, true);
+
+      // Twin massive pincer claws
+      for (const s of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 2.6, 0.1, 1.3);
+        const claw = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.95, 2.9), armorMat);
+        claw.position.set(s * 0.35, 0, 1.2);
+        pivot.add(claw);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.0, 5), goldMat);
+        tip.rotation.x = Math.PI / 2;
+        tip.position.set(s * 0.2, 0, 3.0);
+        pivot.add(tip);
+        this.registerHitMesh(tip, id, true);
+        g.add(pivot);
+        arms.push(pivot);
+      }
+
+      // Arched laser stinger tail (high weakpoint during charge!)
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0.9, -1.6);
+      for (let i = 0; i < 5; i++) {
+        const t = i / 4;
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(0.92 - t * 0.18, 8, 8), armorMat);
+        seg.position.set(0, Math.sin(t * Math.PI * 0.85) * 3.8, -t * 1.4);
+        tailPivot.add(seg);
+        this.registerHitMesh(seg, id, i >= 3);
+      }
+      const stinger = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.5, 6), laserMat);
+      stinger.rotation.x = Math.PI * 0.72;
+      stinger.position.set(0, 3.6, 0.8);
+      tailPivot.add(stinger);
+      this.registerHitMesh(stinger, id, true);
+      g.add(tailPivot);
+      legs.push(tailPivot);
+
+      const startPos = new THREE.Vector3(0, 3.2, -23);
+      g.position.copy(startPos);
+      this.scene.add(g);
+
+      const scorpBoss: EnemyEntity = {
+        id,
+        kind: 'centipede-titan',
+        bossStyle: 'dune-scorpion',
+        group: g,
+        hp: 160,
+        maxHp: 160,
+        scoreValue: 6000,
+        age: 0,
+        latched: false,
+        latchOffset: new THREE.Vector3(),
+        attackTimer: 2.3,
+        basePos: startPos.clone(),
+        flankSide: 1,
+        hitFlash: 0,
+        arms,
+        legs,
+        petalOpen: 0, // 0 = stalking, 1 = stinger laser charging!
+        phaseTimer: 3.4,
+      };
+      this.enemies.push(scorpBoss);
+      return scorpBoss;
+    } else if (arcId === 'glacier') {
+      // === ARC 4 BOSS: FROST-OWL (Natural Arctic Snowy Owl — NO Neon!) ===
+      const featherMat = new THREE.MeshStandardMaterial({
+        color: 0xd9e6f2,
+        roughness: 0.78,
+        metalness: 0.08,
+      });
+      const crystalMat = new THREE.MeshStandardMaterial({ color: 0x6fa8cc, roughness: 0.35, metalness: 0.22 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0x5c3000, emissiveIntensity: 0.3, roughness: 0.3 });
+
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(1.9, 10, 10), featherMat);
+      torso.scale.set(1.15, 1.35, 1.0);
+      g.add(torso);
+      this.registerHitMesh(torso, id, false);
+
+      // Glowing diamond Cryo Core on chest
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), crystalMat);
+      core.position.set(0, 0.1, 1.75);
+      g.add(core);
+      this.registerHitMesh(core, id, true);
+
+      // Owl head & glowing eyes
+      const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), featherMat);
+      head.position.set(0, 2.2, 0.65);
+      g.add(head);
+      for (const s of [-0.45, 0.45]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), eyeMat);
+        eye.position.set(s, 2.35, 1.65);
+        g.add(eye);
+        this.registerHitMesh(eye, id, true);
+      }
+
+      // Colossal articulated crystal wings
+      const wings: THREE.Object3D[] = [];
+      for (const s of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 1.65, 0.85, 0);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 2.4), featherMat);
+        wing.position.set(s * 2.9, 0, 0);
+        pivot.add(wing);
+        this.registerHitMesh(wing, id, false);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.8, 4), crystalMat);
+        tip.rotation.z = s * -Math.PI / 2;
+        tip.position.set(s * 6.2, 0, 0);
+        pivot.add(tip);
+        g.add(pivot);
+        wings.push(pivot);
+      }
+
+      const startPos = new THREE.Vector3(0, 6.2, -26);
+      g.position.copy(startPos);
+      this.scene.add(g);
+
+      const owlBoss: EnemyEntity = {
+        id,
+        kind: 'centipede-titan',
+        bossStyle: 'frost-owl',
+        group: g,
+        hp: 175,
+        maxHp: 175,
+        scoreValue: 6500,
+        age: 0,
+        latched: false,
+        latchOffset: new THREE.Vector3(),
+        attackTimer: 2.0,
+        basePos: startPos.clone(),
+        flankSide: 1,
+        hitFlash: 0,
+        wings,
+        petalOpen: 0, // 0 = soaring hover, 1 = high-speed dive swoop!
+        phaseTimer: 3.6,
+      };
+      this.enemies.push(owlBoss);
+      return owlBoss;
+    } else {
+      // === ARC 1 BOSS: CENTIPEDE TITAN ===
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x1e0b15, metalness: 0.88, roughness: 0.22 });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xff003c });
+      const spineMat = new THREE.MeshBasicMaterial({ color: 0xff6b00 });
+      const mandiblesMat = new THREE.MeshBasicMaterial({ color: 0xffbe0b });
+
+      const numSegs = 8;
+      for (let i = 0; i < numSegs; i++) {
+        const seg = new THREE.Group();
+        const radius = i === 0 ? 1.95 : 1.55 - i * 0.08;
+        const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 2.2, 10), armorMat);
+        shell.rotation.x = Math.PI / 2;
+        seg.add(shell);
+        this.registerHitMesh(shell, id, false);
+
+        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 5), spineMat);
+        spine.position.set(0, radius + 0.45, 0);
+        seg.add(spine);
+
+        const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.65, 12, 12), coreMat);
+        core.position.set(0, -0.2, 0.72);
+        seg.add(core);
+        this.registerHitMesh(core, id, true);
+
+        for (const side of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 0.28), spineMat);
+          leg.position.set(side * (radius + 0.65), -0.35, 0);
+          leg.rotation.z = side * -0.45;
+          seg.add(leg);
+          legs.push(leg);
         }
-      }
 
-      seg.position.set(0, 0, -i * 2.55);
-      g.add(seg);
-      segments.push(seg);
+        if (i === 0) {
+          for (const s of [-1, 1]) {
+            const mand = new THREE.Mesh(new THREE.ConeGeometry(0.38, 2.2, 6), mandiblesMat);
+            mand.rotation.x = Math.PI / 2;
+            mand.position.set(s * 1.15, -0.05, 1.8);
+            seg.add(mand);
+            this.registerHitMesh(mand, id, true);
+          }
+        }
+
+        seg.position.set(0, 0, -i * 2.55);
+        g.add(seg);
+        segments.push(seg);
+      }
     }
 
     const startPos = new THREE.Vector3(0, 3.6, -28);
     g.position.copy(startPos);
+
+    // Phase 2: Giant 3D "Bijudama" Dark Energy Orb in front of Centipede Titan jaws
+    const orbGroup = new THREE.Group();
+    const orbCore = new THREE.Mesh(
+      new THREE.SphereGeometry(2.1, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0x160322 })
+    );
+    orbCore.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+    orbGroup.add(orbCore);
+    this.hitMeshes.push(orbCore);
+
+    const orbShell = new THREE.Mesh(
+      new THREE.SphereGeometry(2.65, 16, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0xff0055,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.78,
+      })
+    );
+    orbShell.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+    orbGroup.add(orbShell);
+    this.hitMeshes.push(orbShell);
+
+    const orbRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.2, 0.16, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xc026d3 })
+    );
+    orbRing.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+    orbGroup.add(orbRing);
+    this.hitMeshes.push(orbRing);
+
+    orbGroup.position.set(0, -0.1, 3.8);
+    orbGroup.scale.setScalar(0.01);
+    orbGroup.visible = false;
+    g.add(orbGroup);
+
     this.scene.add(g);
 
+    const maxHp = isTwoPlayer ? 240 : 160;
     const boss: EnemyEntity = {
       id,
       kind: 'centipede-titan',
+      bossStyle: 'serpent',
       group: g,
-      hp: 140,
-      maxHp: 140,
-      scoreValue: 5000,
+      hp: maxHp,
+      maxHp,
+      scoreValue: 6500,
       age: 0,
       latched: false,
       latchOffset: new THREE.Vector3(),
@@ -388,6 +919,16 @@ export class EnemyManager {
       hitFlash: 0,
       segments,
       legs,
+      arms,
+      bossPhase: 1,
+      orbActive: false,
+      orbMesh: orbGroup,
+      orbHp: isTwoPlayer ? 26 : 16,
+      orbMaxHp: isTwoPlayer ? 26 : 16,
+      orbTimer: 0,
+      orbMaxTimer: 6.5,
+      orbCooldown: 1.8,
+      blackoutCooldown: 0.8,
     };
     this.enemies.push(boss);
     return boss;
@@ -425,12 +966,48 @@ export class EnemyManager {
     });
   }
 
-  public damageEnemy(enemyId: number, damage: number, isWeakPoint: boolean): { hit: boolean; killed: boolean; crit: boolean; pos: THREE.Vector3 } {
+  public damageEnemy(
+    enemyId: number,
+    damage: number,
+    isWeakPoint: boolean,
+    isOrb = false
+  ): { hit: boolean; killed: boolean; crit: boolean; pos: THREE.Vector3 } {
     const idx = this.enemies.findIndex((e) => e.id === enemyId);
     if (idx === -1) return { hit: false, killed: false, crit: false, pos: new THREE.Vector3() };
 
     const enemy = this.enemies[idx];
-    const finalDmg = isWeakPoint ? damage * 2.5 : damage;
+
+    // Phase 2 Bijudama orb damage interception!
+    if (isOrb && enemy.orbActive && enemy.orbMesh) {
+      enemy.orbHp = Math.max(0, (enemy.orbHp ?? 0) - damage);
+      const orbWorldPos = enemy.orbMesh.getWorldPosition(new THREE.Vector3());
+      if (enemy.orbHp <= 0) {
+        enemy.orbActive = false;
+        enemy.orbMesh.visible = false;
+        enemy.orbCooldown = 6.5;
+        // Stagger bonus damage directly to boss!
+        enemy.hp -= enemy.maxHp * 0.1;
+        this.cb.onBijudamaNeutralized?.(orbWorldPos);
+        if (enemy.hp <= 0) {
+          this.destroyEnemyAt(idx);
+          return { hit: true, killed: true, crit: true, pos: orbWorldPos };
+        }
+      }
+      return { hit: true, killed: false, crit: true, pos: orbWorldPos };
+    }
+
+    // Unique Boss mechanics: Venom-Bloom (open/close shield), Dune-Scorpion (tail charge), Frost-Owl (dive swoop)
+    let finalDmg = isWeakPoint ? damage * 2.5 : damage;
+    if (enemy.bossStyle === 'venom-bloom') {
+      const isOpen = (enemy.petalOpen ?? 0) > 0.55;
+      finalDmg = isOpen ? (isWeakPoint ? damage * 3.0 : damage * 1.4) : damage * 0.4;
+    } else if (enemy.bossStyle === 'dune-scorpion') {
+      const isCharging = (enemy.petalOpen ?? 0) > 0.55;
+      finalDmg = isCharging && isWeakPoint ? damage * 3.2 : isWeakPoint ? damage * 2.2 : damage * 0.85;
+    } else if (enemy.bossStyle === 'frost-owl') {
+      const isDiving = (enemy.petalOpen ?? 0) > 0.55;
+      finalDmg = isDiving ? (isWeakPoint ? damage * 2.8 : damage * 1.35) : isWeakPoint ? damage * 2.2 : damage;
+    }
     enemy.hp -= finalDmg;
     enemy.hitFlash = 0.1;
 
@@ -764,10 +1341,170 @@ export class EnemyManager {
           e.attackTimer = 2.6;
           if (!shockShieldActive) this.cb.onDamageHull(8);
         }
+      } else if (e.kind === 'centipede-titan' && e.bossStyle === 'venom-bloom') {
+        // === VENOM-BLOOM UNIQUE BOSS MECHANIC: Alternate CLOSED SHIELD <-> OPEN BLOOM ===
+        e.group.position.x = Math.sin(e.age * 0.85) * 4.2;
+        e.group.position.y = 3.8 + Math.sin(e.age * 1.4) * 0.65;
+        e.group.position.z = -21 + Math.cos(e.age * 0.6) * 2.5;
+
+        e.phaseTimer = (e.phaseTimer ?? 3.5) - dt;
+        const currentlyOpen = (e.petalOpen ?? 0) > 0.5;
+        let targetOpen = currentlyOpen ? 1 : 0;
+        if (e.phaseTimer <= 0) {
+          targetOpen = currentlyOpen ? 0 : 1;
+          e.phaseTimer = targetOpen === 1 ? 4.4 : 3.2;
+        }
+        e.petalOpen = THREE.MathUtils.lerp(e.petalOpen ?? 0, targetOpen, dt * 3.2);
+
+        if (e.petals) {
+          const foldAngle = THREE.MathUtils.lerp(1.22, 0.15, e.petalOpen); // 1.22 rad folded over core, 0.15 wide open
+          for (const hinge of e.petals) {
+            hinge.rotation.x = foldAngle;
+          }
+        }
+        if (e.arms) {
+          for (let a = 0; a < e.arms.length; a++) {
+            e.arms[a].rotation.x = Math.sin(e.age * 4.2 + a * 1.3) * 0.45;
+            e.arms[a].rotation.y = Math.cos(e.age * 2.8 + a) * 0.35;
+          }
+        }
+
+        e.attackTimer -= dt;
+        if (e.attackTimer <= 0) {
+          if (targetOpen === 1) {
+            // Bloom phase: 3-way toxic spore fan barrage!
+            e.attackTimer = 2.0;
+            this.spawnProjectile('web', e.group.position.clone().add(new THREE.Vector3(-2.0, 0.5, 1.5)));
+            this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(0, 0.5, 1.8)));
+            this.spawnProjectile('web', e.group.position.clone().add(new THREE.Vector3(2.0, 0.5, 1.5)));
+          } else {
+            // Guard phase: single toxic pod + pollinator wasp
+            e.attackTimer = 2.2;
+            this.spawnProjectile('web', e.group.position.clone().add(new THREE.Vector3(0, 0.4, 1.6)));
+          }
+        }
+      } else if (e.kind === 'centipede-titan' && e.bossStyle === 'dune-scorpion') {
+        // === DUNE-SCORPION UNIQUE MECHANIC: Stalking Pincer Snap <-> Stinger Laser Charge ===
+        e.group.position.x = Math.sin(e.age * 1.1) * 5.0;
+        e.group.position.y = 3.0 + Math.abs(Math.sin(e.age * 2.4)) * 0.45;
+        e.group.position.z = -21 + Math.sin(e.age * 0.7) * 2.5;
+
+        e.phaseTimer = (e.phaseTimer ?? 3.4) - dt;
+        const charging = (e.petalOpen ?? 0) > 0.5;
+        let targetCharge = charging ? 1 : 0;
+        if (e.phaseTimer <= 0) {
+          targetCharge = charging ? 0 : 1;
+          e.phaseTimer = targetCharge === 1 ? 2.8 : 3.4;
+        }
+        e.petalOpen = THREE.MathUtils.lerp(e.petalOpen ?? 0, targetCharge, dt * 4.0);
+
+        if (e.arms) {
+          const snap = Math.sin(e.age * 7) * 0.25;
+          e.arms[0].rotation.y = snap;
+          e.arms[1].rotation.y = -snap;
+        }
+        if (e.legs && e.legs[0]) {
+          // Tail arches forward during laser charge!
+          e.legs[0].rotation.x = THREE.MathUtils.lerp(0.0, 0.55, e.petalOpen);
+        }
+
+        e.attackTimer -= dt;
+        if (e.attackTimer <= 0) {
+          if (targetCharge === 1) {
+            e.attackTimer = 1.65;
+            this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(0, 3.8, 1.5)));
+          } else {
+            e.attackTimer = 2.4;
+            this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(-2.4, 0.4, 1.8)));
+            this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(2.4, 0.4, 1.8)));
+          }
+        }
+      } else if (e.kind === 'centipede-titan' && e.bossStyle === 'frost-owl') {
+        // === FROST-OWL UNIQUE MECHANIC: Soaring Crystal Rain <-> High-Speed Dive Swoop ===
+        e.phaseTimer = (e.phaseTimer ?? 3.6) - dt;
+        const diving = (e.petalOpen ?? 0) > 0.5;
+        let targetDive = diving ? 1 : 0;
+        if (e.phaseTimer <= 0) {
+          targetDive = diving ? 0 : 1;
+          e.phaseTimer = targetDive === 1 ? 2.4 : 3.6;
+        }
+        e.petalOpen = THREE.MathUtils.lerp(e.petalOpen ?? 0, targetDive, dt * 3.5);
+
+        e.group.position.x = Math.sin(e.age * (diving ? 2.4 : 1.35)) * 6.2;
+        e.group.position.y = THREE.MathUtils.lerp(6.4, 2.9, e.petalOpen) + Math.sin(e.age * 3.2) * 0.4;
+        e.group.position.z = THREE.MathUtils.lerp(-26, -14.5, e.petalOpen);
+
+        if (e.wings) {
+          const flap = Math.sin(e.age * (diving ? 12 : 6.5)) * (diving ? 0.25 : 0.62);
+          e.wings[0].rotation.z = flap;
+          e.wings[1].rotation.z = -flap;
+        }
+
+        e.attackTimer -= dt;
+        if (e.attackTimer <= 0) {
+          e.attackTimer = targetDive === 1 ? 1.5 : 2.1;
+          // Crystal shard rain volley
+          for (const ox of [-2.4, 0, 2.4]) {
+            this.spawnProjectile('web', e.group.position.clone().add(new THREE.Vector3(ox, -0.5, 1.4)));
+          }
+        }
       } else if (e.kind === 'centipede-titan') {
-        e.group.position.x = Math.sin(e.age * 1.4) * 5.2;
-        e.group.position.y = 3.4 + Math.cos(e.age * 1.9) * 1.1;
-        e.group.position.z = -20 + Math.sin(e.age * 0.8) * 4;
+        // === 3-PHASE CYBERCITY CENTIPEDE TITAN ===
+        const hpRatio = e.hp / e.maxHp;
+        const nextPhase: 1 | 2 | 3 = hpRatio <= 0.33 ? 3 : hpRatio <= 0.66 ? 2 : 1;
+        if (e.bossPhase && nextPhase !== e.bossPhase) {
+          e.bossPhase = nextPhase;
+          this.cb.onBossPhaseChange?.(nextPhase);
+          if (nextPhase === 3 && e.orbMesh) {
+            e.orbActive = false;
+            e.orbMesh.visible = false;
+            e.blackoutCooldown = 0.6;
+          }
+        }
+
+        // Phase 2: Bijudama Energy Orb Charging Mechanic
+        if (e.bossPhase === 2) {
+          if (!e.orbActive) {
+            e.orbCooldown = (e.orbCooldown ?? 2.0) - dt;
+            if (e.orbCooldown <= 0 && e.orbMesh) {
+              e.orbActive = true;
+              e.orbHp = e.orbMaxHp ?? 18;
+              e.orbTimer = e.orbMaxTimer ?? 6.5;
+              e.orbMesh.visible = true;
+              this.cb.onBijudamaStart?.();
+            }
+          } else if (e.orbMesh) {
+            e.orbTimer = (e.orbTimer ?? 0) - dt;
+            const chargeProgress = 1 - Math.max(0, e.orbTimer / (e.orbMaxTimer ?? 6.5));
+            const s = 0.35 + chargeProgress * 1.15 + Math.sin(e.age * 24) * 0.06;
+            e.orbMesh.scale.setScalar(s);
+            e.orbMesh.rotation.y += dt * 4.5;
+            e.orbMesh.rotation.x += dt * 2.8;
+
+            if (e.orbTimer <= 0) {
+              // Failed to shatter Bijudama -> MASSIVE BLAST!
+              e.orbActive = false;
+              e.orbMesh.visible = false;
+              e.orbCooldown = 6.5;
+              this.cb.onBijudamaFailed?.(e.orbMesh.getWorldPosition(new THREE.Vector3()));
+            }
+          }
+        }
+
+        // Phase 3: Periodic HIVE-9 Blackout Static Smoke Attack
+        if (e.bossPhase === 3) {
+          e.blackoutCooldown = (e.blackoutCooldown ?? 10.0) - dt;
+          if (e.blackoutCooldown <= 0) {
+            e.blackoutCooldown = 11.5;
+            this.cb.onBlackoutTrigger?.();
+          }
+        }
+
+        // Slow & lock closer to center when charging Bijudama so both players can focus-fire it
+        const swayAmp = e.orbActive ? 1.8 : 5.2;
+        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, Math.sin(e.age * 1.4) * swayAmp, dt * 3.5);
+        e.group.position.y = 3.4 + Math.cos(e.age * 1.9) * (e.orbActive ? 0.35 : 1.1);
+        e.group.position.z = -20 + Math.sin(e.age * 0.8) * (e.orbActive ? 1.0 : 4);
 
         if (e.segments) {
           for (let s = 0; s < e.segments.length; s++) {
@@ -783,10 +1520,12 @@ export class EnemyManager {
           }
         }
 
-        e.attackTimer -= dt;
-        if (e.attackTimer <= 0) {
-          e.attackTimer = 2.1;
-          this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(0, 0.5, 1)));
+        if (!e.orbActive) {
+          e.attackTimer -= dt;
+          if (e.attackTimer <= 0) {
+            e.attackTimer = e.bossPhase === 3 ? 1.65 : 2.1;
+            this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(0, 0.5, 1)));
+          }
         }
       }
     }

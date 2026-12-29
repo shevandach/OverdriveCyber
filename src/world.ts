@@ -1,8 +1,22 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { STAGES, StageId } from './types';
+import { ARCS, ArcId, StageId, getStageConfig } from './types';
+import { RENDER_CONFIG } from './renderConfig';
+import {
+  PBRMapSet,
+  generateBuildingFacadePBR,
+  generateConcretePBR,
+  generateCyberEnvMap,
+  generateMetallicHullPBR,
+  generateWetAsphaltPBR,
+} from './pbrTextures';
+import { CybercityInstancing } from './instancing';
+import { PlanarReflection } from './planarReflection';
+import { VolumetricLights } from './volumetric';
+import { createColorGradingPass } from './colorGrading';
 
 function makeBillboardTexture(title: string, accent: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -109,12 +123,14 @@ export class WorldScene {
   public renderer: THREE.WebGLRenderer;
   public composer: EffectComposer;
   public bloomPass: UnrealBloomPass;
+  public colorGradingPass: ShaderPass;
 
   public valkyrieGroup: THREE.Group;
   public gunLeft: THREE.Group;
   public gunRight: THREE.Group;
   public shieldDome: THREE.Mesh;
   public empWave: THREE.Mesh;
+  public mysteryCore: THREE.Group;
 
   private gunLeftRecoil = 0;
   private gunRightRecoil = 0;
@@ -132,6 +148,7 @@ export class WorldScene {
   private hiveTower: THREE.Group | null = null;
 
   private stageId: StageId = 1;
+  private arcId: ArcId = 'cybercity';
   private scrollZ = 0;
   private shakeIntensity = 0;
   private nitroTimer = 0;
@@ -141,6 +158,17 @@ export class WorldScene {
 
   private windowTexCyan: THREE.CanvasTexture;
   private windowTexMagenta: THREE.CanvasTexture;
+  private asphaltPBR: PBRMapSet;
+  private asphaltEmergencyPBR: PBRMapSet;
+  private concretePBR: PBRMapSet;
+  private hullPBR: PBRMapSet;
+  private facadeCyanPBR: PBRMapSet;
+  private facadeMagentaPBR: PBRMapSet;
+  private cyberEnvMap: THREE.Texture;
+  private instancing: CybercityInstancing;
+  private planarReflection: PlanarReflection;
+  private volumetric: VolumetricLights;
+  private roadMeshes: THREE.Object3D[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
@@ -153,19 +181,22 @@ export class WorldScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.22;
+    // Tone-mapping handled cleanly inside Enhancement #6 Color Grading pass (prevents double ACES)
+    this.renderer.toneMapping = THREE.NoToneMapping;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    // Half-resolution bloom pass significantly boosts FPS on laptops with integrated GPUs
+    // Enhancement #4: Selective HDR threshold-based Bloom (half-res for 60 FPS)
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2)),
-      0.75,
-      0.42,
-      0.28
+      RENDER_CONFIG.bloom.cyberStrength,
+      RENDER_CONFIG.bloom.cyberRadius,
+      RENDER_CONFIG.bloom.cyberThreshold
     );
     this.composer.addPass(this.bloomPass);
+    // Enhancement #6: Final ACES Filmic + Teal-and-Orange Color Grading LUT + Vignette
+    this.colorGradingPass = createColorGradingPass();
+    this.composer.addPass(this.colorGradingPass);
 
     this.ambientLight = new THREE.AmbientLight(0x263566, 1.65);
     this.scene.add(this.ambientLight);
@@ -181,8 +212,28 @@ export class WorldScene {
     this.windowTexCyan = makeBuildingWindowTexture('#00f3ff');
     this.windowTexMagenta = makeBuildingWindowTexture('#ff00e5');
 
+    // === Enhancements #1–#3: Full PBR Maps, PMREM EnvMap, GPU Instancing, 0.5x Planar Reflection ===
+    this.asphaltPBR = generateWetAsphaltPBR(RENDER_CONFIG.pbr.textureSize, false);
+    this.asphaltEmergencyPBR = generateWetAsphaltPBR(RENDER_CONFIG.pbr.textureSize, true);
+    this.concretePBR = generateConcretePBR(256);
+    this.hullPBR = generateMetallicHullPBR(256);
+    this.facadeCyanPBR = generateBuildingFacadePBR('#00f3ff', 101);
+    this.facadeMagentaPBR = generateBuildingFacadePBR('#ff00e5', 202);
+    this.cyberEnvMap = generateCyberEnvMap(this.renderer);
+    this.scene.environment = this.cyberEnvMap;
+
     this.envGroup = new THREE.Group();
     this.scene.add(this.envGroup);
+
+    this.instancing = new CybercityInstancing(this.concretePBR, this.hullPBR);
+    this.scene.add(this.instancing.group);
+
+    this.planarReflection = new PlanarReflection(this.asphaltPBR.roughnessMap);
+    this.scene.add(this.planarReflection.mesh);
+
+    // Enhancement #5: Volumetric Light Shafts (God Rays)
+    this.volumetric = new VolumetricLights();
+    this.scene.add(this.volumetric.group);
 
     // Flying traffic light streaks
     for (let i = 0; i < 16; i++) {
@@ -206,14 +257,24 @@ export class WorldScene {
     this.scene.add(this.valkyrieGroup);
 
     const armorMat = new THREE.MeshStandardMaterial({
-      color: 0x0e1528,
-      metalness: 0.85,
-      roughness: 0.22,
+      map: this.hullPBR.map,
+      normalMap: this.hullPBR.normalMap,
+      normalScale: new THREE.Vector2(RENDER_CONFIG.pbr.hullNormalScale, RENDER_CONFIG.pbr.hullNormalScale),
+      roughnessMap: this.hullPBR.roughnessMap,
+      metalnessMap: this.hullPBR.metalnessMap,
+      aoMap: this.hullPBR.aoMap,
+      metalness: RENDER_CONFIG.pbr.hullMetalness,
+      roughness: RENDER_CONFIG.pbr.hullRoughness,
+      envMapIntensity: RENDER_CONFIG.pbr.hullEnvIntensity,
     });
     const darkMetal = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      metalness: 0.9,
-      roughness: 0.3,
+      map: this.hullPBR.map,
+      normalMap: this.hullPBR.normalMap,
+      roughnessMap: this.hullPBR.roughnessMap,
+      metalnessMap: this.hullPBR.metalnessMap,
+      metalness: 0.92,
+      roughness: 0.34,
+      envMapIntensity: 1.25,
     });
 
     // Sculpted center hood + angled side fenders
@@ -321,6 +382,35 @@ export class WorldScene {
     this.empWave.position.set(0, 6, -18);
     this.scene.add(this.empWave);
 
+    // Mysterious Awakening Core / Sky Rift (Cybercity Part 2 Cliffhanger)
+    this.mysteryCore = new THREE.Group();
+    const eyeCore = new THREE.Mesh(
+      new THREE.SphereGeometry(5.5, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0x16021a })
+    );
+    this.mysteryCore.add(eyeCore);
+    const iris = new THREE.Mesh(
+      new THREE.SphereGeometry(3.1, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xff0044 })
+    );
+    iris.position.set(0, 0, 3.6);
+    this.mysteryCore.add(iris);
+    const riftRing1 = new THREE.Mesh(
+      new THREE.TorusGeometry(8.5, 0.42, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff0055 })
+    );
+    this.mysteryCore.add(riftRing1);
+    const riftRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(11.5, 0.3, 10, 36),
+      new THREE.MeshBasicMaterial({ color: 0xc026d3 })
+    );
+    riftRing2.rotation.x = Math.PI / 3;
+    this.mysteryCore.add(riftRing2);
+    this.mysteryCore.position.set(0, 14, -68);
+    this.mysteryCore.scale.setScalar(0.01);
+    this.mysteryCore.visible = false;
+    this.scene.add(this.mysteryCore);
+
     // Rain particle system (optimized count for smooth 60 FPS)
     const rainCount = 450;
     this.rainPositions = new Float32Array(rainCount * 3);
@@ -397,15 +487,40 @@ export class WorldScene {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.composer.setSize(window.innerWidth, window.innerHeight);
     this.bloomPass.setSize(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2));
+    this.planarReflection.resize(window.innerWidth, window.innerHeight);
   };
 
-  public buildStage(stageId: StageId): void {
+  public buildStage(stageId: StageId, arcId: ArcId = this.arcId): void {
     this.stageId = stageId;
-    const cfg = STAGES[stageId];
+    this.arcId = arcId;
+    const cfg = getStageConfig(arcId, stageId);
+    const arc = ARCS[arcId];
     this.scene.background = new THREE.Color(cfg.fogColor);
-    this.scene.fog = new THREE.FogExp2(cfg.fogColor, stageId === 3 ? 0.013 : 0.0095);
+    this.scene.fog = new THREE.FogExp2(cfg.fogColor, arcId === 'desert' ? 0.012 : stageId === 3 ? 0.0125 : 0.0092);
     this.ambientLight.color.setHex(cfg.ambientColor);
+    this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : 1.35;
+    this.dirLight.color.setHex(
+      arcId === 'desert' ? 0xfff0cc : arcId === 'glacier' ? 0xf2f8ff : arcId === 'jungle' ? 0xf0f7e6 : 0xa8f2ff
+    );
+    this.dirLight.intensity = arcId === 'cybercity' ? 1.9 : 1.65;
+    // Keep neon bloom, PMREM env, GPU instancing, volumetric shafts & planar reflection strictly in Cybercity!
+    const isCyber = arcId === 'cybercity';
+    this.bloomPass.strength = isCyber ? RENDER_CONFIG.bloom.cyberStrength : RENDER_CONFIG.bloom.naturalStrength;
+    this.bloomPass.threshold = isCyber ? RENDER_CONFIG.bloom.cyberThreshold : 0.92;
+    this.colorGradingPass.uniforms.uStrength.value = isCyber
+      ? RENDER_CONFIG.colorGrading.cyberStrength
+      : RENDER_CONFIG.colorGrading.naturalStrength;
+    this.scene.environment = isCyber ? this.cyberEnvMap : null;
+    this.instancing.setVisible(isCyber && stageId !== 3);
+    this.volumetric.setVisible(isCyber);
+    this.volumetric.setEmergencyMode(stageId === 3);
+    this.planarReflection.setVisible(isCyber);
+    this.planarReflection.setFogColor(cfg.fogColor);
+    const activeAsphalt = stageId === 3 ? this.asphaltEmergencyPBR : this.asphaltPBR;
+    this.planarReflection.setRoughnessMap(activeAsphalt.roughnessMap);
+    this.roadMeshes = [];
     this.emergencyLight.intensity = cfg.emergencyLight ? 4.5 : 0;
+    (this.rainPoints.material as THREE.PointsMaterial).color.setHex(arc.weatherColor);
 
     for (const c of this.trackChunks) {
       this.envGroup.remove(c);
@@ -426,6 +541,15 @@ export class WorldScene {
       makeBillboardTexture('EMP SECTOR', '#ffbe0b'),
     ];
 
+    const roadBaseColor =
+      arcId === 'jungle'
+        ? 0x574636
+        : arcId === 'desert'
+        ? 0x9c724b
+        : arcId === 'glacier'
+        ? 0x8fb5cf
+        : 0xffffff;
+
     for (let i = 0; i < numChunks; i++) {
       const chunk = new THREE.Group();
       chunk.position.z = -i * chunkLength;
@@ -433,51 +557,187 @@ export class WorldScene {
       const roadWidth = stageId === 4 ? 26 : 16;
       const road = new THREE.Mesh(
         new THREE.PlaneGeometry(roadWidth, chunkLength),
-        new THREE.MeshStandardMaterial({
-          map: roadTex,
-          metalness: 0.78,
-          roughness: 0.2,
-        })
+        arcId === 'cybercity'
+          ? new THREE.MeshStandardMaterial({
+              map: activeAsphalt.map,
+              normalMap: activeAsphalt.normalMap,
+              normalScale: new THREE.Vector2(RENDER_CONFIG.pbr.asphaltNormalScale, RENDER_CONFIG.pbr.asphaltNormalScale),
+              roughnessMap: activeAsphalt.roughnessMap,
+              metalnessMap: activeAsphalt.metalnessMap,
+              aoMap: activeAsphalt.aoMap,
+              metalness: 0.35,
+              roughness: 1.0,
+              envMapIntensity: RENDER_CONFIG.pbr.asphaltEnvIntensity,
+            })
+          : new THREE.MeshStandardMaterial({
+              color: roadBaseColor,
+              metalness: arcId === 'glacier' ? 0.35 : 0.08,
+              roughness: arcId === 'glacier' ? 0.32 : arcId === 'desert' ? 0.88 : 0.82,
+            })
       );
       road.rotation.x = -Math.PI / 2;
       chunk.add(road);
+      if (arcId === 'cybercity') this.roadMeshes.push(road);
 
-      const stripColor = stageId === 3 ? 0xff003c : stageId === 4 ? 0xb026ff : 0x00f3ff;
-      const leftStrip = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.28, chunkLength),
-        new THREE.MeshBasicMaterial({ color: stripColor })
-      );
-      leftStrip.rotation.x = -Math.PI / 2;
-      leftStrip.position.set(-roadWidth * 0.42, 0.02, 0);
-      chunk.add(leftStrip);
+      // Glowing neon lane strips ONLY in Cybercity!
+      if (arcId === 'cybercity') {
+        const stripColor = stageId === 3 ? 0xff003c : stageId === 4 ? 0xb026ff : 0x00f3ff;
+        const stripRightColor = stageId === 3 ? 0xff003c : 0xff00e5;
 
-      const rightStrip = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.28, chunkLength),
-        new THREE.MeshBasicMaterial({ color: stageId === 3 ? 0xff003c : 0xff00e5 })
-      );
-      rightStrip.rotation.x = -Math.PI / 2;
-      rightStrip.position.set(roadWidth * 0.42, 0.02, 0);
-      chunk.add(rightStrip);
+        const leftStrip = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.28, chunkLength),
+          new THREE.MeshBasicMaterial({ color: stripColor })
+        );
+        leftStrip.rotation.x = -Math.PI / 2;
+        leftStrip.position.set(-roadWidth * 0.42, 0.02, 0);
+        chunk.add(leftStrip);
 
-      if (stageId === 1) {
+        const rightStrip = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.28, chunkLength),
+          new THREE.MeshBasicMaterial({ color: stripRightColor })
+        );
+        rightStrip.rotation.x = -Math.PI / 2;
+        rightStrip.position.set(roadWidth * 0.42, 0.02, 0);
+        chunk.add(rightStrip);
+      }
+
+      if (arcId === 'jungle') {
+        // === ARC 2: LEMBAH HUTAN BASAH (Natural Rainforest — NO Neon!) ===
+        for (const side of [-1, 1]) {
+          const trunk = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 1.35, 18, 7),
+            new THREE.MeshStandardMaterial({ color: 0x3b2c1e, roughness: 0.95 })
+          );
+          trunk.position.set(side * 11.2, 9, -4);
+          chunk.add(trunk);
+
+          const crown = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(5.2, 0),
+            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x265c33 : 0x31703e, roughness: 0.9 })
+          );
+          crown.position.set(side * 10.2, 16.5, -4);
+          chunk.add(crown);
+
+          // Natural hanging brown/green forest vines
+          const vine = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.11, 0.14, 11, 5),
+            new THREE.MeshStandardMaterial({ color: 0x2e542e, roughness: 0.95 })
+          );
+          vine.position.set(side * 8.4, 10.0, -1);
+          vine.rotation.z = side * 0.15;
+          chunk.add(vine);
+
+          // Weathered wooden bridge guardrail
+          const rail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.38, 1.05, chunkLength),
+            new THREE.MeshStandardMaterial({ color: 0x453526, roughness: 0.95 })
+          );
+          rail.position.set(side * 8.1, 0.52, 0);
+          chunk.add(rail);
+        }
+        if (i % 2 === 0) {
+          const canopyArch = new THREE.Mesh(
+            new THREE.BoxGeometry(17.5, 0.85, 1.6),
+            new THREE.MeshStandardMaterial({ color: 0x2d4a2b, roughness: 0.95 })
+          );
+          canopyArch.position.set(0, 12.2, 0);
+          chunk.add(canopyArch);
+        }
+      } else if (arcId === 'desert') {
+        // === ARC 3: PADANG PASIR (Natural Sunlit Desert — NO Neon!) ===
+        for (const side of [-1, 1]) {
+          const h = 10 + ((i * 7 + (side > 0 ? 3 : 1)) % 14);
+          const rock = new THREE.Mesh(
+            new THREE.ConeGeometry(5.8, h, 5),
+            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xb56b3a : 0x9c572d, roughness: 0.96 })
+          );
+          rock.position.set(side * 15.5, h / 2 - 1, -3);
+          chunk.add(rock);
+
+          if (stageId === 1 || stageId === 4 || i % 2 === 0) {
+            const panel = new THREE.Mesh(
+              new THREE.BoxGeometry(4.2, 0.16, 2.8),
+              new THREE.MeshStandardMaterial({ color: 0x2c4257, metalness: 0.45, roughness: 0.42 })
+            );
+            panel.position.set(side * 10.2, 2.2, -9);
+            panel.rotation.z = side * -0.45;
+            panel.rotation.x = 0.2;
+            chunk.add(panel);
+          }
+
+          // Matte weathered desert concrete roadside bollards
+          const marker = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 1.4, 0.45),
+            new THREE.MeshStandardMaterial({ color: 0xc29e76, roughness: 0.95 })
+          );
+          marker.position.set(side * 8.4, 0.7, -5);
+          chunk.add(marker);
+        }
+        if (stageId === 3) {
+          const rib = new THREE.Mesh(
+            new THREE.TorusGeometry(9.8, 0.65, 8, 16, Math.PI),
+            new THREE.MeshStandardMaterial({ color: 0x8a4e2b, roughness: 0.95 })
+          );
+          rib.position.set(0, 0.5, 0);
+          chunk.add(rib);
+        }
+      } else if (arcId === 'glacier') {
+        // === ARC 4: GLETSER BEKU (Natural Arctic Daylight — NO Neon!) ===
+        for (const side of [-1, 1]) {
+          const spireH = 14 + ((i * 9 + (side > 0 ? 4 : 2)) % 18);
+          const spire = new THREE.Mesh(
+            new THREE.ConeGeometry(3.8, spireH, 4),
+            new THREE.MeshStandardMaterial({
+              color: i % 2 === 0 ? 0xd4e8f7 : 0x99bfd9,
+              metalness: 0.12,
+              roughness: 0.45,
+            })
+          );
+          spire.position.set(side * 13.0, spireH / 2 - 1, -2);
+          spire.rotation.z = side * 0.12;
+          chunk.add(spire);
+
+          // Snowbank roadside barrier
+          const rail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 1.15, chunkLength),
+            new THREE.MeshStandardMaterial({ color: 0xe6f2fa, roughness: 0.85 })
+          );
+          rail.position.set(side * 8.4, 0.55, 0);
+          chunk.add(rail);
+        }
+
+        // Natural icy arch overhead in Stage 2
+        if (stageId === 2 && i % 2 === 0) {
+          const iceArch = new THREE.Mesh(
+            new THREE.TorusGeometry(13.0, 1.25, 6, 18, Math.PI),
+            new THREE.MeshStandardMaterial({ color: 0xc2dced, roughness: 0.55 })
+          );
+          iceArch.position.set(0, 3.0, -5);
+          chunk.add(iceArch);
+        }
+      } else if (stageId === 1) {
         for (const side of [-1, 1]) {
           const h = 22 + ((i * 7 + (side > 0 ? 5 : 2)) % 22);
-          const winTex = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? this.windowTexCyan : this.windowTexMagenta;
+          const facade = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? this.facadeCyanPBR : this.facadeMagentaPBR;
           const bldg = new THREE.Mesh(
             new THREE.BoxGeometry(8.5, h, chunkLength - 1.5),
             new THREE.MeshStandardMaterial({
-              map: winTex,
-              emissiveMap: winTex,
+              map: facade.map,
+              normalMap: facade.normalMap,
+              normalScale: new THREE.Vector2(RENDER_CONFIG.pbr.facadeNormalScale, RENDER_CONFIG.pbr.facadeNormalScale),
+              roughnessMap: facade.roughnessMap,
+              metalnessMap: facade.metalnessMap,
+              aoMap: facade.aoMap,
+              emissiveMap: facade.emissiveMap,
               emissive: new THREE.Color(0xffffff),
-              emissiveIntensity: 0.55,
-              roughness: 0.35,
-              metalness: 0.65,
+              emissiveIntensity: RENDER_CONFIG.pbr.facadeEmissiveIntensity,
+              roughness: 1.0,
+              metalness: 0.7,
             })
           );
           bldg.position.set(side * 13.8, h / 2, 0);
           chunk.add(bldg);
 
-          // Glowing rooftop crown
           const crown = new THREE.Mesh(
             new THREE.BoxGeometry(8.7, 0.35, chunkLength - 1.2),
             new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
@@ -485,7 +745,6 @@ export class WorldScene {
           crown.position.set(side * 13.8, h + 0.15, 0);
           chunk.add(crown);
 
-          // Hologram billboard
           const bbMat = new THREE.MeshBasicMaterial({
             map: billboards[(i + (side > 0 ? 1 : 0)) % billboards.length],
             side: THREE.DoubleSide,
@@ -527,7 +786,6 @@ export class WorldScene {
           lamp.position.set(side * 7.7, 7.4, -10);
           chunk.add(lamp);
 
-          // Distant skyline towers below skyway
           const farH = 30 + ((i * 9) % 24);
           const farTower = new THREE.Mesh(
             new THREE.BoxGeometry(9, farH, 12),
@@ -550,7 +808,6 @@ export class WorldScene {
           arch.position.set(side * 9.0, 6.1, 0);
           chunk.add(arch);
 
-          // Glowing reactor conduit pipes along tunnel walls
           const conduit = new THREE.Mesh(
             new THREE.CylinderGeometry(0.28, 0.28, chunkLength, 8),
             new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xff003c : 0xff6b00 })
@@ -596,17 +853,36 @@ export class WorldScene {
     }
 
     if (stageId === 4) {
+      const towerColor =
+        arcId === 'jungle'
+          ? 0x525e52
+          : arcId === 'desert'
+          ? 0x8a6d52
+          : arcId === 'glacier'
+          ? 0x6b879e
+          : 0x120a24;
+      const towerEmissive = arcId === 'cybercity' ? 0x4c1d95 : 0x000000;
+      const ringColor =
+        arcId === 'jungle'
+          ? 0x6e856d
+          : arcId === 'desert'
+          ? 0xb59572
+          : arcId === 'glacier'
+          ? 0xbfd6e8
+          : 0xff003c;
       this.hiveTower = new THREE.Group();
       const core = new THREE.Mesh(
         new THREE.CylinderGeometry(2.6, 4.8, 52, 8),
-        new THREE.MeshStandardMaterial({ color: 0x120a24, emissive: 0x4c1d95, emissiveIntensity: 1.0 })
+        new THREE.MeshStandardMaterial({ color: towerColor, emissive: towerEmissive, emissiveIntensity: arcId === 'cybercity' ? 1.0 : 0, roughness: 0.8 })
       );
       core.position.set(0, 22, -110);
       this.hiveTower.add(core);
 
       const ring1 = new THREE.Mesh(
         new THREE.TorusGeometry(7.2, 0.45, 12, 36),
-        new THREE.MeshBasicMaterial({ color: 0xff003c })
+        arcId === 'cybercity'
+          ? new THREE.MeshBasicMaterial({ color: ringColor })
+          : new THREE.MeshStandardMaterial({ color: ringColor, roughness: 0.75 })
       );
       ring1.position.set(0, 19, -110);
       ring1.rotation.x = Math.PI / 2.3;
@@ -614,7 +890,9 @@ export class WorldScene {
 
       const ring2 = new THREE.Mesh(
         new THREE.TorusGeometry(10.5, 0.35, 12, 36),
-        new THREE.MeshBasicMaterial({ color: 0x00f3ff })
+        arcId === 'cybercity'
+          ? new THREE.MeshBasicMaterial({ color: 0x00f3ff })
+          : new THREE.MeshStandardMaterial({ color: 0x9aa8b8, roughness: 0.75 })
       );
       ring2.position.set(0, 19, -110);
       ring2.rotation.y = Math.PI / 3;
@@ -655,11 +933,14 @@ export class WorldScene {
   }
 
   public update(dt: number, elapsed: number): void {
-    const cfg = STAGES[this.stageId];
+    const cfg = getStageConfig(this.arcId, this.stageId);
     const speedMult = this.nitroTimer > 0 ? 2.1 : 1.0;
     const speed = cfg.speed * speedMult;
 
     this.scrollZ += speed * dt;
+    this.instancing.update(speed, dt);
+    this.volumetric.update(speed, dt, elapsed);
+    this.planarReflection.update(elapsed, this.scrollZ);
     const chunkLen = 30;
     const totalLen = this.trackChunks.length * chunkLen;
 
@@ -670,8 +951,8 @@ export class WorldScene {
       }
     }
 
-    // Traffic streaks visible in outdoor stages
-    const showTraffic = this.stageId !== 3;
+    // Traffic streaks visible in cybercity outdoor stages
+    const showTraffic = this.arcId === 'cybercity' && this.stageId !== 3;
     for (const st of this.trafficStreaks) {
       st.visible = showTraffic;
       if (showTraffic) {
@@ -693,12 +974,23 @@ export class WorldScene {
     }
 
     const rainOpacity = cfg.rainIntensity;
-    (this.rainPoints.material as THREE.PointsMaterial).opacity = rainOpacity * 0.58;
+    (this.rainPoints.material as THREE.PointsMaterial).opacity = rainOpacity * 0.62;
     this.rainPoints.visible = rainOpacity > 0.05;
     if (this.rainPoints.visible) {
       const arr = this.rainPositions;
+      const isSand = this.arcId === 'desert';
+      const isSnow = this.arcId === 'glacier';
       for (let i = 0; i < arr.length; i += 3) {
-        arr[i + 1] -= 34 * dt;
+        if (isSand) {
+          arr[i] += 26 * dt;
+          arr[i + 1] -= 4 * dt;
+          if (arr[i] > 26) arr[i] = -26;
+        } else if (isSnow) {
+          arr[i] += Math.sin(elapsed * 1.6 + i) * 3.2 * dt;
+          arr[i + 1] -= 9 * dt;
+        } else {
+          arr[i + 1] -= 34 * dt;
+        }
         arr[i + 2] += speed * 0.85 * dt;
         if (arr[i + 1] < 0) arr[i + 1] = 28;
         if (arr[i + 2] > 5) arr[i + 2] = -95;
@@ -732,8 +1024,8 @@ export class WorldScene {
       }
     }
 
-    const swayX = Math.sin(elapsed * 1.1) * 0.45;
-    const bobY = Math.sin(elapsed * 9.5) * 0.04 + this.jumpOffsetY;
+    const swayX = Math.sin(elapsed * 1.1) * 0.25;
+    const bobY = Math.sin(elapsed * 9.5) * 0.035 + this.jumpOffsetY;
     let sx = 0;
     let sy = 0;
     if (this.shakeIntensity > 0.01) {
@@ -744,10 +1036,11 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
+    // Always keep camera straight & level ahead (no residual tilt from cutscenes!)
     this.camera.position.set(swayX + sx, 2.3 + bobY + sy, 0);
-    this.camera.rotation.z = -swayX * 0.045;
+    this.camera.rotation.set(0, 0, 0);
     this.valkyrieGroup.position.set(swayX, bobY, 0);
-    this.valkyrieGroup.rotation.z = -swayX * 0.045;
+    this.valkyrieGroup.rotation.set(0, 0, 0);
 
     if (this.hiveTower) {
       this.hiveTower.children[1].rotation.z += dt * 1.4;
@@ -755,9 +1048,21 @@ export class WorldScene {
     }
   }
 
+  public resetCamera(): void {
+    this.camera.position.set(0, 2.3, 0);
+    this.camera.rotation.set(0, 0, 0);
+    this.camera.fov = 65;
+    this.camera.updateProjectionMatrix();
+    this.valkyrieGroup.position.set(0, 0, 0);
+    this.valkyrieGroup.rotation.set(0, 0, 0);
+    this.valkyrieGroup.visible = true;
+  }
+
   public resetEmpWave(): void {
     this.empWave.scale.setScalar(1);
     (this.empWave.material as THREE.MeshBasicMaterial).opacity = 0;
+    this.mysteryCore.visible = false;
+    this.mysteryCore.scale.setScalar(0.01);
   }
 
   public updateCutscene(
@@ -824,28 +1129,63 @@ export class WorldScene {
       this.camera.updateProjectionMatrix();
       this.emergencyLight.intensity = 4.5 + Math.sin(elapsed * 18) * 3.5;
     } else if (mode === 'victory-outro') {
-      // Pull back & ascend as EMP shockwave expands across HIVE-9 Tower
+      // Extended 3-Act Ending:
+      // Act 1 (0.00 - 0.38): EMP detonation & serene blue sky
+      // Act 2 (0.38 - 0.68): Sudden anomaly — crimson-violet mystery core awakens!
+      // Act 3 (0.68 - 1.00): Slow menacing push into the Omega-0 rift (Part 2 Coming Soon!)
       this.valkyrieGroup.visible = true;
-      this.camera.position.set(Math.sin(t * 1.8) * 8, THREE.MathUtils.lerp(3.0, 22, ease), THREE.MathUtils.lerp(1, 20, ease));
-      this.camera.lookAt(0, 8, -32);
-      this.camera.fov = THREE.MathUtils.lerp(65, 74, ease);
-      this.camera.updateProjectionMatrix();
 
-      // Expand glowing EMP sphere
-      const waveScale = 1 + t * 55;
-      this.empWave.scale.setScalar(waveScale);
-      (this.empWave.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * 0.72);
-      this.empWave.rotation.y += dt * 1.5;
+      if (t < 0.38) {
+        const a = t / 0.38;
+        const aEase = 1 - Math.pow(1 - a, 3);
+        this.mysteryCore.visible = false;
+        this.camera.position.set(Math.sin(a * 1.4) * 7, THREE.MathUtils.lerp(3.0, 20, aEase), THREE.MathUtils.lerp(1, 18, aEase));
+        this.camera.lookAt(0, 8, -32);
+        this.camera.fov = THREE.MathUtils.lerp(65, 75, aEase);
+        this.camera.updateProjectionMatrix();
 
-      // Clear sky tint after EMP blast
-      this.scene.background = new THREE.Color(0x070414).lerp(new THREE.Color(0x0c2d48), ease);
+        const waveScale = 1 + a * 60;
+        this.empWave.scale.setScalar(waveScale);
+        (this.empWave.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - a) * 0.78);
+        this.empWave.rotation.y += dt * 1.5;
+
+        this.scene.background = new THREE.Color(0x070414).lerp(new THREE.Color(0x0e3454), aEase);
+      } else {
+        const b = Math.min(1, (t - 0.38) / 0.62);
+        const bEase = 1 - Math.pow(1 - b, 2);
+        (this.empWave.material as THREE.MeshBasicMaterial).opacity = 0;
+
+        // Awaken the giant mysterious Omega-0 Core in the sky!
+        this.mysteryCore.visible = true;
+        const coreScale = 0.25 + bEase * 1.9 + Math.sin(elapsed * 9) * 0.04;
+        this.mysteryCore.scale.setScalar(coreScale);
+        this.mysteryCore.children[2].rotation.z += dt * 2.2;
+        this.mysteryCore.children[3].rotation.y -= dt * 1.8;
+
+        // Camera slowly descends & pushes dramatically toward the awakening rift
+        this.camera.position.set(
+          Math.sin(elapsed * 1.5) * 2.2 * (1 - b * 0.5),
+          THREE.MathUtils.lerp(20, 11.5, bEase),
+          THREE.MathUtils.lerp(18, -10, bEase)
+        );
+        this.camera.lookAt(0, 14, -68);
+        this.camera.fov = THREE.MathUtils.lerp(75, 56, bEase);
+        this.camera.updateProjectionMatrix();
+
+        // Darken sky into ominous crimson-violet
+        this.scene.background = new THREE.Color(0x0e3454).lerp(new THREE.Color(0x1a0312), Math.min(1, b * 1.6));
+        this.emergencyLight.intensity = 3.5 + Math.sin(elapsed * 14) * 3.0;
+      }
+
       if (this.hiveTower) {
-        this.hiveTower.children[1].rotation.z += dt * 5.0 * (1 - t * 0.8);
+        this.hiveTower.children[1].rotation.z += dt * 4.5;
       }
     }
   }
 
   public render(): void {
+    // Capture half-resolution (0.5x) planar reflection before main HDR composer pass
+    this.planarReflection.renderReflection(this.renderer, this.scene, this.camera, this.roadMeshes);
     this.composer.render();
   }
 }

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Orbitron:wght@600;700;900&family=Rajdhani:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -40,9 +40,30 @@
       <!-- Subtle Power-Up Pickup Toast -->
       <div id="pickup-toast" class="hidden"></div>
 
+      <!-- Phase 3 Boss Vision-Obscuring Static Smoke + Random Key Spam Overlay -->
+      <div id="blackout-overlay" class="hidden">
+        <div class="blackout-smoke"></div>
+        <div class="blackout-prompt">
+          <div class="bo-kicker">GANGGUAN SINYAL HIVE-9 // PANDANGAN TERHALANG!</div>
+          <div class="bo-title">SPAM TOMBOL ACAK UNTUK MEMBERSIHKAN</div>
+          <button id="blackout-key-btn" class="bo-key-btn" type="button">
+            <span id="blackout-key-label">E</span>
+          </button>
+          <div class="bo-sub">Tekan tombol di atas atau klik cepat tombolnya!</div>
+          <div class="bo-bar-bg">
+            <div id="blackout-bar-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Cinematic Cutscene Letterbox Overlay -->
       <div id="cutscene-overlay" class="hidden">
         <div class="cine-bar top"></div>
+        <div id="cliffhanger-card" class="hidden">
+          <div class="cliff-kicker">TRANSMISI TAK DIKENAL // PROTOKOL OMEGA-0</div>
+          <div class="cliff-title">CYBERCITY: PART 2</div>
+          <div class="cliff-sub">COMING SOON</div>
+        </div>
         <div class="cine-bar bottom">
           <div class="cine-text-wrap">
             <div id="cine-kicker" class="cine-kicker">NEO-VERIDIA // 2089</div>
@@ -81,10 +102,22 @@
           <div id="boss-bar-wrap" class="hidden">
             <div class="boss-header">
               <span id="boss-name">CENTIPEDE TITAN</span>
+              <span id="boss-phase-tag">PHASE 1</span>
               <span id="boss-hp-pct">100%</span>
             </div>
-            <div class="boss-bar-bg">
+            <div class="boss-bar-bg boss-segmented">
               <div id="boss-bar-fill" style="width: 100%"></div>
+              <span class="phase-tick" style="left: 33.3%"></span>
+              <span class="phase-tick" style="left: 66.6%"></span>
+            </div>
+          </div>
+          <div id="orb-bar-wrap" class="hidden">
+            <div class="boss-header">
+              <span>⚡ TEMBAK BOLA ENERGI (BIJUDAMA)!</span>
+              <span id="orb-timer-label">6.5s</span>
+            </div>
+            <div class="boss-bar-bg">
+              <div id="orb-bar-fill" style="width: 100%"></div>
             </div>
           </div>
         </div>
@@ -189,37 +222,181 @@
         </div>
       </div>
 
-      <!-- Title Screen (Clean Tactical UI) -->
-      <div id="screen-title" class="modal-screen">
-        <div class="title-card tactical-card">
-          <div class="tactical-header">
-            <span class="tactical-kicker">UNIT TAKTIS VALKYRIE-X // NEO-VERIDIA 2089</span>
-            <span class="tactical-version">BUILD 1.0</span>
-          </div>
-          <h1 class="tactical-title">Neon Overdrive<span class="title-sub-accent">: Cyber Swarm</span></h1>
-          <p class="tactical-lore">
-            Virus AI <strong>HIVE-9</strong> mengambil alih pabrik otonom bawah tanah dan membanjiri kota dengan
-            kawanan serangga mekanik. Antar inti <strong>EMP</strong> menembus empat sektor menuju Menara HIVE-9.
-          </p>
+      <!-- Title Screen (Chamfered Holo-Tactical HUD) -->
+      <div id="screen-title" class="modal-screen title-backdrop">
+        <div class="holo-frame">
+          <div class="holo-card">
+            <!-- Corner HUD Tick Accents -->
+            <span class="hud-corner tl"></span>
+            <span class="hud-corner tr"></span>
+            <span class="hud-corner bl"></span>
+            <span class="hud-corner br"></span>
 
-          <div class="tactical-actions">
-            <button id="btn-start-1p" class="tactical-btn primary-btn" type="button">
-              <span class="btn-main">Mulai 1 Pemain (Solo)</span>
-              <span class="btn-sub">Mouse Full-Auto · P2 dapat bergabung kapan saja</span>
-            </button>
-            <button id="btn-start-2p" class="tactical-btn secondary-btn" type="button">
-              <span class="btn-main">2 Pemain Lokal (1 PC)</span>
-              <span class="btn-sub">P1 Mouse + P2 Keyboard / Gamepad</span>
-            </button>
-          </div>
+            <!-- Top Status Row -->
+            <div class="holo-top-row">
+              <div class="holo-top-left">
+                <span class="holo-pill">UNIT TAKTIS VALKYRIE-X // NEO-VERIDIA 2089</span>
+                <svg class="holo-mini-reticle" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" />
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+                </svg>
+                <span class="holo-divider-line"></span>
+              </div>
+              <div class="holo-top-right">
+                <span class="holo-battery" aria-hidden="true"><span></span></span>
+                <span class="holo-pill build-pill">BUILD 1.0</span>
+              </div>
+            </div>
 
-          <div class="tactical-footer-actions between">
-            <button id="btn-open-room" class="tactical-btn secondary-btn compact-btn" type="button">
-              Multiplayer Online (Room)
-            </button>
-            <button id="btn-open-guide" class="tactical-btn ghost-btn" type="button">
-              Panduan Bermain
-            </button>
+            <!-- Main Game Title + Cyber Swarm & Target Icons -->
+            <h1 class="holo-title">
+              <span class="holo-title-white">Neon Overdrive:</span>
+              <span class="holo-title-cyan">Cyber Swarm</span>
+              <svg class="holo-insect-icon" viewBox="0 0 64 64" aria-hidden="true">
+                <g fill="none" stroke="#62f2ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <!-- Wings -->
+                  <path d="M30 28 C18 12, 6 16, 12 28 C18 30, 25 30, 30 28 Z" fill="rgba(98,242,255,0.22)" />
+                  <path d="M34 28 C46 12, 58 16, 52 28 C46 30, 39 30, 34 28 Z" fill="rgba(98,242,255,0.22)" />
+                  <path d="M29 33 C17 34, 10 42, 18 46 C24 44, 27 39, 29 33 Z" fill="rgba(98,242,255,0.16)" />
+                  <path d="M35 33 C47 34, 54 42, 46 46 C40 44, 37 39, 35 33 Z" fill="rgba(98,242,255,0.16)" />
+                  <!-- Body -->
+                  <ellipse cx="32" cy="23" rx="4.5" ry="5" fill="#62f2ff" />
+                  <ellipse cx="32" cy="36" rx="5.5" ry="9" fill="rgba(98,242,255,0.35)" />
+                  <path d="M27.5 34 H36.5 M27 38 H37 M28.5 42 H35.5" />
+                  <!-- Antennae -->
+                  <path d="M29 19 L23 11 M35 19 L41 11" />
+                </g>
+              </svg>
+              <svg class="holo-target-icon" viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="10" fill="none" stroke="rgba(160,225,245,0.75)" stroke-width="1.6" />
+                <circle cx="18" cy="18" r="2.2" fill="rgba(160,225,245,0.85)" />
+                <path d="M18 3 V10 M18 26 V33 M3 18 H10 M26 18 H33" stroke="rgba(160,225,245,0.75)" stroke-width="1.6" />
+              </svg>
+            </h1>
+
+            <!-- Mission Lore Banner -->
+            <div class="holo-lore-box">
+              <svg class="holo-warn-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3 L22 20 H2 Z" fill="none" stroke="#e9ea82" stroke-width="1.8" stroke-linejoin="round" />
+                <path d="M12 9 V14" stroke="#e9ea82" stroke-width="2" stroke-linecap="round" />
+                <circle cx="12" cy="17.2" r="1.1" fill="#e9ea82" />
+              </svg>
+              <p>
+                Virus AI <strong class="hl-cyan">HIVE-9</strong> mengambil alih pabrik otonom bawah tanah dan
+                membanjiri kota dengan kawanan serangga mekanik. Antar inti
+                <strong class="hl-cyan">EMP</strong> menembus empat sektor menuju Menara HIVE-9.
+              </p>
+            </div>
+
+            <!-- Main Entry Buttons: PLAY & QUIT -->
+            <div class="holo-actions">
+              <button id="btn-main-play" class="holo-btn holo-btn-solo" type="button">
+                <span class="holo-btn-text">
+                  <span class="btn-main">PLAY</span>
+                  <span class="btn-sub">Pilih Mode: Solo, Duo Lokal, atau Multiplayer</span>
+                </span>
+                <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+
+              <button id="btn-main-quit" class="holo-btn holo-btn-quit" type="button">
+                <span class="holo-btn-text">
+                  <span class="btn-main">QUIT</span>
+                  <span class="btn-sub">Keluar dari permainan</span>
+                </span>
+                <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10 17l5-5-5-5M15 12H3M19 4v16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Footer Secondary Action -->
+            <div class="holo-footer">
+              <span class="holo-pill build-pill">4 ARC · 16 STAGE · CO-OP READY</span>
+              <button id="btn-open-guide" class="holo-pill-btn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H12v16H5.5A2.5 2.5 0 0 0 3 22.5V6.5ZM21 6.5A2.5 2.5 0 0 0 18.5 4H12v16h6.5a2.5 2.5 0 0 1 2.5 2.5V6.5Z" fill="rgba(160,210,235,0.22)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                </svg>
+                <span>Panduan Bermain</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Select Screen (Solo, Duo, Multiplayer — Same Holo Theme) -->
+      <div id="screen-mode" class="modal-screen title-backdrop hidden">
+        <div class="holo-frame">
+          <div class="holo-card">
+            <div class="holo-top-row">
+              <div class="holo-top-left">
+                <span class="holo-pill">PILIH MODE PERMAINAN</span>
+                <span class="holo-divider-line"></span>
+              </div>
+              <button id="btn-mode-back" class="holo-pill-btn compact-pill" type="button">← Kembali</button>
+            </div>
+
+            <h2 class="holo-heading">Siap Meluncur?</h2>
+            <p class="holo-subtext">Pilih mode bermain sebelum memilih sektor Arc petualangan.</p>
+
+            <div class="mode-select-grid">
+              <button id="btn-start-1p" class="holo-btn holo-btn-solo" type="button">
+                <span class="holo-btn-text">
+                  <span class="btn-main">SOLO (1 Pemain)</span>
+                  <span class="btn-sub">Mouse Full-Auto · P2 bisa gabung kapan saja</span>
+                </span>
+                <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+
+              <button id="btn-start-2p" class="holo-btn holo-btn-duo" type="button">
+                <span class="holo-btn-text">
+                  <span class="btn-main">DUO (2 Pemain Lokal)</span>
+                  <span class="btn-sub">P1 Mouse + P2 Keyboard / Gamepad</span>
+                </span>
+                <span class="holo-duo-icons" aria-hidden="true">
+                  <svg viewBox="0 0 28 28">
+                    <rect x="7" y="4" width="14" height="20" rx="7" fill="rgba(196,132,252,0.22)" stroke="#d49bff" stroke-width="1.8" />
+                    <path d="M14 4 V12" stroke="#d49bff" stroke-width="1.8" />
+                  </svg>
+                  <svg viewBox="0 0 36 26">
+                    <path d="M8 6 H28 C32 6, 34 10, 34 16 C34 21, 30 23, 27 20 L23 17 H13 L9 20 C6 23, 2 21, 2 16 C2 10, 4 6, 8 6 Z" fill="rgba(196,132,252,0.24)" stroke="#d49bff" stroke-width="1.8" />
+                    <path d="M9 12 H15 M12 9 V15" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+                    <circle cx="24" cy="11" r="1.4" fill="#ffffff" />
+                    <circle cx="27" cy="13.5" r="1.4" fill="#ffffff" />
+                  </svg>
+                </span>
+              </button>
+
+              <button id="btn-open-room" class="holo-btn holo-btn-online" type="button">
+                <span class="holo-btn-text">
+                  <span class="btn-main">MULTIPLAYER (Online Room)</span>
+                  <span class="btn-sub">Main berdua di 2 laptop berbeda pakai kode room</span>
+                </span>
+                <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+                  <path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quit Screen Modal (Fallback when browser blocks window.close) -->
+      <div id="screen-quit" class="modal-screen title-backdrop hidden">
+        <div class="holo-frame compact-frame">
+          <div class="holo-card">
+            <div class="holo-top-row">
+              <span class="holo-pill">TRANSMISI SELESAI</span>
+            </div>
+            <h2 class="holo-heading">Terima Kasih Telah Bermain!</h2>
+            <p class="holo-subtext">Anda dapat menutup tab browser ini atau kembali ke Menu Utama untuk bermain lagi.</p>
+            <div class="holo-footer">
+              <button id="btn-quit-back" class="holo-pill-btn" type="button">← Kembali ke Menu Utama</button>
+            </div>
           </div>
         </div>
       </div>
@@ -279,6 +456,78 @@
             <button id="btn-room-back" class="tactical-btn ghost-btn" type="button">
               Kembali ke Menu
             </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Arc Select Modal (All 4 Arcs with Preview Images — Same Holo Theme) -->
+      <div id="screen-arc" class="modal-screen title-backdrop hidden">
+        <div class="holo-frame arc-frame">
+          <div class="holo-card">
+            <div class="holo-top-row">
+              <div class="holo-top-left">
+                <span class="holo-pill">PILIH SEKTOR MISI // 4 ARC × 4 STAGE</span>
+                <span class="holo-divider-line"></span>
+              </div>
+              <button id="btn-close-arc" class="holo-pill-btn compact-pill" type="button">✕ Tutup</button>
+            </div>
+            <h2 class="holo-heading">Pilih Arc Petualangan</h2>
+            <p class="holo-subtext">
+              Semua Arc sudah terbuka. Pilih lokasi yang ingin Anda mainkan — setiap Arc memiliki <strong>4 stage</strong> dan <strong>Boss 3D unik</strong>.
+            </p>
+
+            <div class="arc-grid">
+              <button class="arc-card arc-cyber" data-arc="cybercity" type="button">
+                <div class="arc-thumb-wrap">
+                  <img src="/arcs/cybercity.jpg" alt="Arc 1 Cybercity" class="arc-thumb" />
+                  <span class="arc-badge">ARC 1 · 4 STAGE</span>
+                </div>
+                <div class="arc-body">
+                  <strong>Cybercity</strong>
+                  <span class="arc-desc">Neo-Veridia, Skyway, Bio-Reaktor & Menara HIVE-9</span>
+                  <span class="arc-boss">Boss: Centipede Titan</span>
+                </div>
+              </button>
+              <button class="arc-card arc-jungle" data-arc="jungle" type="button">
+                <div class="arc-thumb-wrap">
+                  <img src="/arcs/jungle.jpg" alt="Arc 2 Lembah Hutan Basah" class="arc-thumb" />
+                  <span class="arc-badge">ARC 2 · 4 STAGE</span>
+                </div>
+                <div class="arc-body">
+                  <strong>Lembah Hutan Basah</strong>
+                  <span class="arc-desc">Hujan tropis, akar berkabut & Kuil Bio-Relay</span>
+                  <span class="arc-boss">Boss: Venom-Bloom</span>
+                </div>
+              </button>
+              <button class="arc-card arc-desert" data-arc="desert" type="button">
+                <div class="arc-thumb-wrap">
+                  <img src="/arcs/desert.jpg" alt="Arc 3 Padang Pasir" class="arc-thumb" />
+                  <span class="arc-badge">ARC 3 · 4 STAGE</span>
+                </div>
+                <div class="arc-body">
+                  <strong>Padang Pasir</strong>
+                  <span class="arc-desc">Ladang panel surya, badai pasir & Menara Oasis</span>
+                  <span class="arc-boss">Boss: Dune-Scorpion</span>
+                </div>
+              </button>
+              <button class="arc-card arc-glacier" data-arc="glacier" type="button">
+                <div class="arc-thumb-wrap">
+                  <img src="/arcs/glacier.jpg" alt="Arc 4 Gletser Beku" class="arc-thumb" />
+                  <span class="arc-badge">ARC 4 · 4 STAGE</span>
+                </div>
+                <div class="arc-body">
+                  <strong>Gletser Beku</strong>
+                  <span class="arc-desc">Jembatan es, salju lebat & Stasiun Riset Kutub</span>
+                  <span class="arc-boss">Boss: Frost-Owl</span>
+                </div>
+              </button>
+            </div>
+
+            <div class="holo-footer arc-footer">
+              <button id="btn-arc-back" class="holo-pill-btn" type="button">
+                ← Kembali ke Pilih Mode
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -439,8 +688,9 @@
             </div>
           </div>
           <div class="tactical-actions">
-            <button id="btn-play-again" class="tactical-btn primary-btn" type="button">Main Lagi</button>
-            <button id="btn-end-menu" class="tactical-btn secondary-btn" type="button">Kembali ke Menu (Solo / Duo)</button>
+            <button id="btn-next-arc" class="tactical-btn primary-btn hidden" type="button">Lanjut ke Arc Berikutnya</button>
+            <button id="btn-play-again" class="tactical-btn secondary-btn" type="button">Main Lagi</button>
+            <button id="btn-end-menu" class="tactical-btn ghost-btn" type="button">Pilih Arc / Menu</button>
           </div>
         </div>
       </div>

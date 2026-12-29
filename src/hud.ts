@@ -1,4 +1,4 @@
-import { GamePhase, PlayerState, QteState, STAGES, StageId, SyncState } from './types';
+import { ARCS, ArcId, GamePhase, PlayerState, QteState, StageId, SyncState, getStageConfig } from './types';
 
 export class HudManager {
   private hud = document.getElementById('hud')!;
@@ -14,8 +14,13 @@ export class HudManager {
   private empFill = document.getElementById('emp-bar-fill')!;
 
   private bossWrap = document.getElementById('boss-bar-wrap')!;
+  private bossName = document.getElementById('boss-name')!;
+  private bossPhaseTag = document.getElementById('boss-phase-tag')!;
   private bossHpPct = document.getElementById('boss-hp-pct')!;
   private bossFill = document.getElementById('boss-bar-fill')!;
+  private orbWrap = document.getElementById('orb-bar-wrap')!;
+  private orbFill = document.getElementById('orb-bar-fill')!;
+  private orbTimerLabel = document.getElementById('orb-timer-label')!;
 
   private syncMult = document.getElementById('sync-mult')!;
   private syncFill = document.getElementById('sync-bar-fill')!;
@@ -69,8 +74,8 @@ export class HudManager {
     this.hud.classList.toggle('playing', phase === 'playing');
   }
 
-  public showStageBanner(stageId: StageId): void {
-    const cfg = STAGES[stageId];
+  public showStageBanner(stageId: StageId, arcId: ArcId = 'cybercity'): void {
+    const cfg = getStageConfig(arcId, stageId);
     this.bannerMain.textContent = `STAGE ${stageId}`;
     this.bannerDesc.textContent = cfg.name.replace(`STAGE ${stageId} // `, '');
     this.stageBanner.classList.remove('hidden');
@@ -115,7 +120,10 @@ export class HudManager {
     p1: PlayerState,
     p2: PlayerState,
     sync: SyncState,
-    qte: QteState
+    qte: QteState,
+    arcId: ArcId = 'cybercity',
+    bossPhase?: 1 | 2 | 3,
+    orbState?: { active: boolean; hpRatio: number; timer: number }
   ): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
@@ -124,8 +132,9 @@ export class HudManager {
       }
     }
 
-    const cfg = STAGES[stageId];
-    this.stageLabel.textContent = cfg.name;
+    const cfg = getStageConfig(arcId, stageId);
+    this.stageLabel.textContent = `${ARCS[arcId].title.toUpperCase()} · ${cfg.name}`;
+    this.bossName.textContent = ARCS[arcId].bossName;
     const totalScore = p1.score + p2.score;
     this.scoreValue.textContent = totalScore.toString().padStart(6, '0');
 
@@ -142,12 +151,21 @@ export class HudManager {
       this.empFill.style.width = `${ePct}%`;
     }
 
-    // Boss HP bar
+    // Boss HP bar + 3-Phase tag
     this.bossWrap.classList.toggle('hidden', bossHpRatio === null);
     if (bossHpRatio !== null) {
       const bPct = Math.max(0, Math.round(bossHpRatio * 100));
       this.bossHpPct.textContent = `${bPct}%`;
       this.bossFill.style.width = `${bPct}%`;
+      this.bossPhaseTag.textContent = bossPhase ? `PHASE ${bossPhase} / 3` : '';
+    }
+
+    // Phase 2 Bijudama Orb bar
+    const showOrb = Boolean(orbState && orbState.active);
+    this.orbWrap.classList.toggle('hidden', !showOrb);
+    if (showOrb && orbState) {
+      this.orbFill.style.width = `${Math.max(0, Math.round(orbState.hpRatio * 100))}%`;
+      this.orbTimerLabel.textContent = `${Math.max(0, orbState.timer).toFixed(1)}s`;
     }
 
     // Sync
