@@ -80,7 +80,7 @@ export class ParticleSystem {
     const auraMat = new THREE.MeshBasicMaterial({
       color: boltColor,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.42,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -112,7 +112,7 @@ export class ParticleSystem {
     const flashMat = new THREE.MeshBasicMaterial({
       color: boltColor,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.52,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -181,8 +181,8 @@ export class ParticleSystem {
         const ease = s * s;
         b.group.scale.x = Math.max(0.15, s * 1.15);
         b.group.scale.y = Math.max(0.15, s * 1.15);
-        b.coreMat.opacity = 0.98 * ease;
-        b.auraMat.opacity = 0.65 * s;
+        b.coreMat.opacity = 0.92 * ease;
+        b.auraMat.opacity = 0.42 * s;
       }
     }
 
@@ -196,7 +196,7 @@ export class ParticleSystem {
       } else {
         const s = f.life / f.maxLife;
         f.mesh.scale.setScalar(0.55 + (1 - s) * 1.15);
-        f.mat.opacity = 0.85 * s * s;
+        f.mat.opacity = 0.52 * s * s;
       }
     }
 

@@ -598,6 +598,9 @@ export class WorldScene {
             if (name === 'HullArmor' || name === 'HullDark') {
               obj.material.envMapIntensity = RENDER_CONFIG.pbr.hullEnvIntensity;
               obj.material.needsUpdate = true;
+            } else if (obj.material.emissiveIntensity > 0.85) {
+              obj.material.emissiveIntensity = 0.85;
+              obj.material.needsUpdate = true;
             }
           }
         });
@@ -619,9 +622,9 @@ export class WorldScene {
               if (mat.name === 'TurretGlow') {
                 mat.color.setHex(neonHex);
                 mat.emissive.setHex(neonHex);
-                mat.emissiveIntensity = 3.2;
+                mat.emissiveIntensity = 0.95;
               } else {
-                mat.envMapIntensity = 1.2;
+                mat.envMapIntensity = 1.1;
               }
               obj.material = mat;
             }
@@ -665,9 +668,9 @@ export class WorldScene {
             if (mat.name === 'TowerGlow') {
               mat.color.setHex(accentHex);
               mat.emissive.setHex(accentHex);
-              mat.emissiveIntensity = 2.6;
+              mat.emissiveIntensity = 0.8;
             } else {
-              mat.envMapIntensity = 1.25;
+              mat.envMapIntensity = 1.1;
             }
             obj.material = mat;
           }
@@ -683,10 +686,10 @@ export class WorldScene {
   public triggerGunRecoil(playerId: 1 | 2): void {
     if (playerId === 1) {
       this.gunLeftRecoil = 0.22;
-      this.muzzleLightL.intensity = 5.5;
+      this.muzzleLightL.intensity = 2.2;
     } else {
       this.gunRightRecoil = 0.22;
-      this.muzzleLightR.intensity = 5.5;
+      this.muzzleLightR.intensity = 2.2;
     }
   }
 

@@ -95,7 +95,8 @@ export class EnemyManager {
       (gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            obj.material.envMapIntensity = 1.4;
+            obj.material.envMapIntensity = 1.15;
+            if (obj.material.emissiveIntensity > 0.95) obj.material.emissiveIntensity = 0.95;
           }
         });
         this.droneTemplate = gltf.scene;
@@ -108,7 +109,8 @@ export class EnemyManager {
       (gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            obj.material.envMapIntensity = 1.4;
+            obj.material.envMapIntensity = 1.15;
+            if (obj.material.emissiveIntensity > 0.95) obj.material.emissiveIntensity = 0.95;
           }
         });
         this.spiderTemplate = gltf.scene;

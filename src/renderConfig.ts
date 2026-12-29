@@ -21,9 +21,9 @@ export const RENDER_CONFIG = {
     hullNormalScale: 0.65,
     hullMetalness: 0.9,
     hullRoughness: 0.28,
-    hullEnvIntensity: 1.45,
+    hullEnvIntensity: 1.25,
     facadeNormalScale: 0.75,
-    facadeEmissiveIntensity: 0.62,
+    facadeEmissiveIntensity: 0.42,
   },
   planarReflection: {
     enabled: true,
@@ -40,9 +40,9 @@ export const RENDER_CONFIG = {
   },
   bloom: {
     /** Selective HDR threshold so only emissive neon/cores glow smoothly */
-    cyberThreshold: 0.68,
-    cyberStrength: 0.64,
-    cyberRadius: 0.52,
+    cyberThreshold: 0.88,
+    cyberStrength: 0.28,
+    cyberRadius: 0.35,
     naturalStrength: 0.04,
   },
   volumetric: {
