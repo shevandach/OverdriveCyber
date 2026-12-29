@@ -163,8 +163,20 @@ export class NetManager {
           // ignore stale closed socket
         }
       }
+      this.onStatus?.('Pemain 2 terdeteksi! Membuka jalur koneksi...', false);
       this.conn = conn;
       this.setupConnection(conn);
+    });
+
+    this.peer.on('disconnected', () => {
+      if (this.peer && !this.peer.destroyed) {
+        this.onStatus?.('Sinyal terputus sementara, menyambung ulang...', false);
+        try {
+          this.peer.reconnect();
+        } catch {
+          // ignore
+        }
+      }
     });
 
     this.peer.on('error', (err) => {
@@ -221,30 +233,51 @@ export class NetManager {
     const pc = (conn as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
     if (pc) {
       pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === 'failed') {
+        const state = pc.iceConnectionState;
+        if (state === 'checking' && !this.connected) {
+          this.onStatus?.(
+            this.role === 'host'
+              ? 'Pemain 2 sedang masuk (menegosiasikan jaringan P2P)...'
+              : `Menegosiasikan jaringan P2P ke ${this.roomCode}...`,
+            false
+          );
+        } else if (state === 'failed') {
           this.clearConnectTimer();
           this.connected = false;
           this.onStatus?.(
-            'Koneksi P2P diblokir NAT/firewall jaringan host. Tukar posisi Host (kamu yang Buat Room).',
+            'Koneksi P2P diblokir NAT/firewall jaringan host. Tukar posisi Host (teman yang Buat Room) atau pakai 1 Wi-Fi/hotspot yang sama.',
             false,
             true
           );
+        } else if (state === 'disconnected' && this.connected) {
+          this.onStatus?.('Koneksi melemah / terputus sementara...', false, true);
         }
       };
     }
 
-    conn.on('open', () => {
+    const markOpen = (): void => {
+      if (this.connected) return;
       this.clearConnectTimer();
       this.connected = true;
       if (this.role === 'host') {
         this.onStatus?.('Pemain 2 terhubung! Siap memulai permainan.', true);
       } else {
         this.onStatus?.(`Terhubung ke ${this.roomCode}! Menunggu Host memulai...`, true);
+        // Send immediate lightweight handshake so Host UI always flips ready
+        try {
+          conn.send({ type: 'guest_input', x: 0.58, y: 0.48, firing: false, qtePressed: false });
+        } catch {
+          // ignore
+        }
       }
       this.onPeerConnected?.();
-    });
+    };
+
+    conn.on('open', markOpen);
 
     conn.on('data', (data) => {
+      // Fallback: if data arrives before 'open' callback fired on Host, force-mark connected!
+      if (!this.connected) markOpen();
       this.onPacket?.(data as NetPacket);
     });
 
