@@ -30,13 +30,15 @@ interface LightningArc {
 export class ParticleSystem {
   private scene: THREE.Scene;
   private bolts: Bolt[] = [];
+  private boltPool: Bolt[] = [];
   private flashes: MuzzleFlash[] = [];
+  private flashPool: MuzzleFlash[] = [];
   private sparks: Spark[] = [];
   private arcs: LightningArc[] = [];
 
-  private boltCoreGeo = new THREE.CylinderGeometry(0.036, 0.022, 1, 12);
-  private boltAuraGeo = new THREE.CylinderGeometry(0.11, 0.06, 1, 12);
-  private flashGeo = new THREE.SphereGeometry(0.28, 12, 10);
+  private boltCoreGeo = new THREE.CylinderGeometry(0.036, 0.022, 1, 10);
+  private boltAuraGeo = new THREE.CylinderGeometry(0.11, 0.06, 1, 10);
+  private flashGeo = new THREE.SphereGeometry(0.28, 10, 8);
   private sparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
   private sparkMats = new Map<number, THREE.MeshBasicMaterial>();
   private arcMat = new THREE.LineBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.9 });
@@ -58,69 +60,78 @@ export class ParticleSystem {
 
   public spawnPlasmaBolt(from: THREE.Vector3, to: THREE.Vector3, colorHex: number, electric: boolean): void {
     // Hard cap active bolts to prevent stutter during 2P full-auto fire
-    if (this.bolts.length > 28) {
+    if (this.bolts.length >= 28) {
       const oldest = this.bolts.shift()!;
-      this.scene.remove(oldest.group);
-      oldest.coreMat.dispose();
-      oldest.auraMat.dispose();
+      oldest.group.visible = false;
+      this.boltPool.push(oldest);
     }
 
     const boltColor = electric ? 0xffbe0b : colorHex;
     const dist = Math.max(1, from.distanceTo(to));
     const widthMult = electric ? 1.45 : 1.0;
 
-    const group = new THREE.Group();
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.98,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const auraMat = new THREE.MeshBasicMaterial({
-      color: boltColor,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    const core = new THREE.Mesh(this.boltCoreGeo, coreMat);
-    const aura = new THREE.Mesh(this.boltAuraGeo, auraMat);
-    group.add(core);
-    group.add(aura);
-
-    group.scale.set(widthMult, widthMult, dist);
-    group.position.copy(from).lerp(to, 0.5);
-    group.lookAt(to);
-    this.scene.add(group);
-
-    this.bolts.push({
-      group,
-      coreMat,
-      auraMat,
-      life: 0.11,
-      maxLife: 0.11,
-    });
-
-    // Smooth additive muzzle flare pulse
-    if (this.flashes.length > 12) {
-      const oldFlash = this.flashes.shift()!;
-      this.scene.remove(oldFlash.mesh);
-      oldFlash.mat.dispose();
+    // Reuse pooled bolt objects to avoid GC & material churn during 2P boss fights
+    let bolt = this.boltPool.pop();
+    if (!bolt) {
+      const group = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: boltColor,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      group.add(new THREE.Mesh(this.boltCoreGeo, coreMat));
+      group.add(new THREE.Mesh(this.boltAuraGeo, auraMat));
+      this.scene.add(group);
+      bolt = { group, coreMat, auraMat, life: 0.11, maxLife: 0.11 };
     }
-    const flashMat = new THREE.MeshBasicMaterial({
-      color: boltColor,
-      transparent: true,
-      opacity: 0.52,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const flashMesh = new THREE.Mesh(this.flashGeo, flashMat);
-    flashMesh.position.copy(from);
-    flashMesh.scale.setScalar(electric ? 1.25 : 0.9);
-    this.scene.add(flashMesh);
-    this.flashes.push({ mesh: flashMesh, mat: flashMat, life: 0.075, maxLife: 0.075 });
+
+    bolt.auraMat.color.setHex(boltColor);
+    bolt.coreMat.opacity = 0.92;
+    bolt.auraMat.opacity = 0.42;
+    bolt.life = 0.11;
+    bolt.maxLife = 0.11;
+    bolt.group.scale.set(widthMult, widthMult, dist);
+    bolt.group.position.copy(from).lerp(to, 0.5);
+    bolt.group.lookAt(to);
+    bolt.group.visible = true;
+    this.bolts.push(bolt);
+
+    // Reuse pooled additive muzzle flare pulse
+    if (this.flashes.length >= 12) {
+      const oldFlash = this.flashes.shift()!;
+      oldFlash.mesh.visible = false;
+      this.flashPool.push(oldFlash);
+    }
+    let flash = this.flashPool.pop();
+    if (!flash) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: boltColor,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.flashGeo, mat);
+      this.scene.add(mesh);
+      flash = { mesh, mat, life: 0.075, maxLife: 0.075 };
+    }
+    flash.mat.color.setHex(boltColor);
+    flash.mat.opacity = 0.52;
+    flash.life = 0.075;
+    flash.maxLife = 0.075;
+    flash.mesh.position.copy(from);
+    flash.mesh.scale.setScalar(electric ? 1.25 : 0.9);
+    flash.mesh.visible = true;
+    this.flashes.push(flash);
   }
 
   public spawnExplosion(pos: THREE.Vector3, colorHex: number, count = 10, scale = 1): void {
@@ -172,9 +183,8 @@ export class ParticleSystem {
       const b = this.bolts[i];
       b.life -= dt;
       if (b.life <= 0) {
-        this.scene.remove(b.group);
-        b.coreMat.dispose();
-        b.auraMat.dispose();
+        b.group.visible = false;
+        this.boltPool.push(b);
         this.bolts.splice(i, 1);
       } else {
         const s = b.life / b.maxLife;
@@ -190,8 +200,8 @@ export class ParticleSystem {
       const f = this.flashes[i];
       f.life -= dt;
       if (f.life <= 0) {
-        this.scene.remove(f.mesh);
-        f.mat.dispose();
+        f.mesh.visible = false;
+        this.flashPool.push(f);
         this.flashes.splice(i, 1);
       } else {
         const s = f.life / f.maxLife;
@@ -229,13 +239,12 @@ export class ParticleSystem {
 
   public clear(): void {
     for (const b of this.bolts) {
-      this.scene.remove(b.group);
-      b.coreMat.dispose();
-      b.auraMat.dispose();
+      b.group.visible = false;
+      this.boltPool.push(b);
     }
     for (const f of this.flashes) {
-      this.scene.remove(f.mesh);
-      f.mat.dispose();
+      f.mesh.visible = false;
+      this.flashPool.push(f);
     }
     for (const s of this.sparks) this.scene.remove(s.mesh);
     for (const a of this.arcs) {

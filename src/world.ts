@@ -1056,16 +1056,16 @@ export class WorldScene {
           chunk.add(farTower);
         }
       } else if (stageId === 3) {
-        // Smooth curved Bio-Reactor tunnel arch ribs
+        // Optimized curved Bio-Reactor tunnel arch ribs (smooth look, low GPU load)
         const ribMat = new THREE.MeshStandardMaterial({ color: 0x210b13, metalness: 0.85, roughness: 0.28 });
-        for (const zOff of [-10, 0, 10]) {
-          const rib = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.68, 12, 28, Math.PI), ribMat);
+        for (const zOff of [-7.5, 7.5]) {
+          const rib = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.68, 6, 16, Math.PI), ribMat);
           rib.position.set(0, 3.0, zOff);
           chunk.add(rib);
 
           const ribGlow = new THREE.Mesh(
-            new THREE.TorusGeometry(8.92, 0.12, 8, 28, Math.PI),
-            new THREE.MeshBasicMaterial({ color: zOff === 0 ? 0xff003c : 0xff6b00 })
+            new THREE.TorusGeometry(8.92, 0.12, 6, 16, Math.PI),
+            new THREE.MeshBasicMaterial({ color: zOff < 0 ? 0xff003c : 0xff6b00 })
           );
           ribGlow.position.set(0, 3.0, zOff);
           chunk.add(ribGlow);

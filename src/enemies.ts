@@ -1093,9 +1093,9 @@ export class EnemyManager {
         const seg = new THREE.Group();
         const radius = i === 0 ? 2.1 : 1.62 - i * 0.08;
 
-        // Smooth armored cylindrical hull segment
+        // Smooth armored cylindrical hull segment (optimized for 60 FPS)
         const shell = new THREE.Mesh(
-          new THREE.CylinderGeometry(radius * 0.95, radius, 2.35, 20),
+          new THREE.CylinderGeometry(radius * 0.95, radius, 2.35, 14),
           armorMat
         );
         shell.rotation.x = Math.PI / 2;
@@ -1105,7 +1105,7 @@ export class EnemyManager {
         // Overlapping beveled armor collar rings (front & back)
         for (const rz of [-0.92, 0.92]) {
           const collar = new THREE.Mesh(
-            new THREE.TorusGeometry(radius * 0.98, 0.16, 10, 24),
+            new THREE.TorusGeometry(radius * 0.98, 0.16, 6, 14),
             darkPlateMat
           );
           collar.position.set(0, 0, rz);
@@ -1113,14 +1113,14 @@ export class EnemyManager {
         }
 
         // Glowing dorsal reactor fins
-        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.55, 8), spineMat);
+        const spine = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.55, 6), spineMat);
         spine.scale.set(0.75, 1.0, 1.35);
         spine.position.set(0, radius + 0.55, 0);
         spine.rotation.x = -0.28;
         seg.add(spine);
 
         // Pulsing ventral reactor core weakpoint
-        const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.62, 16, 14), coreMat);
+        const core = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.62, 10, 8), coreMat);
         core.position.set(0, -0.18, 0.78);
         seg.add(core);
         this.registerHitMesh(core, id, true);
@@ -1135,16 +1135,16 @@ export class EnemyManager {
           const legGroup = new THREE.Group();
           legGroup.position.set(side * radius, -0.25, 0);
 
-          const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.45, 10), darkPlateMat);
+          const femur = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.45, 7), darkPlateMat);
           femur.rotation.z = side * -1.1;
           femur.position.set(side * 0.62, 0.1, 0);
           legGroup.add(femur);
 
-          const knee = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), spineMat);
+          const knee = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 6), spineMat);
           knee.position.set(side * 1.24, 0.36, 0);
           legGroup.add(knee);
 
-          const tibia = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.7, 10), spineMat);
+          const tibia = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.7, 7), spineMat);
           tibia.position.set(side * 1.48, -0.45, 0);
           tibia.rotation.z = side * 0.24 + Math.PI;
           legGroup.add(tibia);
