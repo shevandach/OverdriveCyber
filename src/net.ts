@@ -70,10 +70,21 @@ export type HostEventPacket =
 export type NetPacket = GuestInputPacket | HostStatePacket | HostEventPacket;
 
 const PEER_PREFIX = 'neon-overdrive-swarm-';
+const PEER_CONFIG = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ],
+  },
+};
 
 export class NetManager {
   private peer: Peer | null = null;
   private conn: DataConnection | null = null;
+  private connectTimer: number | null = null;
   public role: NetRole = 'offline';
   public roomCode = '';
   public connected = false;
@@ -93,7 +104,16 @@ export class NetManager {
   }
 
   private normalizeCode(raw: string): string {
-    return raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const core = cleaned.startsWith('NV') && cleaned.length >= 6 ? cleaned.slice(2) : cleaned;
+    return core ? `NV-${core}` : '';
+  }
+
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) {
+      window.clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
   }
 
   public createRoom(): void {
@@ -105,7 +125,7 @@ export class NetManager {
     this.onStatus?.('Menghubungkan ke server room...', false);
 
     try {
-      this.peer = new Peer(peerId);
+      this.peer = new Peer(peerId, PEER_CONFIG);
     } catch {
       this.onStatus?.('Gagal menginisialisasi WebRTC/PeerJS.', false, true);
       return;
@@ -116,9 +136,16 @@ export class NetManager {
     });
 
     this.peer.on('connection', (conn) => {
-      if (this.conn) {
+      if (this.conn && this.conn.open) {
         conn.close();
         return;
+      }
+      if (this.conn) {
+        try {
+          this.conn.close();
+        } catch {
+          // ignore stale closed socket
+        }
       }
       this.conn = conn;
       this.setupConnection(conn);
@@ -130,25 +157,35 @@ export class NetManager {
   }
 
   public joinRoom(rawCode: string): void {
-    const code = this.normalizeCode(rawCode);
-    if (!code || code.length < 4) {
+    const normalized = this.normalizeCode(rawCode);
+    if (!normalized || normalized.length < 7) {
       this.onStatus?.('Masukkan kode room yang valid (contoh: NV-4K2P).', false, true);
       return;
     }
 
     this.disconnect();
     this.role = 'guest';
-    this.roomCode = code.startsWith('NV-') ? code : `NV-${code}`;
+    this.roomCode = normalized;
     const targetPeerId = `${PEER_PREFIX}${this.roomCode}`;
 
     this.onStatus?.(`Menghubungkan ke room ${this.roomCode}...`, false);
 
     try {
-      this.peer = new Peer();
+      this.peer = new Peer(PEER_CONFIG);
     } catch {
       this.onStatus?.('Gagal menginisialisasi WebRTC/PeerJS.', false, true);
       return;
     }
+
+    this.connectTimer = window.setTimeout(() => {
+      if (!this.connected) {
+        this.onStatus?.(
+          `Timeout ke ${this.roomCode}. Kemungkinan NAT/firewall jaringan host memblokir koneksi — coba tukar posisi host atau samakan jaringan.`,
+          false,
+          true
+        );
+      }
+    }, 12000);
 
     this.peer.on('open', () => {
       if (!this.peer) return;
@@ -158,12 +195,14 @@ export class NetManager {
     });
 
     this.peer.on('error', (err) => {
+      this.clearConnectTimer();
       this.onStatus?.(`Tidak dapat terhubung ke ${this.roomCode} (${err.type}).`, false, true);
     });
   }
 
   private setupConnection(conn: DataConnection): void {
     conn.on('open', () => {
+      this.clearConnectTimer();
       this.connected = true;
       if (this.role === 'host') {
         this.onStatus?.('Pemain 2 terhubung! Siap memulai permainan.', true);
@@ -178,12 +217,14 @@ export class NetManager {
     });
 
     conn.on('close', () => {
+      this.clearConnectTimer();
       this.connected = false;
       this.onStatus?.('Koneksi dengan pemain lain terputus.', false, true);
       this.onDisconnect?.();
     });
 
     conn.on('error', () => {
+      this.clearConnectTimer();
       this.connected = false;
       this.onStatus?.('Terjadi gangguan koneksi peer-to-peer.', false, true);
     });
@@ -196,6 +237,7 @@ export class NetManager {
   }
 
   public disconnect(): void {
+    this.clearConnectTimer();
     if (this.conn) {
       try {
         this.conn.close();
