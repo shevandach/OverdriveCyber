@@ -1373,6 +1373,15 @@ export class NeonOverdriveGame {
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
+      const orbState =
+        boss && boss.orbActive
+          ? {
+              active: true,
+              hpRatio: (boss.orbHp ?? 0) / (boss.orbMaxHp ?? 1),
+              timer: boss.orbTimer ?? 0,
+              coilStage: boss.sparkyStage ?? 1,
+            }
+          : undefined;
       this.hud.update(
         dt,
         this.stageId,
@@ -1383,7 +1392,9 @@ export class NeonOverdriveGame {
         this.p2,
         { ...this.sync, multiplier: Math.floor(this.sync.multiplier) },
         this.qte,
-        this.activeArc
+        this.activeArc,
+        boss?.bossPhase,
+        orbState
       );
     } else if (this.phase === 'playing') {
       this.elapsed += dt;

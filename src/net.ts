@@ -201,7 +201,7 @@ export class NetManager {
           true
         );
       }
-    }, 12000);
+    }, 18000);
 
     this.peer.on('open', () => {
       if (!this.peer) return;
