@@ -154,6 +154,7 @@ export class WorldScene {
   private rainPoints: THREE.Points;
   private rainPositions: Float32Array;
   private hiveTower: THREE.Group | null = null;
+  private towerTemplate: THREE.Group | null = null;
 
   private stageId: StageId = 1;
   private arcId: ArcId = 'cybercity';
@@ -634,6 +635,49 @@ export class WorldScene {
       undefined,
       (err) => console.warn('Valkyrie turret GLB load failed, using procedural fallback:', err)
     );
+
+    loader.load(
+      '/models/cyber_tower.glb',
+      (gltf) => {
+        this.towerTemplate = gltf.scene;
+        if (this.arcId === 'cybercity' && (this.stageId === 1 || this.stageId === 2)) {
+          this.attachCyberTowers();
+        }
+      },
+      undefined,
+      (err) => console.warn('Cyber tower GLB load failed:', err)
+    );
+  }
+
+  private attachCyberTowers(): void {
+    if (!this.towerTemplate) return;
+    const isStage1 = this.stageId === 1;
+    for (let i = 0; i < this.trackChunks.length; i++) {
+      const chunk = this.trackChunks[i];
+      if (chunk.userData.hasGlbTower) continue;
+      chunk.userData.hasGlbTower = true;
+      for (const side of [-1, 1]) {
+        const clone = this.towerTemplate.clone(true);
+        const accentHex = (i + (side > 0 ? 1 : 0)) % 2 === 0 ? 0x00f3ff : 0xff00e5;
+        clone.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            const mat = obj.material.clone();
+            if (mat.name === 'TowerGlow') {
+              mat.color.setHex(accentHex);
+              mat.emissive.setHex(accentHex);
+              mat.emissiveIntensity = 2.6;
+            } else {
+              mat.envMapIntensity = 1.25;
+            }
+            obj.material = mat;
+          }
+        });
+        const scaleY = 0.85 + ((i * 3 + (side > 0 ? 1 : 0)) % 4) * 0.22;
+        clone.scale.set(isStage1 ? 1.1 : 1.35, scaleY, isStage1 ? 1.1 : 1.35);
+        clone.position.set(side * (isStage1 ? 23.5 : 32.0), isStage1 ? 0 : -8, -4);
+        chunk.add(clone);
+      }
+    }
   }
 
   public triggerGunRecoil(playerId: 1 | 2): void {
@@ -1071,6 +1115,10 @@ export class WorldScene {
 
       this.envGroup.add(chunk);
       this.trackChunks.push(chunk);
+    }
+
+    if (arcId === 'cybercity' && (stageId === 1 || stageId === 2) && this.towerTemplate) {
+      this.attachCyberTowers();
     }
 
     if (stageId === 4) {
