@@ -189,6 +189,7 @@ export class NetManager {
 
     this.peer.on('open', () => {
       if (!this.peer) return;
+      this.onStatus?.(`Server siap. Menghubungkan WebRTC ke ${this.roomCode}...`, false);
       const conn = this.peer.connect(targetPeerId, { reliable: true });
       this.conn = conn;
       this.setupConnection(conn);
@@ -201,6 +202,21 @@ export class NetManager {
   }
 
   private setupConnection(conn: DataConnection): void {
+    const pc = (conn as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
+    if (pc) {
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed') {
+          this.clearConnectTimer();
+          this.connected = false;
+          this.onStatus?.(
+            'Koneksi P2P diblokir NAT/firewall jaringan host. Tukar posisi Host (kamu yang Buat Room).',
+            false,
+            true
+          );
+        }
+      };
+    }
+
     conn.on('open', () => {
       this.clearConnectTimer();
       this.connected = true;
