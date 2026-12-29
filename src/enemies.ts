@@ -39,6 +39,7 @@ export interface EnemyEntity {
   orbMaxTimer?: number;
   orbCooldown?: number;
   blackoutCooldown?: number;
+  netTargetPos?: THREE.Vector3;
 }
 
 export interface EnemyProjectile {
@@ -49,6 +50,7 @@ export interface EnemyProjectile {
   vel: THREE.Vector3;
   damage: number;
   hp: number;
+  netTargetPos?: THREE.Vector3;
 }
 
 export interface PowerUpEntity {
@@ -1596,6 +1598,7 @@ export class EnemyManager {
 
     for (const s of enemiesSnap) {
       let existing = this.enemies.find((e) => e.id === s.id);
+      const isNew = !existing;
       if (!existing) {
         if (s.kind === 'byte-swarm') this.spawnByteSwarm(1, arcId);
         else if (s.kind === 'volt-spider') this.spawnVoltSpider(arcId);
@@ -1605,7 +1608,13 @@ export class EnemyManager {
         if (existing) existing.id = s.id;
       }
       if (existing) {
-        existing.group.position.lerp(new THREE.Vector3(s.x, s.y, s.z), 0.45);
+        if (isNew) {
+          existing.group.position.set(s.x, s.y, s.z);
+          existing.netTargetPos = new THREE.Vector3(s.x, s.y, s.z);
+        } else {
+          if (!existing.netTargetPos) existing.netTargetPos = new THREE.Vector3(s.x, s.y, s.z);
+          else existing.netTargetPos.set(s.x, s.y, s.z);
+        }
         existing.hp = s.hp;
         existing.maxHp = s.maxHp;
         existing.latched = s.latched;
@@ -1623,21 +1632,58 @@ export class EnemyManager {
     }
     for (const ps of projSnap) {
       let existingP = this.projectiles.find((p) => p.id === ps.id);
+      const isNewP = !existingP;
       if (!existingP) {
         this.spawnProjectile(ps.kind, new THREE.Vector3(ps.x, ps.y, ps.z));
         existingP = this.projectiles[this.projectiles.length - 1];
         if (existingP) existingP.id = ps.id;
       }
       if (existingP) {
-        existingP.pos.set(ps.x, ps.y, ps.z);
-        existingP.mesh.position.set(ps.x, ps.y, ps.z);
+        if (isNewP) {
+          existingP.pos.set(ps.x, ps.y, ps.z);
+          existingP.mesh.position.set(ps.x, ps.y, ps.z);
+          existingP.netTargetPos = new THREE.Vector3(ps.x, ps.y, ps.z);
+        } else {
+          if (!existingP.netTargetPos) existingP.netTargetPos = new THREE.Vector3(ps.x, ps.y, ps.z);
+          else existingP.netTargetPos.set(ps.x, ps.y, ps.z);
+        }
       }
     }
   }
 
   public updateVisualsOnly(dt: number): void {
+    // Frame-rate independent smooth interpolation at full 60 FPS on Guest!
+    const smoothAlpha = 1 - Math.exp(-15 * dt);
+
     for (const e of this.enemies) {
       e.age += dt;
+      if (e.netTargetPos) {
+        e.group.position.lerp(e.netTargetPos, smoothAlpha);
+      }
+      if (e.orbMesh) {
+        e.orbMesh.visible = Boolean(e.orbActive);
+        if (e.orbActive) {
+          const stage = e.sparkyStage ?? 1;
+          const chargeProgress = 1 - Math.max(0, (e.orbTimer ?? 0) / (e.orbMaxTimer ?? 6.5));
+          e.orbMesh.scale.setScalar(0.28 + chargeProgress * 1.32 + Math.sin(e.age * (18 + stage * 10)) * 0.07);
+          e.orbMesh.rotation.y += dt * (2.5 + stage * 2.2);
+          e.orbMesh.rotation.x += dt * (1.8 + stage * 1.6);
+        }
+      }
+      if (e.sparkyCoils) {
+        const coilColors = [0x00f3ff, 0xfbbf24, 0xff0055];
+        const stage = e.orbActive ? e.sparkyStage ?? 0 : 0;
+        for (let c = 0; c < e.sparkyCoils.length; c++) {
+          const mat = e.sparkyCoils[c].material as THREE.MeshBasicMaterial;
+          if (c < stage) {
+            mat.color.setHex(Math.sin(e.age * (18 + stage * 8)) > -0.2 ? coilColors[c] : 0xffffff);
+            e.sparkyCoils[c].scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
+          } else {
+            mat.color.setHex(0x1e293b);
+            e.sparkyCoils[c].scale.setScalar(1.0);
+          }
+        }
+      }
       if (e.wings) {
         const flap = Math.sin(e.age * 42) * 0.68;
         e.wings[0].rotation.z = flap;
@@ -1675,6 +1721,10 @@ export class EnemyManager {
       }
     }
     for (const p of this.projectiles) {
+      if (p.netTargetPos) {
+        p.mesh.position.lerp(p.netTargetPos, smoothAlpha);
+        p.pos.copy(p.mesh.position);
+      }
       p.mesh.rotation.z += 7 * dt;
     }
   }
