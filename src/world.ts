@@ -1548,16 +1548,22 @@ export class WorldScene {
     return pos;
   }
 
-  public update(dt: number, elapsed: number): void {
+  public update(dt: number, elapsed: number, enemiesAlive = 0): void {
     const cfg = getStageConfig(this.arcId, this.stageId);
     const speedMult = this.nitroTimer > 0 ? 2.1 : 1.0;
 
-    // Stage 1 & 2 rear-pursuit sequence (15s -> 25s): ACTUAL 0.85s 180° whip-pan spin!
+    // Stage 1 & 2 rear-pursuit sequence (15s -> 25s): waits until ALL enemies are cleared before spinning!
     // NEVER triggers on Stage 3 (Boss) or Stage 4!
-    let wantRearChase = false;
+    let wantRearChase = this.rearChaseActive;
     if (!this.menuMode && (this.stageId === 1 || this.stageId === 2)) {
       this.stageElapsed += dt;
-      wantRearChase = this.stageElapsed >= 15.0 && this.stageElapsed < 25.0;
+      if (!this.rearChaseActive && this.stageElapsed >= 15.0 && this.stageElapsed < 25.0 && enemiesAlive === 0) {
+        wantRearChase = true;
+      } else if (this.rearChaseActive && this.stageElapsed >= 25.0 && enemiesAlive === 0) {
+        wantRearChase = false;
+      }
+    } else {
+      wantRearChase = false;
     }
     if (wantRearChase !== this.rearChaseActive && this.rearWhipAnim < 0) {
       this.rearChaseActive = wantRearChase;
@@ -1568,22 +1574,28 @@ export class WorldScene {
     let whipYaw = 0;
     let whipEnv = 0;
     if (this.rearWhipAnim >= 0) {
-      this.rearWhipAnim += dt / 0.85;
+      this.rearWhipAnim += dt / 1.35; // Smooth 1.35s eased 180° whip-pan
       if (this.rearWhipAnim >= 1) {
         this.rearWhipAnim = -1;
         this.rearFlowDir = this.rearChaseActive ? -1 : 1;
       } else {
         const u = this.rearWhipAnim;
-        whipEnv = Math.sin(u * Math.PI); // 0 -> 1 -> 0
-        // Flip road direction right at mid-whip (when camera looks straight sideways past the city!)
+        const s = Math.sin(u * Math.PI);
+        whipEnv = s * s; // ultra-smooth ease-in/ease-out envelope
+        // Flip road direction right at mid-whip (looking straight sideways past the skyline)
         if (u >= 0.5) {
           this.rearFlowDir = this.rearChaseActive ? -1 : 1;
         }
-        // First half: swing 0 -> +90° (sideways); second half: swing -90° -> 0° settling onto the new view!
-        const side = this.rearWhipDir;
-        whipYaw = u < 0.5
-          ? side * (u * 2) * (Math.PI * 0.52)
-          : side * ((u - 1) * 2) * (Math.PI * 0.52);
+        // Cubic ease-in-out on each 90° half-swing for silky motion
+        if (u < 0.5) {
+          const h = u * 2;
+          const eased = h * h * (3 - 2 * h);
+          whipYaw = this.rearWhipDir * eased * (Math.PI * 0.52);
+        } else {
+          const h = (1 - u) * 2;
+          const eased = h * h * (3 - 2 * h);
+          whipYaw = -this.rearWhipDir * eased * (Math.PI * 0.52);
+        }
       }
     }
 

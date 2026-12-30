@@ -1412,7 +1412,7 @@ export class NeonOverdriveGame {
       this.p2.firing = this.guestLocalFiring;
       this.enemies.updateVisualsOnly(dt);
       this.particles.update(dt);
-      this.world.update(dt, this.elapsed);
+      this.world.update(dt, this.elapsed, this.enemies.enemies.length);
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
@@ -1483,7 +1483,7 @@ export class NeonOverdriveGame {
       this.updateStageDirector(dt);
       this.enemies.update(dt, this.shockShieldTimer > 0);
       this.particles.update(dt);
-      this.world.update(dt, this.elapsed);
+      this.world.update(dt, this.elapsed, this.enemies.enemies.length);
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
