@@ -129,6 +129,7 @@ export class WorldScene {
   public valkyrieGroup: THREE.Group;
   public gunLeft: THREE.Group;
   public gunRight: THREE.Group;
+  public topAutoTurret: THREE.Group;
   public shieldDome: THREE.Mesh;
   public empWave: THREE.Mesh;
   public mysteryCore: THREE.Group;
@@ -445,6 +446,13 @@ export class WorldScene {
     this.gunRight = this.createTurret(0xff00e5);
     this.gunRight.position.set(1.35, 1.28, -1.72);
     this.valkyrieGroup.add(this.gunRight);
+
+    // Center-top auxiliary Auto-Laser Turret (unlocked by Mini-EMP pickup!)
+    this.topAutoTurret = this.createTurret(0xffbe0b);
+    this.topAutoTurret.position.set(0, 1.66, -1.55);
+    this.topAutoTurret.scale.setScalar(0.72);
+    this.topAutoTurret.visible = false;
+    this.valkyrieGroup.add(this.topAutoTurret);
 
     // Build live animated 3D menu battle diorama (hidden during gameplay)
     const menuBuilt = this.buildMenuDiorama(armorMat, darkMetal);
@@ -1511,6 +1519,23 @@ export class WorldScene {
     gun.updateWorldMatrix(true, false);
     const pos = new THREE.Vector3(0, 0, -1.55);
     gun.localToWorld(pos);
+    return pos;
+  }
+
+  public setAutoTurretActive(active: boolean): void {
+    this.topAutoTurret.visible = active;
+  }
+
+  public aimAutoTurretAt(target: THREE.Vector3): void {
+    this.topAutoTurret.updateWorldMatrix(true, false);
+    this.topAutoTurret.lookAt(target);
+    this.topAutoTurret.rotateY(Math.PI); // createTurret barrel faces -Z
+  }
+
+  public getAutoTurretMuzzlePos(): THREE.Vector3 {
+    this.topAutoTurret.updateWorldMatrix(true, false);
+    const pos = new THREE.Vector3(0, 0, -1.55);
+    this.topAutoTurret.localToWorld(pos);
     return pos;
   }
 

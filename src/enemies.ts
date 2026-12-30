@@ -39,7 +39,6 @@ export interface EnemyEntity {
   orbMaxTimer?: number;
   orbCooldown?: number;
   blackoutCooldown?: number;
-  netTargetPos?: THREE.Vector3;
 }
 
 export interface EnemyProjectile {
@@ -50,7 +49,6 @@ export interface EnemyProjectile {
   vel: THREE.Vector3;
   damage: number;
   hp: number;
-  netTargetPos?: THREE.Vector3;
 }
 
 export interface PowerUpEntity {
@@ -86,6 +84,8 @@ export class EnemyManager {
   private mantisTemplate: THREE.Group | null = null;
   private titanHeadTemplate: THREE.Group | null = null;
   private titanSegTemplate: THREE.Group | null = null;
+  private healTemplate: THREE.Group | null = null;
+  private empTemplate: THREE.Group | null = null;
 
   constructor(scene: THREE.Scene, cb: EnemyCallbacks) {
     this.scene = scene;
@@ -118,6 +118,8 @@ export class EnemyManager {
     loadOne('/models/cyber_mantis.glb', (g) => (this.mantisTemplate = g), 'Cyber mantis');
     loadOne('/models/cyber_titan_head.glb', (g) => (this.titanHeadTemplate = g), 'Cyber titan head');
     loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg');
+    loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
+    loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
   }
 
   private registerHitMesh(mesh: THREE.Object3D, enemyId: number, isWeakPoint: boolean): void {
@@ -1488,26 +1490,48 @@ export class EnemyManager {
     const id = nextEntityId++;
     const g = new THREE.Group();
     const color = kind === 'repair' ? 0x00ff88 : 0x00f3ff;
+    const template = kind === 'repair' ? this.healTemplate : this.empTemplate;
 
-    const crateMat = new THREE.MeshStandardMaterial({
-      color: 0x0f1a24,
-      emissive: color,
-      emissiveIntensity: 0.45,
-      metalness: 0.7,
-      roughness: 0.25,
-    });
-    const crate = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), crateMat);
-    crate.userData = { powerupId: id };
-    g.add(crate);
-    this.hitMeshes.push(crate);
+    if (template) {
+      const model = template.clone(true);
+      model.scale.setScalar(1.25);
+      model.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.userData = { powerupId: id };
+          this.hitMeshes.push(obj);
+        }
+      });
+      g.add(model);
 
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.25, 0.08, 8, 20),
-      new THREE.MeshBasicMaterial({ color })
-    );
-    ring.userData = { powerupId: id };
-    g.add(ring);
-    this.hitMeshes.push(ring);
+      // Subtle outer halo ring for clear shootability
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(1.32, 0.05, 8, 24),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.72 })
+      );
+      halo.userData = { powerupId: id };
+      g.add(halo);
+      this.hitMeshes.push(halo);
+    } else {
+      const crateMat = new THREE.MeshStandardMaterial({
+        color: 0x0f1a24,
+        emissive: color,
+        emissiveIntensity: 0.45,
+        metalness: 0.7,
+        roughness: 0.25,
+      });
+      const crate = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), crateMat);
+      crate.userData = { powerupId: id };
+      g.add(crate);
+      this.hitMeshes.push(crate);
+
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.25, 0.08, 8, 20),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      ring.userData = { powerupId: id };
+      g.add(ring);
+      this.hitMeshes.push(ring);
+    }
 
     const baseX = (Math.random() - 0.5) * 11;
     g.position.set(baseX, 3.6 + Math.random() * 1.6, -42);
@@ -1598,7 +1622,6 @@ export class EnemyManager {
 
     for (const s of enemiesSnap) {
       let existing = this.enemies.find((e) => e.id === s.id);
-      const isNew = !existing;
       if (!existing) {
         if (s.kind === 'byte-swarm') this.spawnByteSwarm(1, arcId);
         else if (s.kind === 'volt-spider') this.spawnVoltSpider(arcId);
@@ -1608,13 +1631,7 @@ export class EnemyManager {
         if (existing) existing.id = s.id;
       }
       if (existing) {
-        if (isNew) {
-          existing.group.position.set(s.x, s.y, s.z);
-          existing.netTargetPos = new THREE.Vector3(s.x, s.y, s.z);
-        } else {
-          if (!existing.netTargetPos) existing.netTargetPos = new THREE.Vector3(s.x, s.y, s.z);
-          else existing.netTargetPos.set(s.x, s.y, s.z);
-        }
+        existing.group.position.lerp(new THREE.Vector3(s.x, s.y, s.z), 0.45);
         existing.hp = s.hp;
         existing.maxHp = s.maxHp;
         existing.latched = s.latched;
@@ -1632,58 +1649,21 @@ export class EnemyManager {
     }
     for (const ps of projSnap) {
       let existingP = this.projectiles.find((p) => p.id === ps.id);
-      const isNewP = !existingP;
       if (!existingP) {
         this.spawnProjectile(ps.kind, new THREE.Vector3(ps.x, ps.y, ps.z));
         existingP = this.projectiles[this.projectiles.length - 1];
         if (existingP) existingP.id = ps.id;
       }
       if (existingP) {
-        if (isNewP) {
-          existingP.pos.set(ps.x, ps.y, ps.z);
-          existingP.mesh.position.set(ps.x, ps.y, ps.z);
-          existingP.netTargetPos = new THREE.Vector3(ps.x, ps.y, ps.z);
-        } else {
-          if (!existingP.netTargetPos) existingP.netTargetPos = new THREE.Vector3(ps.x, ps.y, ps.z);
-          else existingP.netTargetPos.set(ps.x, ps.y, ps.z);
-        }
+        existingP.pos.set(ps.x, ps.y, ps.z);
+        existingP.mesh.position.set(ps.x, ps.y, ps.z);
       }
     }
   }
 
   public updateVisualsOnly(dt: number): void {
-    // Frame-rate independent smooth interpolation at full 60 FPS on Guest!
-    const smoothAlpha = 1 - Math.exp(-15 * dt);
-
     for (const e of this.enemies) {
       e.age += dt;
-      if (e.netTargetPos) {
-        e.group.position.lerp(e.netTargetPos, smoothAlpha);
-      }
-      if (e.orbMesh) {
-        e.orbMesh.visible = Boolean(e.orbActive);
-        if (e.orbActive) {
-          const stage = e.sparkyStage ?? 1;
-          const chargeProgress = 1 - Math.max(0, (e.orbTimer ?? 0) / (e.orbMaxTimer ?? 6.5));
-          e.orbMesh.scale.setScalar(0.28 + chargeProgress * 1.32 + Math.sin(e.age * (18 + stage * 10)) * 0.07);
-          e.orbMesh.rotation.y += dt * (2.5 + stage * 2.2);
-          e.orbMesh.rotation.x += dt * (1.8 + stage * 1.6);
-        }
-      }
-      if (e.sparkyCoils) {
-        const coilColors = [0x00f3ff, 0xfbbf24, 0xff0055];
-        const stage = e.orbActive ? e.sparkyStage ?? 0 : 0;
-        for (let c = 0; c < e.sparkyCoils.length; c++) {
-          const mat = e.sparkyCoils[c].material as THREE.MeshBasicMaterial;
-          if (c < stage) {
-            mat.color.setHex(Math.sin(e.age * (18 + stage * 8)) > -0.2 ? coilColors[c] : 0xffffff);
-            e.sparkyCoils[c].scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
-          } else {
-            mat.color.setHex(0x1e293b);
-            e.sparkyCoils[c].scale.setScalar(1.0);
-          }
-        }
-      }
       if (e.wings) {
         const flap = Math.sin(e.age * 42) * 0.68;
         e.wings[0].rotation.z = flap;
@@ -1721,10 +1701,6 @@ export class EnemyManager {
       }
     }
     for (const p of this.projectiles) {
-      if (p.netTargetPos) {
-        p.mesh.position.lerp(p.netTargetPos, smoothAlpha);
-        p.pos.copy(p.mesh.position);
-      }
       p.mesh.rotation.z += 7 * dt;
     }
   }

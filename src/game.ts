@@ -34,6 +34,8 @@ export class NeonOverdriveGame {
   private empCharge = 0;
   private hull = 100;
   private shockShieldTimer = 0;
+  private autoTurretTimer = 0;
+  private autoTurretCooldown = 0;
   private powerUpTimer = 18;
   private crackOverlay = document.getElementById('crack-overlay')!;
   private pickupToast = document.getElementById('pickup-toast')!;
@@ -869,9 +871,12 @@ export class NeonOverdriveGame {
             sound.speakWarning('Hull repaired.');
           } else {
             this.enemies.clearAllNonBoss(true);
+            this.autoTurretTimer = 12.0;
+            this.autoTurretCooldown = 0.08;
+            this.world.setAutoTurretActive(true);
             this.hud.flashFx('nitro', 320);
-            this.showPickupToast('MINI EMP ACTIVATED!', true);
-            sound.speakWarning('Mini EMP activated.');
+            this.showPickupToast('MINI EMP + AUTO-LASER AKTIF (12s)!', true);
+            sound.speakWarning('Mini EMP and auto laser online.');
           }
           p.score += 300;
         }
@@ -1394,6 +1399,32 @@ export class NeonOverdriveGame {
       this.updatePlayerWeapon(this.p2, dt);
 
       if (this.shockShieldTimer > 0) this.shockShieldTimer = Math.max(0, this.shockShieldTimer - dt);
+
+      // Center-top auxiliary Auto-Laser Turret (from Mini-EMP pickup)
+      if (this.autoTurretTimer > 0) {
+        this.autoTurretTimer = Math.max(0, this.autoTurretTimer - dt);
+        this.world.setAutoTurretActive(this.autoTurretTimer > 0);
+        this.autoTurretCooldown -= dt;
+
+        const target = this.enemies.enemies[0];
+        if (target && this.autoTurretTimer > 0) {
+          const targetPos = target.group.position.clone();
+          this.world.aimAutoTurretAt(targetPos);
+          if (this.autoTurretCooldown <= 0) {
+            this.autoTurretCooldown = 0.28;
+            const muzzle = this.world.getAutoTurretMuzzlePos();
+            this.particles.spawnPlasmaBolt(muzzle, targetPos, 0xffbe0b, true);
+            sound.playPlasmaShot(1, true);
+            const res = this.enemies.damageEnemy(target.id, 0.85, false, false);
+            if (res.hit) {
+              this.p1.score += 65;
+              if (res.killed) {
+                this.particles.spawnExplosion(targetPos, 0xffbe0b, 10, 1.0);
+              }
+            }
+          }
+        }
+      }
 
       if (this.sync.electricTimer > 0) {
         this.sync.electricTimer = Math.max(0, this.sync.electricTimer - dt);
