@@ -1644,11 +1644,20 @@ export class WorldScene {
 
     const avgAimX = (this.targetAimP1X + this.targetAimP2X) * 0.5 - 0.5;
     const avgAimY = 0.5 - (this.targetAimP1Y + this.targetAimP2Y) * 0.5;
-    const swayX = Math.sin(elapsed * 1.1) * 0.25;
+
+    // Dynamic Let's Go Island-style rail-shooter camera choreography (swings left/right, pulls back/in, banks into turns)
+    const weaveAmp = this.stageId === 3 ? 1.95 : this.stageId === 2 ? 1.65 : this.stageId === 4 ? 1.6 : 1.35;
+    const weaveSpeed = this.stageId === 2 ? 0.52 : this.stageId === 3 ? 0.46 : 0.4;
+    const railX = Math.sin(elapsed * weaveSpeed) * weaveAmp + Math.sin(elapsed * (weaveSpeed * 2.15)) * 0.32;
+    const railVelX = Math.cos(elapsed * weaveSpeed);
+    const railY = Math.sin(elapsed * 0.55) * (this.stageId === 4 ? 0.36 : 0.18);
+    const nitroPullZ = this.nitroTimer > 0 ? 1.15 : 0;
+    const railZ = Math.sin(elapsed * 0.32) * (this.stageId === 2 ? 0.65 : 0.48) + nitroPullZ;
     const bobY = Math.sin(elapsed * 6.5) * 0.032 + this.jumpOffsetY;
-    this.smoothAimSwayX = THREE.MathUtils.damp(this.smoothAimSwayX, avgAimX * 0.42, 6, dt);
-    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -avgAimX * 0.085, 6, dt);
-    this.smoothPitchX = THREE.MathUtils.damp(this.smoothPitchX, avgAimY * 0.045, 6, dt);
+
+    this.smoothAimSwayX = THREE.MathUtils.damp(this.smoothAimSwayX, avgAimX * 0.58, 6, dt);
+    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -railVelX * 0.058 - avgAimX * 0.095, 5, dt);
+    this.smoothPitchX = THREE.MathUtils.damp(this.smoothPitchX, avgAimY * 0.05 + Math.cos(elapsed * 0.55) * 0.022, 5, dt);
 
     let sx = 0;
     let sy = 0;
@@ -1660,11 +1669,18 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Smooth camera & cockpit banking tied gently to aim direction
-    this.camera.position.set(swayX + this.smoothAimSwayX * 0.5 + sx, 2.3 + bobY + sy, 0);
-    this.camera.rotation.set(this.smoothPitchX * 0.35, 0, this.smoothBankZ * 0.35);
-    this.valkyrieGroup.position.set(swayX + this.smoothAimSwayX, bobY, 0);
-    this.valkyrieGroup.rotation.set(this.smoothPitchX, 0, this.smoothBankZ);
+    // Active flanking camera that always frames the combat lane/boss while leaning & pulling back dynamically
+    const camX = railX + this.smoothAimSwayX * 0.65;
+    const camY = 2.3 + railY + bobY;
+    const camZ = railZ;
+    this.camera.position.set(camX + sx, camY + sy, camZ);
+    const focusZ = this.stageId === 3 ? -23 : -30;
+    this.camera.lookAt(railX * 0.25 + this.smoothAimSwayX * 1.4, 2.3 + railY * 0.4 + avgAimY * 1.6, focusZ);
+    this.camera.rotation.z += this.smoothBankZ * 0.45;
+
+    // Cockpit follows the rail turn with slight parallax lag & stronger lean/pitch
+    this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
+    this.valkyrieGroup.rotation.set(this.smoothPitchX, -railX * 0.042 - avgAimX * 0.075, this.smoothBankZ * 1.15);
 
     if (this.hiveTower) {
       this.hiveTower.children[1].rotation.z += dt * 1.4;
