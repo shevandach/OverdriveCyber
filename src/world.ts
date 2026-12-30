@@ -449,8 +449,8 @@ export class WorldScene {
 
     // Center-top auxiliary Auto-Laser Turret (unlocked by Mini-EMP pickup!)
     this.topAutoTurret = this.createTurret(0xffbe0b);
-    this.topAutoTurret.position.set(0, 1.66, -1.55);
-    this.topAutoTurret.scale.setScalar(0.72);
+    this.topAutoTurret.position.set(0, 1.88, -2.05);
+    this.topAutoTurret.scale.setScalar(0.92);
     this.topAutoTurret.visible = false;
     this.valkyrieGroup.add(this.topAutoTurret);
 

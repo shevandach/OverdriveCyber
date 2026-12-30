@@ -36,7 +36,7 @@ export class NeonOverdriveGame {
   private shockShieldTimer = 0;
   private autoTurretTimer = 0;
   private autoTurretCooldown = 0;
-  private powerUpTimer = 18;
+  private powerUpTimer = 6;
   private crackOverlay = document.getElementById('crack-overlay')!;
   private pickupToast = document.getElementById('pickup-toast')!;
   private crackTimeout: number | null = null;
@@ -937,10 +937,10 @@ export class NeonOverdriveGame {
     this.powerUpTimer -= dt;
     const cfg = getStageConfig(this.activeArc, this.stageId);
 
-    // Periodically spawn a shootable Repair Hull or Mini EMP bonus crate
+    // Periodically spawn a shootable Repair Hull or Mini EMP bonus core
     if (this.powerUpTimer <= 0 && !this.qte.active) {
-      this.powerUpTimer = 20 + Math.random() * 8;
-      const kind = this.hull < 75 ? (Math.random() < 0.72 ? 'repair' : 'emp-mini') : Math.random() < 0.5 ? 'repair' : 'emp-mini';
+      this.powerUpTimer = 12 + Math.random() * 4;
+      const kind = this.hull < 55 ? (Math.random() < 0.6 ? 'repair' : 'emp-mini') : Math.random() < 0.55 ? 'emp-mini' : 'repair';
       this.enemies.spawnPowerUp(kind);
     }
 
