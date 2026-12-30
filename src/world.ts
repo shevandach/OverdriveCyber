@@ -1696,6 +1696,7 @@ export class WorldScene {
     dt: number,
     elapsed: number
   ): void {
+    this.setMenuMode(false);
     const isTrans = mode.startsWith('trans-');
     // Keep speed surging high during seamless stage transitions
     this.update(dt * (mode === 'victory-outro' ? 0.25 : isTrans ? 2.1 : 0.75), elapsed);

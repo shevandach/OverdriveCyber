@@ -554,6 +554,7 @@ export class NeonOverdriveGame {
     this.cutsceneSwapped = false;
     this.p1.firing = false;
     this.p2.firing = false;
+    this.world.setMenuMode(false);
     // Hide title/pause/end modals FIRST so the 3D cutscene is clearly visible!
     this.hud.setPhase('playing');
     this.hudEl.classList.add('hidden');
