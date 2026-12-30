@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1829" />
+      <stop offset="100%" stop-color="#050814" />
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00f3ff" />
+      <stop offset="50%" stop-color="#e8fbff" />
+      <stop offset="100%" stop-color="#ff00e5" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)" stroke="url(#wing)" stroke-width="2.5" />
+  <!-- Valkyrie-X fighter silhouette -->
+  <path d="M32 10 L40 31 L54 44 L48 48 L36 41 L32 50 L28 41 L16 48 L10 44 L24 31 Z" fill="url(#wing)" />
+  <path d="M32 16 L36 32 L32 38 L28 32 Z" fill="#071222" />
+  <!-- Twin thruster glow dots -->
+  <circle cx="27" cy="46" r="2.6" fill="#00f3ff" />
+  <circle cx="37" cy="46" r="2.6" fill="#ff00e5" />
+</svg>
