@@ -916,6 +916,9 @@ export class WorldScene {
       this.menuBossLegs[l].rotation.z = side * (0.95 + Math.sin(elapsed * 10 + l * 0.7) * 0.22) + Math.PI;
     }
 
+    // Update world matrices BEFORE reading muzzle & boss positions so lasers lock perfectly with zero 1-frame lag!
+    this.menuDiorama.updateMatrixWorld(true);
+
     // Perfectly straight laser bolts locked to actual wing cannon tips -> moving boss chest core!
     const targetPos = this.menuBossSegs[0].getWorldPosition(this.menuVecB);
     targetPos.z += 1.1;
@@ -1502,6 +1505,7 @@ export class WorldScene {
 
   public getMuzzleWorldPos(playerId: 1 | 2): THREE.Vector3 {
     const gun = playerId === 1 ? this.gunLeft : this.gunRight;
+    gun.updateWorldMatrix(true, false);
     const pos = new THREE.Vector3(0, 0, -1.55);
     gun.localToWorld(pos);
     return pos;
