@@ -284,6 +284,7 @@ export class NeonOverdriveGame {
     document.getElementById('btn-pause-menu')!.addEventListener('click', () => this.returnToMenu());
     document.getElementById('btn-pause')!.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-audio')!.addEventListener('click', () => this.toggleMute());
+    document.getElementById('btn-pause-audio')?.addEventListener('click', () => this.toggleMute());
 
     // Guide / How-To-Play Modal
     const guideScreen = document.getElementById('screen-guide')!;
@@ -420,6 +421,11 @@ export class NeonOverdriveGame {
   private toggleMute(): void {
     const muted = sound.toggleMute();
     document.getElementById('btn-audio')!.textContent = muted ? '🔇 MUTED' : '🔊 AUDIO';
+    const pauseAudio = document.getElementById('btn-pause-audio');
+    if (pauseAudio) {
+      pauseAudio.textContent = muted ? '🔇 Suara: Mati' : '🔊 Suara: Aktif';
+      pauseAudio.classList.toggle('is-muted', muted);
+    }
   }
 
   private togglePause(): void {
