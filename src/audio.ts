@@ -11,6 +11,8 @@ class SoundEngine {
   private step = 0;
   private nextNoteTime = 0;
   private timerId: number | null = null;
+  private overdriveBuffer: AudioBuffer | null = null;
+  private overdriveLoading = false;
 
   public init(): void {
     if (this.ctx) {
@@ -34,6 +36,23 @@ class SoundEngine {
     this.sfxGain = this.ctx.createGain();
     this.sfxGain.gain.value = 0.65;
     this.sfxGain.connect(this.masterGain);
+
+    void this.loadOverdriveAudio();
+  }
+
+  private async loadOverdriveAudio(): Promise<void> {
+    if (!this.ctx || this.overdriveBuffer || this.overdriveLoading) return;
+    this.overdriveLoading = true;
+    try {
+      const res = await fetch('/audio/overdrive.wav');
+      if (!res.ok) return;
+      const arr = await res.arrayBuffer();
+      this.overdriveBuffer = await this.ctx.decodeAudioData(arr);
+    } catch {
+      // Fallback to synthesized overdrive SFX if audio load/decode fails
+    } finally {
+      this.overdriveLoading = false;
+    }
   }
 
   public toggleMute(): boolean {
@@ -288,6 +307,16 @@ class SoundEngine {
 
   public playOverdrive(type: 'nitro' | 'shock' | 'emp'): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.overdriveBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.overdriveBuffer;
+      const gain = this.ctx.createGain();
+      gain.gain.value = type === 'emp' ? 1.15 : 0.95;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
