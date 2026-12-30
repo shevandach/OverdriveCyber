@@ -22,6 +22,7 @@ class SoundEngine {
   private readonly voiceMap: Record<string, string> = {
     'Arc 1: Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
     'Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
+    'Nitro boost engaged.': '/audio/vo_nitro_boost.wav',
   };
 
   public init(): void {
