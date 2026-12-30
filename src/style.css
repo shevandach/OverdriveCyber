@@ -916,12 +916,9 @@ body,
   color: var(--magenta);
 }
 
-/* === Portal 2-Inspired Atmospheric Title Screen === */
+/* === Portal 2-Inspired Atmospheric Title Screen (Live 3D Battle Behind) === */
 .modal-screen.title-backdrop {
-  background:
-    linear-gradient(90deg, rgba(6, 11, 17, 0.62) 0%, rgba(8, 14, 21, 0.16) 52%, rgba(6, 10, 16, 0.34) 100%),
-    url('/menu-bg.jpg?v=battle1') center / cover no-repeat,
-    #070d14;
+  background: linear-gradient(90deg, rgba(4, 9, 16, 0.78) 0%, rgba(6, 12, 20, 0.24) 48%, rgba(4, 9, 16, 0.18) 100%);
   backdrop-filter: none;
 }
 

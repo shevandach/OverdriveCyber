@@ -156,6 +156,25 @@ export class WorldScene {
   private hiveTower: THREE.Group | null = null;
   private towerTemplate: THREE.Group | null = null;
 
+  // Live animated 3D main-menu battle diorama (Valkyrie-X vs Centipede Titan)
+  private menuMode = false;
+  private menuDiorama: THREE.Group;
+  private menuShip: THREE.Group;
+  private menuMuzzleL: THREE.Object3D;
+  private menuMuzzleR: THREE.Object3D;
+  private menuBossRoot: THREE.Group;
+  private menuBossSegs: THREE.Group[] = [];
+  private menuBossLegs: THREE.Object3D[] = [];
+  private menuBoltL: THREE.Mesh;
+  private menuBoltR: THREE.Mesh;
+  private menuImpact: THREE.Mesh;
+  private menuImpactLight: THREE.PointLight;
+  private menuVecA = new THREE.Vector3();
+  private menuVecB = new THREE.Vector3();
+  private menuVecDir = new THREE.Vector3();
+  private menuUp = new THREE.Vector3(0, 1, 0);
+  private menuQuat = new THREE.Quaternion();
+
   private stageId: StageId = 1;
   private arcId: ArcId = 'cybercity';
   private scrollZ = 0;
@@ -427,6 +446,20 @@ export class WorldScene {
     this.gunRight.position.set(1.35, 1.28, -1.72);
     this.valkyrieGroup.add(this.gunRight);
 
+    // Build live animated 3D menu battle diorama (hidden during gameplay)
+    const menuBuilt = this.buildMenuDiorama(armorMat, darkMetal);
+    this.menuDiorama = menuBuilt.root;
+    this.menuShip = menuBuilt.ship;
+    this.menuMuzzleL = menuBuilt.muzzleL;
+    this.menuMuzzleR = menuBuilt.muzzleR;
+    this.menuBossRoot = menuBuilt.bossRoot;
+    this.menuBoltL = menuBuilt.boltL;
+    this.menuBoltR = menuBuilt.boltR;
+    this.menuImpact = menuBuilt.impact;
+    this.menuImpactLight = menuBuilt.impactLight;
+    this.menuDiorama.visible = false;
+    this.scene.add(this.menuDiorama);
+
     // Load Blender-crafted 3D Valkyrie-X GLB models (exported from Colab)
     this.loadValkyrieModels(chassisFallback);
 
@@ -656,6 +689,270 @@ export class WorldScene {
       undefined,
       (err) => console.warn('Cyber tower GLB load failed:', err)
     );
+
+    // Swap live menu diorama boss meshes with Colab Blender GLBs once loaded
+    loader.load(
+      '/models/cyber_titan_head.glb',
+      (gltf) => {
+        const seg0 = this.menuBossSegs[0];
+        if (!seg0) return;
+        const head = gltf.scene.clone(true);
+        head.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            obj.material.envMapIntensity = 1.05;
+            if (obj.material.emissiveIntensity > 0.85) obj.material.emissiveIntensity = 0.85;
+          }
+        });
+        head.scale.setScalar(1.05);
+        const placeholder = seg0.getObjectByName('menuSegHull');
+        if (placeholder) placeholder.visible = false;
+        seg0.add(head);
+      },
+      undefined,
+      () => {}
+    );
+
+    loader.load(
+      '/models/cyber_titan_seg.glb',
+      (gltf) => {
+        for (let i = 1; i < this.menuBossSegs.length; i++) {
+          const seg = this.menuBossSegs[i];
+          const body = gltf.scene.clone(true);
+          body.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+              obj.material.envMapIntensity = 1.05;
+              if (obj.material.emissiveIntensity > 0.85) obj.material.emissiveIntensity = 0.85;
+            }
+          });
+          body.scale.setScalar(Math.max(1.0, 1.75 - i * 0.09));
+          const placeholder = seg.getObjectByName('menuSegHull');
+          if (placeholder) placeholder.visible = false;
+          seg.add(body);
+        }
+      },
+      undefined,
+      () => {}
+    );
+  }
+
+  private buildMenuDiorama(armorMat: THREE.MeshStandardMaterial, darkMat: THREE.MeshStandardMaterial) {
+    const root = new THREE.Group();
+
+    // Hero Valkyrie-X fighter (facing -Z toward the boss)
+    const ship = new THREE.Group();
+    ship.position.set(-0.6, 2.5, -5.0);
+
+    const fuseGeo = new THREE.CylinderGeometry(0.45, 1.05, 4.4, 14);
+    fuseGeo.rotateX(Math.PI / 2);
+    const fuse = new THREE.Mesh(fuseGeo, armorMat);
+    fuse.scale.set(1.25, 0.48, 1.0);
+    ship.add(fuse);
+
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0b2538, metalness: 0.9, roughness: 0.1 })
+    );
+    canopy.scale.set(0.82, 0.52, 1.65);
+    canopy.position.set(0, 0.42, -0.15);
+    ship.add(canopy);
+
+    for (const s of [-1, 1]) {
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, -1.6);
+      wingShape.lineTo(s * 2.45, -2.05);
+      wingShape.lineTo(s * 2.45, -1.05);
+      wingShape.lineTo(0, 1.0);
+      wingShape.closePath();
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+        depth: 0.14,
+        bevelEnabled: true,
+        bevelThickness: 0.04,
+        bevelSize: 0.04,
+        bevelSegments: 2,
+      });
+      wingGeo.rotateX(-Math.PI / 2);
+      const wing = new THREE.Mesh(wingGeo, darkMat);
+      wing.position.set(s * 0.65, -0.04, 0.25);
+      ship.add(wing);
+
+      const trimColor = s < 0 ? 0x00d9ff : 0xe028c8;
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.72, 14), darkMat);
+      nozzle.rotation.x = Math.PI / 2;
+      nozzle.position.set(s * 0.52, 0.02, 2.25);
+      ship.add(nozzle);
+
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 1.8, 12),
+        new THREE.MeshBasicMaterial({ color: trimColor, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      flame.rotation.x = Math.PI / 2;
+      flame.position.set(s * 0.52, 0.02, 3.2);
+      ship.add(flame);
+
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.65, 10), darkMat);
+      gun.rotation.x = Math.PI / 2;
+      gun.position.set(s * 1.5, 0.14, -1.25);
+      ship.add(gun);
+    }
+
+    const muzzleL = new THREE.Object3D();
+    muzzleL.position.set(-1.5, 0.14, -2.1);
+    ship.add(muzzleL);
+    const muzzleR = new THREE.Object3D();
+    muzzleR.position.set(1.5, 0.14, -2.1);
+    ship.add(muzzleR);
+    root.add(ship);
+
+    // Colossal 8-segment Centipede Titan boss facing +Z back toward Valkyrie-X
+    const bossRoot = new THREE.Group();
+    bossRoot.position.set(2.4, 4.1, -22.5);
+    const bossArmor = new THREE.MeshStandardMaterial({ color: 0x1a0812, metalness: 0.9, roughness: 0.25 });
+    const bossRed = new THREE.MeshBasicMaterial({ color: 0xff1f48 });
+    const bossAmber = new THREE.MeshBasicMaterial({ color: 0xff9d1a });
+    this.menuBossSegs = [];
+    this.menuBossLegs = [];
+
+    for (let i = 0; i < 8; i++) {
+      const seg = new THREE.Group();
+      const rad = i === 0 ? 2.1 : Math.max(1.05, 1.75 - i * 0.09);
+
+      const hull = new THREE.Group();
+      hull.name = 'menuSegHull';
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.95, rad, 2.2, 12), bossArmor);
+      cyl.rotation.x = Math.PI / 2;
+      hull.add(cyl);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.56, 10, 8), bossRed);
+      core.position.set(0, -0.15, 0.72);
+      hull.add(core);
+      seg.add(hull);
+
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.ConeGeometry(0.14, 2.2, 6), i % 2 === 0 ? bossAmber : bossArmor);
+        leg.position.set(side * (rad + 0.75), -0.45, 0);
+        leg.rotation.z = side * 0.95 + Math.PI;
+        seg.add(leg);
+        this.menuBossLegs.push(leg);
+      }
+
+      seg.position.set(0, 0, -i * 2.55);
+      bossRoot.add(seg);
+      this.menuBossSegs.push(seg);
+    }
+    root.add(bossRoot);
+
+    // Perfectly straight unit-length laser bolts (aligned dynamically every frame!)
+    const boltGeo = new THREE.CylinderGeometry(0.065, 0.065, 1, 10);
+    const boltL = new THREE.Mesh(
+      boltGeo,
+      new THREE.MeshBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    const boltR = new THREE.Mesh(
+      boltGeo,
+      new THREE.MeshBasicMaterial({ color: 0xff2ed9, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    root.add(boltL, boltR);
+
+    const impact = new THREE.Mesh(
+      new THREE.SphereGeometry(0.68, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    root.add(impact);
+
+    const impactLight = new THREE.PointLight(0xff8c2b, 3.2, 18);
+    root.add(impactLight);
+
+    return { root, ship, muzzleL, muzzleR, bossRoot, boltL, boltR, impact, impactLight };
+  }
+
+  public setMenuMode(active: boolean): void {
+    if (this.menuMode === active) return;
+    this.menuMode = active;
+    this.menuDiorama.visible = active;
+    this.valkyrieGroup.visible = !active;
+  }
+
+  public updateMenuScene(dt: number, elapsed: number): void {
+    const cfg = getStageConfig('cybercity', 1);
+    const speed = cfg.speed * 0.42;
+    this.scrollZ += speed * dt;
+    this.instancing.update(speed, dt);
+    this.volumetric.update(speed, dt, elapsed);
+    this.planarReflection.update(elapsed, this.scrollZ);
+    const chunkLen = 30;
+    const totalLen = this.trackChunks.length * chunkLen;
+    for (const chunk of this.trackChunks) {
+      chunk.position.z += speed * dt;
+      if (chunk.position.z > chunkLen) chunk.position.z -= totalLen;
+    }
+
+    // Smooth hovering & banking Valkyrie-X
+    this.menuShip.position.set(
+      -0.6 + Math.sin(elapsed * 0.85) * 0.55,
+      2.5 + Math.sin(elapsed * 1.6) * 0.22,
+      -5.0 + Math.cos(elapsed * 0.65) * 0.35
+    );
+    this.menuShip.rotation.set(
+      Math.cos(elapsed * 1.6) * 0.04,
+      Math.sin(elapsed * 0.85) * -0.05,
+      -Math.cos(elapsed * 0.85) * 0.14
+    );
+
+    // Smooth slithering Centipede Titan boss
+    this.menuBossRoot.position.set(
+      2.4 + Math.sin(elapsed * 0.55) * 1.4,
+      4.1 + Math.sin(elapsed * 1.1) * 0.35,
+      -22.5
+    );
+    for (let s = 0; s < this.menuBossSegs.length; s++) {
+      const seg = this.menuBossSegs[s];
+      const phase = elapsed * 2.6 - s * 0.55;
+      seg.position.x = Math.sin(phase) * 1.75;
+      seg.position.y = Math.cos(elapsed * 2.0 - s * 0.42) * 0.7;
+      seg.rotation.y = Math.cos(phase) * 0.24;
+      seg.rotation.z = -Math.sin(phase) * 0.12;
+    }
+    for (let l = 0; l < this.menuBossLegs.length; l++) {
+      const side = l % 2 === 0 ? -1 : 1;
+      this.menuBossLegs[l].rotation.z = side * (0.95 + Math.sin(elapsed * 10 + l * 0.7) * 0.22) + Math.PI;
+    }
+
+    // Perfectly straight laser bolts locked to actual wing cannon tips -> moving boss chest core!
+    const targetPos = this.menuBossSegs[0].getWorldPosition(this.menuVecB);
+    targetPos.z += 1.1;
+
+    const placeStraightBolt = (bolt: THREE.Mesh, muzzle: THREE.Object3D, pulsePhase: number) => {
+      const from = muzzle.getWorldPosition(this.menuVecA);
+      this.menuVecDir.subVectors(targetPos, from);
+      const dist = this.menuVecDir.length();
+      bolt.position.copy(from).addScaledVector(this.menuVecDir, 0.5);
+      this.menuVecDir.normalize();
+      this.menuQuat.setFromUnitVectors(this.menuUp, this.menuVecDir);
+      bolt.quaternion.copy(this.menuQuat);
+      const pulse = 0.75 + 0.45 * Math.sin(elapsed * 22 + pulsePhase);
+      bolt.scale.set(pulse, dist, pulse);
+      (bolt.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(elapsed * 16 + pulsePhase));
+    };
+
+    placeStraightBolt(this.menuBoltL, this.menuMuzzleL, 0);
+    placeStraightBolt(this.menuBoltR, this.menuMuzzleR, Math.PI * 0.65);
+
+    this.menuImpact.position.copy(targetPos);
+    const impScale = 0.7 + 0.55 * Math.abs(Math.sin(elapsed * 18));
+    this.menuImpact.scale.setScalar(impScale);
+    this.menuImpactLight.position.copy(targetPos).add(new THREE.Vector3(0, 0, 1.0));
+    this.menuImpactLight.intensity = 2.0 + impScale * 2.2;
+
+    // Gentle breathing camera at ~140° side-rear angle, slightly pulled back
+    const camAngle = Math.PI * (140 / 180) + Math.sin(elapsed * 0.25) * 0.04;
+    const camDist = 9.4 + Math.sin(elapsed * 0.35) * 0.4;
+    this.camera.position.set(
+      this.menuShip.position.x - Math.sin(camAngle) * camDist,
+      this.menuShip.position.y + 2.6 + Math.cos(elapsed * 0.4) * 0.2,
+      this.menuShip.position.z - Math.cos(camAngle) * camDist
+    );
+    this.camera.lookAt(1.0, 3.2, -13.5);
+    this.camera.fov = 56;
+    this.camera.updateProjectionMatrix();
   }
 
   private attachCyberTowers(): void {
@@ -1344,6 +1641,7 @@ export class WorldScene {
   }
 
   public resetCamera(): void {
+    this.setMenuMode(false);
     this.camera.position.set(0, 2.3, 0);
     this.camera.rotation.set(0, 0, 0);
     this.camera.fov = 65;

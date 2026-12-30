@@ -1373,15 +1373,6 @@ export class NeonOverdriveGame {
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
-      const orbState =
-        boss && boss.orbActive
-          ? {
-              active: true,
-              hpRatio: (boss.orbHp ?? 0) / (boss.orbMaxHp ?? 1),
-              timer: boss.orbTimer ?? 0,
-              coilStage: boss.sparkyStage ?? 1,
-            }
-          : undefined;
       this.hud.update(
         dt,
         this.stageId,
@@ -1392,9 +1383,7 @@ export class NeonOverdriveGame {
         this.p2,
         { ...this.sync, multiplier: Math.floor(this.sync.multiplier) },
         this.qte,
-        this.activeArc,
-        boss?.bossPhase,
-        orbState
+        this.activeArc
       );
     } else if (this.phase === 'playing') {
       this.elapsed += dt;
@@ -1509,8 +1498,14 @@ export class NeonOverdriveGame {
           });
         }
       }
+    } else if (this.phase === 'title') {
+      // Live animated 3D Valkyrie-X vs Centipede Titan battle behind main menu
+      this.elapsed += dt;
+      this.world.setMenuMode(true);
+      this.world.updateMenuScene(dt, this.elapsed);
     } else {
-      // Gentle background motion on title/pause
+      this.world.setMenuMode(false);
+      // Gentle background motion on pause/end
       this.elapsed += dt * 0.4;
       this.world.update(dt * 0.4, this.elapsed);
     }
