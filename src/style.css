@@ -916,10 +916,123 @@ body,
   color: var(--magenta);
 }
 
-/* === Chamfered Holo-Tactical Title Screen (Reference Design) === */
+/* === Portal 2-Inspired Atmospheric Title Screen === */
 .title-backdrop {
-  background: radial-gradient(circle at center, rgba(10, 22, 36, 0.28), rgba(5, 10, 20, 0.62));
-  backdrop-filter: blur(2px);
+  background:
+    linear-gradient(90deg, rgba(6, 11, 17, 0.72) 0%, rgba(8, 14, 21, 0.25) 55%, rgba(6, 10, 16, 0.45) 100%),
+    url('/menu-bg.jpg') center / cover no-repeat,
+    #070d14;
+}
+
+.p2-title-screen {
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+  padding: 0 !important;
+}
+
+.p2-menu-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 65% 58%, transparent 25%, rgba(4, 8, 13, 0.68) 100%),
+    linear-gradient(180deg, rgba(4, 8, 13, 0.55) 0%, transparent 24%, transparent 74%, rgba(4, 8, 13, 0.62) 100%);
+}
+
+.p2-menu-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(42px, 8vh, 88px) clamp(36px, 8vw, 128px);
+}
+
+.p2-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.p2-logo-text {
+  margin: 0;
+  font-family: var(--font-menu);
+  font-size: clamp(2rem, 4.4vw, 3.35rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(235, 242, 248, 0.92);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+}
+
+.p2-logo-text span {
+  font-weight: 400;
+  color: rgba(205, 224, 238, 0.85);
+}
+
+.p2-portal-mark svg {
+  width: clamp(20px, 2.4vw, 28px);
+  height: clamp(36px, 4.4vw, 50px);
+  display: block;
+  filter: drop-shadow(0 0 8px rgba(56, 217, 255, 0.45));
+}
+
+.p2-menu-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 340px;
+}
+
+.p2-menu-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 9px 16px;
+  font-family: var(--font-menu);
+  font-size: clamp(0.95rem, 1.45vw, 1.18rem);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(214, 226, 236, 0.72);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, padding-left 140ms ease;
+}
+
+.p2-menu-item.is-primary,
+.p2-menu-item:hover,
+.p2-menu-item:focus-visible {
+  background: rgba(190, 206, 218, 0.24);
+  color: #ffffff;
+  outline: none;
+  padding-left: 20px;
+}
+
+.p2-menu-list:hover .p2-menu-item.is-primary:not(:hover) {
+  background: transparent;
+  color: rgba(214, 226, 236, 0.72);
+  padding-left: 16px;
+}
+
+.p2-menu-footer {
+  margin-top: 18px;
+  padding-left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 0.88rem;
+  letter-spacing: 0.04em;
+  color: rgba(195, 210, 222, 0.62);
+}
+
+.p2-menu-footer svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .holo-frame {

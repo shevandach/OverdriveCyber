@@ -225,106 +225,38 @@
         </div>
       </div>
 
-      <!-- Title Screen (Chamfered Holo-Tactical HUD) -->
-      <div id="screen-title" class="modal-screen title-backdrop">
-        <div class="holo-frame">
-          <div class="holo-card">
-            <!-- Corner HUD Tick Accents -->
-            <span class="hud-corner tl"></span>
-            <span class="hud-corner tr"></span>
-            <span class="hud-corner bl"></span>
-            <span class="hud-corner br"></span>
+      <!-- Title Screen (Portal 2 Atmospheric Cyber Menu) -->
+      <div id="screen-title" class="modal-screen title-backdrop p2-title-screen">
+        <div class="p2-menu-vignette" aria-hidden="true"></div>
 
-            <!-- Top Status Row -->
-            <div class="holo-top-row">
-              <div class="holo-top-left">
-                <span class="holo-pill">UNIT TAKTIS VALKYRIE-X // NEO-VERIDIA 2089</span>
-                <svg class="holo-mini-reticle" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" />
-                  <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-                </svg>
-                <span class="holo-divider-line"></span>
-              </div>
-              <div class="holo-top-right">
-                <span class="holo-battery" aria-hidden="true"><span></span></span>
-                <span class="holo-pill build-pill">BUILD 1.0</span>
-              </div>
-            </div>
-
-            <!-- Main Game Title + Cyber Swarm & Target Icons -->
-            <h1 class="holo-title">
-              <span class="holo-title-white">Neon Overdrive:</span>
-              <span class="holo-title-cyan">Cyber Swarm</span>
-              <svg class="holo-insect-icon" viewBox="0 0 64 64" aria-hidden="true">
-                <g fill="none" stroke="#62f2ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <!-- Wings -->
-                  <path d="M30 28 C18 12, 6 16, 12 28 C18 30, 25 30, 30 28 Z" fill="rgba(98,242,255,0.22)" />
-                  <path d="M34 28 C46 12, 58 16, 52 28 C46 30, 39 30, 34 28 Z" fill="rgba(98,242,255,0.22)" />
-                  <path d="M29 33 C17 34, 10 42, 18 46 C24 44, 27 39, 29 33 Z" fill="rgba(98,242,255,0.16)" />
-                  <path d="M35 33 C47 34, 54 42, 46 46 C40 44, 37 39, 35 33 Z" fill="rgba(98,242,255,0.16)" />
-                  <!-- Body -->
-                  <ellipse cx="32" cy="23" rx="4.5" ry="5" fill="#62f2ff" />
-                  <ellipse cx="32" cy="36" rx="5.5" ry="9" fill="rgba(98,242,255,0.35)" />
-                  <path d="M27.5 34 H36.5 M27 38 H37 M28.5 42 H35.5" />
-                  <!-- Antennae -->
-                  <path d="M29 19 L23 11 M35 19 L41 11" />
-                </g>
+        <div class="p2-menu-shell">
+          <!-- Top-Left Minimalist Logo -->
+          <div class="p2-logo-row">
+            <h1 class="p2-logo-text">OVERDRIVE <span>CYBER</span></h1>
+            <span class="p2-portal-mark" aria-hidden="true">
+              <svg viewBox="0 0 28 52">
+                <path d="M14 2 V50" stroke="#38d9ff" stroke-width="2.6" stroke-linecap="round" />
+                <circle cx="21" cy="14" r="3.4" fill="#38d9ff" />
+                <path d="M16 24 L23 20 L25 28 L19 32 L23 41" fill="none" stroke="#38d9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
-              <svg class="holo-target-icon" viewBox="0 0 36 36" aria-hidden="true">
-                <circle cx="18" cy="18" r="10" fill="none" stroke="rgba(160,225,245,0.75)" stroke-width="1.6" />
-                <circle cx="18" cy="18" r="2.2" fill="rgba(160,225,245,0.85)" />
-                <path d="M18 3 V10 M18 26 V33 M3 18 H10 M26 18 H33" stroke="rgba(160,225,245,0.75)" stroke-width="1.6" />
-              </svg>
-            </h1>
-
-            <!-- Mission Lore Banner -->
-            <div class="holo-lore-box">
-              <svg class="holo-warn-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3 L22 20 H2 Z" fill="none" stroke="#e9ea82" stroke-width="1.8" stroke-linejoin="round" />
-                <path d="M12 9 V14" stroke="#e9ea82" stroke-width="2" stroke-linecap="round" />
-                <circle cx="12" cy="17.2" r="1.1" fill="#e9ea82" />
-              </svg>
-              <p>
-                Virus AI <strong class="hl-cyan">HIVE-9</strong> mengambil alih pabrik otonom bawah tanah dan
-                membanjiri kota dengan kawanan serangga mekanik. Antar inti
-                <strong class="hl-cyan">EMP</strong> menembus empat sektor menuju Menara HIVE-9.
-              </p>
-            </div>
-
-            <!-- Main Entry Buttons: PLAY & QUIT -->
-            <div class="holo-actions">
-              <button id="btn-main-play" class="holo-btn holo-btn-solo" type="button">
-                <span class="holo-btn-text">
-                  <span class="btn-main">PLAY</span>
-                  <span class="btn-sub">Pilih Mode: Solo, Duo Lokal, atau Multiplayer</span>
-                </span>
-                <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-
-              <button id="btn-main-quit" class="holo-btn holo-btn-quit" type="button">
-                <span class="holo-btn-text">
-                  <span class="btn-main">QUIT</span>
-                  <span class="btn-sub">Keluar dari permainan</span>
-                </span>
-                <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M10 17l5-5-5-5M15 12H3M19 4v16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-            </div>
-
-            <!-- Footer Secondary Action -->
-            <div class="holo-footer">
-              <span class="holo-pill build-pill">4 ARC · 16 STAGE · CO-OP READY</span>
-              <button id="btn-open-guide" class="holo-pill-btn" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H12v16H5.5A2.5 2.5 0 0 0 3 22.5V6.5ZM21 6.5A2.5 2.5 0 0 0 18.5 4H12v16h6.5a2.5 2.5 0 0 1 2.5 2.5V6.5Z" fill="rgba(160,210,235,0.22)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
-                </svg>
-                <span>Panduan Bermain</span>
-              </button>
-            </div>
+            </span>
           </div>
+
+          <!-- Bottom-Left Vertical Text Menu -->
+          <nav class="p2-menu-list" aria-label="Menu Utama">
+            <button id="btn-main-play" class="p2-menu-item is-primary" type="button">PLAY</button>
+            <button id="btn-open-guide" class="p2-menu-item" type="button">PANDUAN BERMAIN</button>
+            <button id="btn-main-quit" class="p2-menu-item" type="button">QUIT</button>
+
+            <div class="p2-menu-footer">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6" />
+                <ellipse cx="12" cy="12" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="1.4" transform="rotate(30 12 12)" />
+                <ellipse cx="12" cy="12" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="1.4" transform="rotate(-30 12 12)" />
+              </svg>
+              <span>Valkyrie-X · Neo-Veridia 2089</span>
+            </div>
+          </nav>
         </div>
       </div>
 
