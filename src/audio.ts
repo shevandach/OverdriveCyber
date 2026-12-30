@@ -23,6 +23,20 @@ class SoundEngine {
     'Arc 1: Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
     'Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
     'Nitro boost engaged.': '/audio/vo_nitro_boost.wav',
+    'Entering bio reactor tunnel.': '/audio/vo_trans_2_3.wav',
+    'Reactor critical. Launching to rooftop.': '/audio/vo_trans_3_4.wav',
+    'Warning. Omega threat detected. Centipede Titan.': '/audio/vo_boss_cybercity.wav',
+    'Warning. Boss regenerated. Phase two sparky coils activated.': '/audio/vo_boss_phase2.wav',
+    'Warning. Final phase overdrive. Signal blackout detected.': '/audio/vo_boss_phase3.wav',
+    'Warning. Energy sphere charging. Focus fire.': '/audio/vo_orb_charge.wav',
+    'Energy sphere neutralized.': '/audio/vo_orb_clear.wav',
+    'Critical impact.': '/audio/vo_critical_impact.wav',
+    'Systems restored.': '/audio/vo_systems_restored.wav',
+    'Hull repaired.': '/audio/vo_hull_repaired.wav',
+    'Shield boosted.': '/audio/vo_shield_boosted.wav',
+    'Mini EMP and auto laser online.': '/audio/vo_mini_emp.wav',
+    'EMP detonated. HIVE 9 signal terminated.': '/audio/vo_victory.wav',
+    'Warning. Unknown signal detected beneath the tower. Protocol Omega Zero active.': '/audio/vo_omega_zero.wav',
   };
 
   public init(): void {
@@ -476,7 +490,7 @@ class SoundEngine {
 
   public speakWarning(message: string): void {
     if (this.muted) return;
-    const voiceUrl = this.voiceMap[message];
+    const voiceUrl = this.voiceMap[message] || (message.startsWith('Vision obstructed.') ? '/audio/vo_blackout.wav' : undefined);
     if (voiceUrl && this.ctx && this.sfxGain) {
       const ready = this.voiceBuffers.get(voiceUrl);
       if (ready) {
