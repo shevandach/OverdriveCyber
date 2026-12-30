@@ -13,6 +13,8 @@ class SoundEngine {
   private timerId: number | null = null;
   private overdriveBuffer: AudioBuffer | null = null;
   private overdriveLoading = false;
+  private laserBuffer: AudioBuffer | null = null;
+  private laserLoading = false;
 
   public init(): void {
     if (this.ctx) {
@@ -38,6 +40,7 @@ class SoundEngine {
     this.sfxGain.connect(this.masterGain);
 
     void this.loadOverdriveAudio();
+    void this.loadLaserAudio();
   }
 
   private async loadOverdriveAudio(): Promise<void> {
@@ -52,6 +55,21 @@ class SoundEngine {
       // Fallback to synthesized overdrive SFX if audio load/decode fails
     } finally {
       this.overdriveLoading = false;
+    }
+  }
+
+  private async loadLaserAudio(): Promise<void> {
+    if (!this.ctx || this.laserBuffer || this.laserLoading) return;
+    this.laserLoading = true;
+    try {
+      const res = await fetch('/audio/laser.wav');
+      if (!res.ok) return;
+      const arr = await res.arrayBuffer();
+      this.laserBuffer = await this.ctx.decodeAudioData(arr);
+    } catch {
+      // Fallback to synthesized laser SFX if audio load/decode fails
+    } finally {
+      this.laserLoading = false;
     }
   }
 
@@ -191,6 +209,17 @@ class SoundEngine {
 
   public playPlasmaShot(playerId: 1 | 2, electric: boolean): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.laserBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.laserBuffer;
+      src.playbackRate.value = electric ? 1.12 : playerId === 1 ? 1.0 : 0.92;
+      const gain = this.ctx.createGain();
+      gain.gain.value = electric ? 0.55 : 0.42;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
