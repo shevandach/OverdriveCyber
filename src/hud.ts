@@ -127,7 +127,8 @@ export class HudManager {
     qte: QteState,
     arcId: ArcId = 'cybercity',
     bossPhase?: 1 | 2 | 3,
-    orbState?: { active: boolean; hpRatio: number; timer: number; coilStage?: number }
+    orbState?: { active: boolean; hpRatio: number; timer: number; coilStage?: number },
+    shield = 0
   ): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
@@ -143,9 +144,11 @@ export class HudManager {
     this.scoreValue.textContent = totalScore.toString().padStart(6, '0');
 
     const hPct = Math.max(0, Math.round(hull));
-    this.hullPct.textContent = `${hPct}%`;
+    const sPct = Math.max(0, Math.round(shield));
+    this.hullPct.textContent = sPct > 0 ? `${hPct}% · SHIELD +${sPct}%` : `${hPct}%`;
     this.hullFill.style.width = `${hPct}%`;
-    this.hullFill.classList.toggle('low', hPct <= 30);
+    this.hullFill.classList.toggle('low', hPct <= 30 && sPct === 0);
+    this.hullFill.style.boxShadow = sPct > 0 ? '0 0 12px rgba(0, 243, 255, 0.75)' : '';
 
     // Stage 4 EMP bar
     this.empWrap.classList.toggle('hidden', stageId !== 4);

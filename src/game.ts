@@ -33,6 +33,7 @@ export class NeonOverdriveGame {
   private spawnTimer = 0;
   private empCharge = 0;
   private hull = 100;
+  private shield = 0;
   private shockShieldTimer = 0;
   private autoTurretTimer = 0;
   private autoTurretCooldown = 0;
@@ -451,6 +452,7 @@ export class NeonOverdriveGame {
     this.input.setPlayers(this.p1, this.p2);
 
     this.hull = 100;
+    this.shield = 0;
     this.empCharge = 0;
     this.shockShieldTimer = 0;
     this.qteSuccessCount = 0;
@@ -781,6 +783,20 @@ export class NeonOverdriveGame {
 
   private damageHull(amount: number): void {
     if (this.phase !== 'playing' || this.shockShieldTimer > 0) return;
+
+    // Bonus shield absorbs damage before hull HP
+    if (this.shield > 0) {
+      const absorbed = Math.min(this.shield, amount);
+      this.shield = Math.max(0, this.shield - absorbed);
+      const remaining = amount - absorbed;
+      this.hud.flashFx('shock', 180);
+      if (remaining <= 0) {
+        this.world.triggerShake(0.2);
+        return;
+      }
+      amount = remaining;
+    }
+
     this.hull = Math.max(0, this.hull - amount);
     this.world.triggerShake(0.45);
     this.hud.flashFx('hit', 220);
@@ -866,9 +882,24 @@ export class NeonOverdriveGame {
           sound.playPowerUp();
           this.particles.spawnExplosion(pu.pos, pu.kind === 'repair' ? 0x00ff88 : 0x00f3ff, 14, 1.1);
           if (pu.kind === 'repair') {
-            this.hull = Math.min(100, this.hull + 20);
-            this.showPickupToast('+20% HULL REPAIRED', false);
-            sound.speakWarning('Hull repaired.');
+            if (this.hull >= 100) {
+              this.shield = Math.min(100, this.shield + 20);
+              this.hud.flashFx('shock', 240);
+              this.showPickupToast(`+20% SHIELD AKTIF! (${Math.round(this.shield)}%)`, true);
+              sound.speakWarning('Shield boosted.');
+            } else {
+              const healed = this.hull + 20;
+              if (healed > 100) {
+                const overflow = healed - 100;
+                this.hull = 100;
+                this.shield = Math.min(100, this.shield + overflow);
+                this.showPickupToast(`HULL 100% +${Math.round(overflow)}% SHIELD!`, true);
+              } else {
+                this.hull = healed;
+                this.showPickupToast('+20% HULL REPAIRED', false);
+              }
+              sound.speakWarning('Hull repaired.');
+            }
           } else {
             this.enemies.clearAllNonBoss(true);
             this.autoTurretTimer = 12.0;
@@ -1480,7 +1511,8 @@ export class NeonOverdriveGame {
         this.qte,
         this.activeArc,
         boss?.bossPhase,
-        orbState
+        orbState,
+        this.shield
       );
 
       // Host authoritative state broadcast (~18 Hz)
