@@ -143,7 +143,9 @@ export class WorldScene {
   private smoothBankZ = 0;
   private smoothPitchX = 0;
   private smoothAimSwayX = 0;
-  private rearSpinBlend = 0; // 0 = front view, 1 = over-the-shoulder rear-angle spin (Stage 1 & 2 only)
+  private stageElapsed = 0;
+  private rearSpinTriggeredStage: StageId | 0 = 0;
+  private rearSpinAnim = -1; // -1 = inactive, 0..1 = 3.2s cinematic 360° orbit spin at 15s of Stage 1 & 2
   private muzzleLightL: THREE.PointLight;
   private muzzleLightR: THREE.PointLight;
 
@@ -1023,6 +1025,9 @@ export class WorldScene {
   public buildStage(stageId: StageId, arcId: ArcId = this.arcId): void {
     this.stageId = stageId;
     this.arcId = arcId;
+    this.stageElapsed = 0;
+    this.rearSpinAnim = -1;
+    this.rearSpinTriggeredStage = 0;
     const cfg = getStageConfig(arcId, stageId);
     const arc = ARCS[arcId];
     this.scene.background = new THREE.Color(cfg.fogColor);
@@ -1665,20 +1670,44 @@ export class WorldScene {
     const railZ = Math.sin(elapsed * 0.32) * (this.stageId === 2 ? 0.65 : 0.48) + nitroPullZ;
     const bobY = Math.sin(elapsed * 6.5) * 0.032 + this.jumpOffsetY;
 
-    // Smooth over-the-shoulder rear-spin camera animation (strictly Stage 1 & 2, NEVER heading to or fighting boss!)
-    const allowRearSpin = !this.menuMode && (this.stageId === 1 || this.stageId === 2);
-    const wantRearSpin = allowRearSpin && Math.sin(elapsed * 0.21) > 0.72;
-    this.rearSpinBlend = THREE.MathUtils.damp(this.rearSpinBlend, wantRearSpin ? 1 : 0, 3.2, dt);
-    const spinSide = Math.sin(elapsed * 0.07) >= 0 ? 1 : -1;
+    // One-shot cinematic 360° orbit spin animation at 15s into Stage 1 and Stage 2 ONLY (never boss/Stage 3/4)
+    if (!this.menuMode && (this.stageId === 1 || this.stageId === 2)) {
+      this.stageElapsed += dt;
+      if (this.rearSpinTriggeredStage !== this.stageId && this.stageElapsed >= 15.0) {
+        this.rearSpinTriggeredStage = this.stageId;
+        this.rearSpinAnim = 0;
+      }
+    } else {
+      this.rearSpinAnim = -1;
+    }
+
+    let spinX = 0;
+    let spinY = 0;
+    let spinZ = 0;
+    let spinRoll = 0;
+    let spinLookX = 0;
+    if (this.rearSpinAnim >= 0) {
+      this.rearSpinAnim += dt / 3.2;
+      if (this.rearSpinAnim >= 1) {
+        this.rearSpinAnim = -1;
+      } else {
+        const u = this.rearSpinAnim;
+        const smooth = u * u * (3 - 2 * u);
+        const orbitAngle = smooth * Math.PI * 2;
+        const env = Math.sin(u * Math.PI); // 0 -> 1 -> 0 smooth entry & exit
+        const radius = env * 5.6;
+        spinX = Math.sin(orbitAngle) * radius;
+        spinZ = (1 - Math.cos(orbitAngle)) * radius * 0.65;
+        spinY = env * 1.4;
+        spinRoll = Math.sin(orbitAngle) * 0.16;
+        spinLookX = Math.sin(orbitAngle) * 4.5;
+      }
+    }
+
     const roadTurnYaw = Math.sin(curvePhase) * 0.045;
 
     this.smoothAimSwayX = THREE.MathUtils.damp(this.smoothAimSwayX, avgAimX * 0.58, 6, dt);
-    this.smoothBankZ = THREE.MathUtils.damp(
-      this.smoothBankZ,
-      -railVelX * 0.058 - avgAimX * 0.095 + this.rearSpinBlend * spinSide * 0.14,
-      5,
-      dt
-    );
+    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -railVelX * 0.058 - avgAimX * 0.095 + spinRoll, 5, dt);
     this.smoothPitchX = THREE.MathUtils.damp(this.smoothPitchX, avgAimY * 0.05 + Math.cos(elapsed * 0.55) * 0.022, 5, dt);
 
     let sx = 0;
@@ -1691,20 +1720,24 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Active flanking camera + dramatic over-the-shoulder swing on Stage 1/2 (targets stay cleanly in frame!)
-    const camX = railX + this.smoothAimSwayX * 0.65 + this.rearSpinBlend * spinSide * 2.55;
-    const camY = 2.3 + railY + bobY + this.rearSpinBlend * 0.45;
-    const camZ = railZ + this.rearSpinBlend * 2.15;
+    // Active flanking camera + one-shot 360° orbit sweep at 15s of Stage 1 & 2
+    const camX = railX + this.smoothAimSwayX * 0.65 + spinX;
+    const camY = 2.3 + railY + bobY + spinY;
+    const camZ = railZ + spinZ;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
-    this.camera.lookAt(railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24, 2.3 + railY * 0.4 + avgAimY * 1.6, focusZ);
+    this.camera.lookAt(
+      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24 + spinLookX,
+      2.3 + railY * 0.4 + avgAimY * 1.6,
+      focusZ
+    );
     this.camera.rotation.z += this.smoothBankZ * 0.45;
 
-    // Cockpit follows the rail turn & pivots dramatically during the rear-angle swing
+    // Cockpit follows the rail turn smoothly (stays straight ahead during orbit spin)
     this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
     this.valkyrieGroup.rotation.set(
       this.smoothPitchX,
-      -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw + this.rearSpinBlend * spinSide * 0.24,
+      -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw,
       this.smoothBankZ * 1.15
     );
 
@@ -1716,6 +1749,8 @@ export class WorldScene {
 
   public resetCamera(): void {
     this.setMenuMode(false);
+    this.rearSpinAnim = -1;
+    this.stageElapsed = 0;
     this.camera.position.set(0, 2.3, 0);
     this.camera.rotation.set(0, 0, 0);
     this.camera.fov = 65;
