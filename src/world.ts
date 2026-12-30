@@ -885,47 +885,50 @@ export class WorldScene {
       if (chunk.position.z > chunkLen) chunk.position.z -= totalLen;
     }
 
-    // Smooth hovering & banking Valkyrie-X
-    this.menuShip.position.set(
-      -0.6 + Math.sin(elapsed * 0.85) * 0.55,
-      2.5 + Math.sin(elapsed * 1.6) * 0.22,
-      -5.0 + Math.cos(elapsed * 0.65) * 0.35
-    );
-    this.menuShip.rotation.set(
-      Math.cos(elapsed * 1.6) * 0.04,
-      Math.sin(elapsed * 0.85) * -0.05,
-      -Math.cos(elapsed * 0.85) * 0.14
-    );
-
-    // Smooth slithering Centipede Titan boss
+    // Smooth slithering Centipede Titan boss (tighter sway so lasers stay nearly straight)
     this.menuBossRoot.position.set(
-      2.4 + Math.sin(elapsed * 0.55) * 1.4,
-      4.1 + Math.sin(elapsed * 1.1) * 0.35,
+      1.6 + Math.sin(elapsed * 0.55) * 0.65,
+      3.8 + Math.sin(elapsed * 1.1) * 0.25,
       -22.5
     );
     for (let s = 0; s < this.menuBossSegs.length; s++) {
       const seg = this.menuBossSegs[s];
       const phase = elapsed * 2.6 - s * 0.55;
-      seg.position.x = Math.sin(phase) * 1.75;
-      seg.position.y = Math.cos(elapsed * 2.0 - s * 0.42) * 0.7;
-      seg.rotation.y = Math.cos(phase) * 0.24;
-      seg.rotation.z = -Math.sin(phase) * 0.12;
+      seg.position.x = Math.sin(phase) * (s === 0 ? 0.55 : 0.95);
+      seg.position.y = Math.cos(elapsed * 2.0 - s * 0.42) * 0.48;
+      seg.rotation.y = Math.cos(phase) * 0.22;
+      seg.rotation.z = -Math.sin(phase) * 0.1;
     }
     for (let l = 0; l < this.menuBossLegs.length; l++) {
       const side = l % 2 === 0 ? -1 : 1;
       this.menuBossLegs[l].rotation.z = side * (0.95 + Math.sin(elapsed * 10 + l * 0.7) * 0.22) + Math.PI;
     }
 
+    // Smooth hovering & banking Valkyrie-X tracking boss line so twin lasers stay parallel & straight
+    const trackX = this.menuBossRoot.position.x * 0.85 + Math.sin(elapsed * 0.85) * 0.28;
+    this.menuShip.position.set(
+      trackX,
+      2.6 + Math.sin(elapsed * 1.6) * 0.18,
+      -5.0 + Math.cos(elapsed * 0.65) * 0.25
+    );
+    this.menuShip.rotation.set(
+      Math.cos(elapsed * 1.6) * 0.035,
+      Math.sin(elapsed * 0.85) * -0.04,
+      -Math.cos(elapsed * 0.85) * 0.11
+    );
+
     // Update world matrices BEFORE reading muzzle & boss positions so lasers lock perfectly with zero 1-frame lag!
     this.menuDiorama.updateMatrixWorld(true);
 
-    // Perfectly straight laser bolts locked to actual wing cannon tips -> moving boss chest core!
+    // Straight twin laser bolts hitting left & right sides of the boss chest with clamped horizontal angle
     const targetPos = this.menuBossSegs[0].getWorldPosition(this.menuVecB);
     targetPos.z += 1.1;
 
-    const placeStraightBolt = (bolt: THREE.Mesh, muzzle: THREE.Object3D, pulsePhase: number) => {
+    const placeStraightBolt = (bolt: THREE.Mesh, muzzle: THREE.Object3D, lateralOffset: number, pulsePhase: number) => {
       const from = muzzle.getWorldPosition(this.menuVecA);
-      this.menuVecDir.subVectors(targetPos, from);
+      const aimX = THREE.MathUtils.clamp(targetPos.x + lateralOffset, from.x - 1.15, from.x + 1.15);
+      const aimY = THREE.MathUtils.clamp(targetPos.y, from.y + 0.4, from.y + 1.8);
+      this.menuVecDir.set(aimX - from.x, aimY - from.y, targetPos.z - from.z);
       const dist = this.menuVecDir.length();
       bolt.position.copy(from).addScaledVector(this.menuVecDir, 0.5);
       this.menuVecDir.normalize();
@@ -936,8 +939,8 @@ export class WorldScene {
       (bolt.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(elapsed * 16 + pulsePhase));
     };
 
-    placeStraightBolt(this.menuBoltL, this.menuMuzzleL, 0);
-    placeStraightBolt(this.menuBoltR, this.menuMuzzleR, Math.PI * 0.65);
+    placeStraightBolt(this.menuBoltL, this.menuMuzzleL, -1.05, 0);
+    placeStraightBolt(this.menuBoltR, this.menuMuzzleR, 1.05, Math.PI * 0.65);
 
     this.menuImpact.position.copy(targetPos);
     const impScale = 0.7 + 0.55 * Math.abs(Math.sin(elapsed * 18));
