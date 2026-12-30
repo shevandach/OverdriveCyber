@@ -15,6 +15,14 @@ class SoundEngine {
   private overdriveLoading = false;
   private laserBuffer: AudioBuffer | null = null;
   private laserLoading = false;
+  private voiceBuffers = new Map<string, AudioBuffer>();
+  private voiceLoading = false;
+  private activeVoiceSource: AudioBufferSourceNode | null = null;
+
+  private readonly voiceMap: Record<string, string> = {
+    'Arc 1: Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
+    'Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
+  };
 
   public init(): void {
     if (this.ctx) {
@@ -41,6 +49,28 @@ class SoundEngine {
 
     void this.loadOverdriveAudio();
     void this.loadLaserAudio();
+    void this.loadVoiceLines();
+  }
+
+  private async loadVoiceLines(): Promise<void> {
+    if (!this.ctx || this.voiceLoading) return;
+    this.voiceLoading = true;
+    const uniqueUrls = Array.from(new Set(Object.values(this.voiceMap)));
+    try {
+      await Promise.all(
+        uniqueUrls.map(async (url) => {
+          if (!this.ctx || this.voiceBuffers.has(url)) return;
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const arr = await res.arrayBuffer();
+          this.voiceBuffers.set(url, await this.ctx.decodeAudioData(arr));
+        })
+      );
+    } catch {
+      // Fallback to browser TTS if custom voice lines fail to load
+    } finally {
+      this.voiceLoading = false;
+    }
   }
 
   private async loadOverdriveAudio(): Promise<void> {
@@ -411,6 +441,31 @@ class SoundEngine {
 
   public speakWarning(message: string): void {
     if (this.muted) return;
+    const voiceUrl = this.voiceMap[message];
+    const buffer = voiceUrl ? this.voiceBuffers.get(voiceUrl) : undefined;
+    if (buffer && this.ctx && this.sfxGain) {
+      try {
+        if (this.activeVoiceSource) {
+          this.activeVoiceSource.stop();
+          this.activeVoiceSource = null;
+        }
+        window.speechSynthesis?.cancel();
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 1.05;
+        src.connect(gain);
+        gain.connect(this.sfxGain);
+        src.onended = () => {
+          if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+        };
+        this.activeVoiceSource = src;
+        src.start(this.ctx.currentTime);
+        return;
+      } catch {
+        // Fallback to browser TTS below
+      }
+    }
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
