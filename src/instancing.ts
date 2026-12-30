@@ -188,6 +188,8 @@ export class CybercityInstancing {
         item.z += speed * dt;
         if (item.z > wrapZ) {
           item.z -= this.scrollLength;
+        } else if (item.z < wrapZ - this.scrollLength) {
+          item.z += this.scrollLength;
         }
         this.applyMatrix(mesh, i, item);
       }

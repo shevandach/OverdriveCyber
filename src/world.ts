@@ -143,6 +143,7 @@ export class WorldScene {
   private smoothBankZ = 0;
   private smoothPitchX = 0;
   private smoothAimSwayX = 0;
+  private flowDir = 1; // +1 forward, -1 flying backward shooting pursuing enemies
   private muzzleLightL: THREE.PointLight;
   private muzzleLightR: THREE.PointLight;
 
@@ -1542,7 +1543,12 @@ export class WorldScene {
   public update(dt: number, elapsed: number): void {
     const cfg = getStageConfig(this.arcId, this.stageId);
     const speedMult = this.nitroTimer > 0 ? 2.1 : 1.0;
-    const speed = cfg.speed * speedMult;
+    const baseSpeed = cfg.speed * speedMult;
+
+    // Periodic dramatic reverse-pursuit mode on Stage 2 & Boss Stage 3 (fly backwards while shooting enemies behind!)
+    const wantReverse = !this.menuMode && (this.stageId === 2 || this.stageId === 3) && Math.sin(elapsed * 0.24) > 0.35;
+    this.flowDir = THREE.MathUtils.damp(this.flowDir, wantReverse ? -1 : 1, 2.2, dt);
+    const speed = baseSpeed * this.flowDir;
 
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
@@ -1550,21 +1556,33 @@ export class WorldScene {
     this.planarReflection.update(elapsed, this.scrollZ);
     const chunkLen = 30;
     const totalLen = this.trackChunks.length * chunkLen;
+    const curvePhase = elapsed * 0.16;
+    const curveAmp = this.stageId === 3 ? 2.2 : this.stageId === 4 ? 1.4 : 4.2;
 
     for (const chunk of this.trackChunks) {
       chunk.position.z += speed * dt;
       if (chunk.position.z > chunkLen) {
         chunk.position.z -= totalLen;
+      } else if (chunk.position.z < chunkLen - totalLen) {
+        chunk.position.z += totalLen;
       }
+      // Winding highway bends (tikungan) smoothly curving into the distance
+      const z = chunk.position.z;
+      const anchor = THREE.MathUtils.clamp(-z / 45, 0, 1);
+      const curveX = Math.sin(z * 0.018 + curvePhase) * curveAmp * anchor;
+      const curveSlope = Math.cos(z * 0.018 + curvePhase) * curveAmp * 0.018 * anchor;
+      chunk.position.x = curveX;
+      chunk.rotation.y = Math.atan(curveSlope);
     }
 
-    // Traffic streaks visible in cybercity outdoor stages
+    // Traffic streaks visible in cybercity outdoor stages (also reverse smoothly!)
     const showTraffic = this.arcId === 'cybercity' && this.stageId !== 3;
     for (const st of this.trafficStreaks) {
       st.visible = showTraffic;
       if (showTraffic) {
         st.position.z += speed * 1.65 * dt;
         if (st.position.z > 12) st.position.z = -220;
+        else if (st.position.z < -220) st.position.z = 12;
       }
     }
 
@@ -1655,8 +1673,12 @@ export class WorldScene {
     const railZ = Math.sin(elapsed * 0.32) * (this.stageId === 2 ? 0.65 : 0.48) + nitroPullZ;
     const bobY = Math.sin(elapsed * 6.5) * 0.032 + this.jumpOffsetY;
 
+    // Subtle cinematic roll kick during the 180° forward <-> reverse-pursuit transition
+    const flipRoll = (1 - Math.abs(this.flowDir)) * 0.28;
+    const roadTurnYaw = Math.sin(curvePhase) * 0.045;
+
     this.smoothAimSwayX = THREE.MathUtils.damp(this.smoothAimSwayX, avgAimX * 0.58, 6, dt);
-    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -railVelX * 0.058 - avgAimX * 0.095, 5, dt);
+    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -railVelX * 0.058 - avgAimX * 0.095 + flipRoll, 5, dt);
     this.smoothPitchX = THREE.MathUtils.damp(this.smoothPitchX, avgAimY * 0.05 + Math.cos(elapsed * 0.55) * 0.022, 5, dt);
 
     let sx = 0;
@@ -1672,15 +1694,15 @@ export class WorldScene {
     // Active flanking camera that always frames the combat lane/boss while leaning & pulling back dynamically
     const camX = railX + this.smoothAimSwayX * 0.65;
     const camY = 2.3 + railY + bobY;
-    const camZ = railZ;
+    const camZ = railZ + (this.flowDir < 0 ? Math.abs(this.flowDir) * 0.45 : 0);
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
-    this.camera.lookAt(railX * 0.25 + this.smoothAimSwayX * 1.4, 2.3 + railY * 0.4 + avgAimY * 1.6, focusZ);
+    this.camera.lookAt(railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24, 2.3 + railY * 0.4 + avgAimY * 1.6, focusZ);
     this.camera.rotation.z += this.smoothBankZ * 0.45;
 
     // Cockpit follows the rail turn with slight parallax lag & stronger lean/pitch
     this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
-    this.valkyrieGroup.rotation.set(this.smoothPitchX, -railX * 0.042 - avgAimX * 0.075, this.smoothBankZ * 1.15);
+    this.valkyrieGroup.rotation.set(this.smoothPitchX, -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw, this.smoothBankZ * 1.15);
 
     if (this.hiveTower) {
       this.hiveTower.children[1].rotation.z += dt * 1.4;
