@@ -144,8 +144,10 @@ export class WorldScene {
   private smoothPitchX = 0;
   private smoothAimSwayX = 0;
   private stageElapsed = 0;
-  private rearChaseBlend = 0; // 0 = front view, 1 = facing rear shooting pursuing enemies (15s–25s of Stage 1 & 2)
-  private rearWhipImpulse = 0;
+  private rearChaseActive = false;
+  private rearWhipAnim = -1; // -1 = idle, 0..1 = actual 0.85s 180° horizontal whip-pan spin
+  private rearWhipDir = 1; // +1 turning to rear, -1 returning to front
+  private rearFlowDir = 1; // +1 forward view, -1 rear-pursuit view (flips right at 90° mid-whip!)
   private muzzleLightL: THREE.PointLight;
   private muzzleLightR: THREE.PointLight;
 
@@ -1026,8 +1028,9 @@ export class WorldScene {
     this.stageId = stageId;
     this.arcId = arcId;
     this.stageElapsed = 0;
-    this.rearChaseBlend = 0;
-    this.rearWhipImpulse = 0;
+    this.rearChaseActive = false;
+    this.rearWhipAnim = -1;
+    this.rearFlowDir = 1;
     const cfg = getStageConfig(arcId, stageId);
     const arc = ARCS[arcId];
     this.scene.background = new THREE.Color(cfg.fogColor);
@@ -1549,21 +1552,43 @@ export class WorldScene {
     const cfg = getStageConfig(this.arcId, this.stageId);
     const speedMult = this.nitroTimer > 0 ? 2.1 : 1.0;
 
-    // Stage 1 & 2 rear-pursuit sequence (15s -> 25s): ship keeps flying forward, turret/camera whips 180° to face chasing enemies!
+    // Stage 1 & 2 rear-pursuit sequence (15s -> 25s): ACTUAL 0.85s 180° whip-pan spin!
     // NEVER triggers on Stage 3 (Boss) or Stage 4!
     let wantRearChase = false;
     if (!this.menuMode && (this.stageId === 1 || this.stageId === 2)) {
       this.stageElapsed += dt;
       wantRearChase = this.stageElapsed >= 15.0 && this.stageElapsed < 25.0;
     }
-    const prevBlend = this.rearChaseBlend;
-    this.rearChaseBlend = THREE.MathUtils.damp(this.rearChaseBlend, wantRearChase ? 1 : 0, 3.8, dt);
-    const blendVel = (this.rearChaseBlend - prevBlend) / Math.max(0.001, dt);
-    this.rearWhipImpulse = THREE.MathUtils.damp(this.rearWhipImpulse, blendVel, 8, dt);
+    if (wantRearChase !== this.rearChaseActive && this.rearWhipAnim < 0) {
+      this.rearChaseActive = wantRearChase;
+      this.rearWhipDir = wantRearChase ? 1 : -1;
+      this.rearWhipAnim = 0;
+    }
+
+    let whipYaw = 0;
+    let whipEnv = 0;
+    if (this.rearWhipAnim >= 0) {
+      this.rearWhipAnim += dt / 0.85;
+      if (this.rearWhipAnim >= 1) {
+        this.rearWhipAnim = -1;
+        this.rearFlowDir = this.rearChaseActive ? -1 : 1;
+      } else {
+        const u = this.rearWhipAnim;
+        whipEnv = Math.sin(u * Math.PI); // 0 -> 1 -> 0
+        // Flip road direction right at mid-whip (when camera looks straight sideways past the city!)
+        if (u >= 0.5) {
+          this.rearFlowDir = this.rearChaseActive ? -1 : 1;
+        }
+        // First half: swing 0 -> +90° (sideways); second half: swing -90° -> 0° settling onto the new view!
+        const side = this.rearWhipDir;
+        whipYaw = u < 0.5
+          ? side * (u * 2) * (Math.PI * 0.52)
+          : side * ((u - 1) * 2) * (Math.PI * 0.52);
+      }
+    }
 
     // Road flows toward camera when looking forward (+1), and RUSHES AWAY when looking backward (-1)
-    const flowDir = 1 - 2 * this.rearChaseBlend; // +1 -> -1
-    const speed = cfg.speed * speedMult * flowDir;
+    const speed = cfg.speed * speedMult * this.rearFlowDir;
 
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
@@ -1688,12 +1713,15 @@ export class WorldScene {
     const railZ = Math.sin(elapsed * 0.32) * (this.stageId === 2 ? 0.65 : 0.48) + nitroPullZ;
     const bobY = Math.sin(elapsed * 6.5) * 0.032 + this.jumpOffsetY;
 
-    // Cinematic 180° whip-pan swing right as camera switches between front & rear-pursuit view!
-    const whipAmt = THREE.MathUtils.clamp(this.rearWhipImpulse * 0.42, -0.85, 0.85);
     const roadTurnYaw = Math.sin(curvePhase) * 0.045;
 
     this.smoothAimSwayX = THREE.MathUtils.damp(this.smoothAimSwayX, avgAimX * 0.58, 6, dt);
-    this.smoothBankZ = THREE.MathUtils.damp(this.smoothBankZ, -railVelX * 0.058 - avgAimX * 0.095 + whipAmt * 0.28, 5, dt);
+    this.smoothBankZ = THREE.MathUtils.damp(
+      this.smoothBankZ,
+      -railVelX * 0.058 - avgAimX * 0.095 + whipEnv * this.rearWhipDir * 0.22,
+      5,
+      dt
+    );
     this.smoothPitchX = THREE.MathUtils.damp(this.smoothPitchX, avgAimY * 0.05 + Math.cos(elapsed * 0.55) * 0.022, 5, dt);
 
     let sx = 0;
@@ -1706,21 +1734,22 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Pull back slightly & widen FOV slightly during whip/rear-chase so the tail-chase reads super clearly
-    const chasePullZ = this.rearChaseBlend * 1.15;
-    const camX = railX + this.smoothAimSwayX * 0.65 + whipAmt * 2.4;
-    const camY = 2.3 + railY + bobY + this.rearChaseBlend * 0.35;
-    const camZ = railZ + chasePullZ;
+    const rearPull = this.rearFlowDir < 0 ? 1 : 0;
+    const camX = railX + this.smoothAimSwayX * 0.65;
+    const camY = 2.3 + railY + bobY + rearPull * 0.35;
+    const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
-      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24 - whipAmt * 6.5,
+      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
       2.3 + railY * 0.4 + avgAimY * 1.6,
       focusZ
     );
+    // Real 90° -> -90° whip-pan yaw swing past the cockpit & buildings!
+    this.camera.rotation.y += whipYaw;
     this.camera.rotation.z += this.smoothBankZ * 0.45;
-    if (Math.abs(whipAmt) > 0.05) {
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 76, dt * 8);
+    if (whipEnv > 0.01) {
+      this.camera.fov = 65 + whipEnv * 16;
       this.camera.updateProjectionMatrix();
     }
 
@@ -1740,8 +1769,9 @@ export class WorldScene {
 
   public resetCamera(): void {
     this.setMenuMode(false);
-    this.rearChaseBlend = 0;
-    this.rearWhipImpulse = 0;
+    this.rearChaseActive = false;
+    this.rearWhipAnim = -1;
+    this.rearFlowDir = 1;
     this.stageElapsed = 0;
     this.camera.position.set(0, 2.3, 0);
     this.camera.rotation.set(0, 0, 0);
