@@ -16,7 +16,7 @@ class SoundEngine {
   private laserBuffer: AudioBuffer | null = null;
   private laserLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
-  private voiceLoading = false;
+  private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
 
   private readonly voiceMap: Record<string, string> = {
@@ -53,24 +53,34 @@ class SoundEngine {
     void this.loadVoiceLines();
   }
 
-  private async loadVoiceLines(): Promise<void> {
-    if (!this.ctx || this.voiceLoading) return;
-    this.voiceLoading = true;
+  private loadVoiceUrl(url: string): Promise<AudioBuffer | null> {
+    if (!this.ctx) return Promise.resolve(null);
+    const cached = this.voiceBuffers.get(url);
+    if (cached) return Promise.resolve(cached);
+    const existing = this.voicePromises.get(url);
+    if (existing) return existing;
+
+    const p = (async () => {
+      try {
+        if (!this.ctx) return null;
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const arr = await res.arrayBuffer();
+        const buf = await this.ctx.decodeAudioData(arr);
+        this.voiceBuffers.set(url, buf);
+        return buf;
+      } catch {
+        return null;
+      }
+    })();
+    this.voicePromises.set(url, p);
+    return p;
+  }
+
+  private loadVoiceLines(): void {
     const uniqueUrls = Array.from(new Set(Object.values(this.voiceMap)));
-    try {
-      await Promise.all(
-        uniqueUrls.map(async (url) => {
-          if (!this.ctx || this.voiceBuffers.has(url)) return;
-          const res = await fetch(url);
-          if (!res.ok) return;
-          const arr = await res.arrayBuffer();
-          this.voiceBuffers.set(url, await this.ctx.decodeAudioData(arr));
-        })
-      );
-    } catch {
-      // Fallback to browser TTS if custom voice lines fail to load
-    } finally {
-      this.voiceLoading = false;
+    for (const url of uniqueUrls) {
+      void this.loadVoiceUrl(url);
     }
   }
 
@@ -440,33 +450,54 @@ class SoundEngine {
     });
   }
 
+  private playVoiceBuffer(buffer: AudioBuffer): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // ignore already stopped source
+      }
+      this.activeVoiceSource = null;
+    }
+    window.speechSynthesis?.cancel();
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 1.05;
+    src.connect(gain);
+    gain.connect(this.sfxGain);
+    src.onended = () => {
+      if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+    };
+    this.activeVoiceSource = src;
+    src.start(this.ctx.currentTime);
+  }
+
   public speakWarning(message: string): void {
     if (this.muted) return;
     const voiceUrl = this.voiceMap[message];
-    const buffer = voiceUrl ? this.voiceBuffers.get(voiceUrl) : undefined;
-    if (buffer && this.ctx && this.sfxGain) {
-      try {
-        if (this.activeVoiceSource) {
-          this.activeVoiceSource.stop();
-          this.activeVoiceSource = null;
-        }
-        window.speechSynthesis?.cancel();
-        const src = this.ctx.createBufferSource();
-        src.buffer = buffer;
-        const gain = this.ctx.createGain();
-        gain.gain.value = 1.05;
-        src.connect(gain);
-        gain.connect(this.sfxGain);
-        src.onended = () => {
-          if (this.activeVoiceSource === src) this.activeVoiceSource = null;
-        };
-        this.activeVoiceSource = src;
-        src.start(this.ctx.currentTime);
+    if (voiceUrl && this.ctx && this.sfxGain) {
+      const ready = this.voiceBuffers.get(voiceUrl);
+      if (ready) {
+        this.playVoiceBuffer(ready);
         return;
-      } catch {
-        // Fallback to browser TTS below
       }
+      // Wait for the WAV to finish decoding on first click instead of falling back immediately to browser TTS
+      void this.loadVoiceUrl(voiceUrl).then((buf) => {
+        if (buf && !this.muted) {
+          this.playVoiceBuffer(buf);
+        } else {
+          this.speakTts(message);
+        }
+      });
+      return;
     }
+    this.speakTts(message);
+  }
+
+  private speakTts(message: string): void {
+    if (this.muted) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
