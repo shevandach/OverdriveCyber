@@ -72,7 +72,7 @@ async function synthLine(filename, text) {
     },
     body: JSON.stringify({
       model: MODEL,
-      input: `${STYLE}\n\nSpeak verbatim:\n${text}`,
+      input: text,
       response_modalities: ['audio'],
       generation_config: {
         speech_config: [{ voice: VOICE, language: 'en-US' }],
