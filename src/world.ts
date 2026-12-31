@@ -1613,6 +1613,11 @@ export class WorldScene {
     const curvePhase = elapsed * 0.16;
     const curveAmp = this.stageId === 3 ? 2.0 : this.stageId === 4 ? 1.4 : this.stageId === 2 ? 2.4 : 3.2;
 
+    const curveAt = (zz: number) => {
+      const a = THREE.MathUtils.clamp(-zz / 60, 0, 1);
+      return Math.sin(zz * 0.016 + curvePhase) * curveAmp * a;
+    };
+
     for (const chunk of this.trackChunks) {
       chunk.position.z += speed * dt;
       if (chunk.position.z > chunkLen) {
@@ -1620,13 +1625,12 @@ export class WorldScene {
       } else if (chunk.position.z < chunkLen - totalLen) {
         chunk.position.z += totalLen;
       }
-      // Winding highway bends (tikungan) smoothly curving into the distance
+      // Exact endpoint-matched curve tangent so adjacent road rails meet seamlessly with ZERO breaks!
       const z = chunk.position.z;
-      const anchor = THREE.MathUtils.clamp(-z / 45, 0, 1);
-      const curveX = Math.sin(z * 0.018 + curvePhase) * curveAmp * anchor;
-      const curveSlope = Math.cos(z * 0.018 + curvePhase) * curveAmp * 0.018 * anchor;
-      chunk.position.x = curveX;
-      chunk.rotation.y = Math.atan(curveSlope);
+      const xBack = curveAt(z + chunkLen * 0.5);
+      const xFront = curveAt(z - chunkLen * 0.5);
+      chunk.position.x = (xBack + xFront) * 0.5;
+      chunk.rotation.y = Math.atan2(xBack - xFront, chunkLen);
     }
 
     // Traffic streaks visible in cybercity outdoor stages (two-way wrap for rear-pursuit!)
