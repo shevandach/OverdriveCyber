@@ -510,9 +510,14 @@ export class NeonOverdriveGame {
     this.blackoutProgress = 0;
     this.blackoutKeyLabel.textContent = choice.label;
     this.blackoutBarFill.style.width = '0%';
+    this.blackoutOverlay.classList.toggle('sandstorm', this.activeArc === 'desert');
     this.blackoutOverlay.classList.remove('hidden');
     sound.playQteAlert();
-    sound.speakWarning(`Vision obstructed. Spam ${choice.label} to clear.`);
+    sound.speakWarning(
+      this.activeArc === 'desert'
+        ? `Sandstorm detected. Spam ${choice.label} to clear.`
+        : `Vision obstructed. Spam ${choice.label} to clear.`
+    );
   }
 
   private advanceBlackoutClear(): void {
@@ -947,20 +952,20 @@ export class NeonOverdriveGame {
             this.autoTurretCooldown = 0.08;
             this.world.setAutoTurretActive(true);
 
-            // In Cybercity: Mini EMP shockwave triggers automatically at 3/3 charges!
-            if (this.activeArc === 'cybercity') {
+            // In Cybercity & Desert: Mini EMP shockwave triggers automatically at 3/3 charges!
+            if (this.activeArc === 'cybercity' || this.activeArc === 'desert') {
               this.miniEmpCharges = Math.min(3, this.miniEmpCharges + 1);
               if (this.miniEmpCharges >= 3) {
                 this.miniEmpCharges = 0;
                 this.enemies.clearAllNonBoss(true);
-                this.world.triggerMiniEmpWave();
+                this.world.triggerMiniEmpWave(this.activeArc === 'desert' ? 0xf59e0b : 0x00f3ff);
                 this.world.triggerShake(0.62);
-                this.hud.flashFx('nitro', 460);
+                this.hud.flashFx(this.activeArc === 'desert' ? 'shock' : 'nitro', 460);
                 sound.playOverdrive('emp');
                 this.showPickupToast('MINI EMP 3/3! GELOMBANG KEJUT AKTIF!', true);
                 sound.speakWarning('Mini EMP charged. Detonating.');
               } else {
-                this.hud.flashFx('nitro', 220);
+                this.hud.flashFx(this.activeArc === 'desert' ? 'shock' : 'nitro', 220);
                 this.showPickupToast(`MINI EMP ${this.miniEmpCharges}/3 + AUTO-LASER (12s)!`, true);
                 sound.speakWarning(`Mini EMP charge ${this.miniEmpCharges} of 3. Auto laser online.`);
               }

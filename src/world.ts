@@ -1056,15 +1056,18 @@ export class WorldScene {
       arcId === 'desert' ? 0xfff0cc : arcId === 'glacier' ? 0xf2f8ff : arcId === 'jungle' ? 0xf0f7e6 : 0xa8f2ff
     );
     this.dirLight.intensity = arcId === 'cybercity' ? 1.9 : 1.65;
-    // Keep neon bloom, PMREM env, GPU instancing, volumetric shafts & planar reflection strictly in Cybercity!
+    // Keep neon bloom & planar reflection strictly in Cybercity; Desert gets warm golden-hour grading!
     const isCyber = arcId === 'cybercity';
+    const isDesert = arcId === 'desert';
     this.bloomPass.strength = isCyber ? RENDER_CONFIG.bloom.cyberStrength : RENDER_CONFIG.bloom.naturalStrength;
     this.bloomPass.threshold = isCyber ? RENDER_CONFIG.bloom.cyberThreshold : 0.92;
     this.colorGradingPass.uniforms.uStrength.value = isCyber
       ? RENDER_CONFIG.colorGrading.cyberStrength
+      : isDesert
+      ? 0.42
       : RENDER_CONFIG.colorGrading.naturalStrength;
     this.scene.environment = isCyber ? this.cyberEnvMap : null;
-    this.instancing.setVisible(isCyber && stageId !== 3);
+    this.instancing.setVisible((isCyber && stageId !== 3) || isDesert);
     this.volumetric.setVisible(isCyber);
     this.volumetric.setEmergencyMode(stageId === 3);
     // Keep planar reflection off in dark Stage 3 tunnel to double GPU headroom during boss fights
@@ -1530,12 +1533,14 @@ export class WorldScene {
     this.shockTimer = 3.0;
   }
 
-  public triggerMiniEmpWave(): void {
+  public triggerMiniEmpWave(colorHex = 0x00f3ff): void {
     this.miniEmpTimer = 1.05;
     this.miniEmpWave.visible = true;
     this.miniEmpWave.scale.setScalar(1.0);
     this.miniEmpWave.position.set(0, 2.2, -3.5);
-    (this.miniEmpWave.material as THREE.MeshBasicMaterial).opacity = 0.92;
+    const mat = this.miniEmpWave.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(colorHex);
+    mat.opacity = 0.92;
   }
 
   public triggerJump(): void {

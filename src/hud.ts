@@ -167,9 +167,11 @@ export class HudManager {
       this.empFill.style.width = `${ePct}%`;
     }
 
-    // Mini EMP 0/3 -> 3/3 battery meter (Cybercity)
-    this.miniEmpWrap.classList.toggle('hidden', arcId !== 'cybercity');
-    if (arcId === 'cybercity') {
+    // Mini EMP 0/3 -> 3/3 battery meter (Cybercity & Desert amber theme)
+    const showMiniEmp = arcId === 'cybercity' || arcId === 'desert';
+    this.miniEmpWrap.classList.toggle('hidden', !showMiniEmp);
+    this.miniEmpWrap.classList.toggle('desert', arcId === 'desert');
+    if (showMiniEmp) {
       const clamped = Math.max(0, Math.min(3, miniEmpCharges));
       this.miniEmpCount.textContent = `${clamped}/3`;
       this.miniEmpCells.forEach((cell, i) => cell.classList.toggle('filled', i < clamped));

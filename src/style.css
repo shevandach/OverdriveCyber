@@ -556,6 +556,46 @@ body,
   box-shadow: 0 0 10px rgba(0, 243, 255, 0.85);
 }
 
+/* Desert Golden-Amber Theme for Mini EMP & Sandstorm Blackout */
+.mini-emp-wrap.desert {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(34, 20, 8, 0.8);
+}
+
+.mini-emp-wrap.desert .mini-emp-label,
+.mini-emp-wrap.desert .mini-emp-count {
+  color: #fde68a;
+}
+
+.mini-emp-wrap.desert .emp-cell.filled {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  border-color: #fef3c7;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.8);
+}
+
+#blackout-overlay.sandstorm .blackout-smoke {
+  background:
+    radial-gradient(circle at center, rgba(92, 52, 18, 0.48) 0%, rgba(58, 30, 8, 0.92) 72%, rgba(32, 14, 4, 0.98) 100%),
+    repeating-linear-gradient(
+      12deg,
+      rgba(245, 158, 11, 0.14) 0px,
+      rgba(120, 62, 18, 0.22) 3px,
+      transparent 6px
+    );
+}
+
+#blackout-overlay.sandstorm .blackout-prompt {
+  background: rgba(36, 20, 8, 0.94);
+  border-color: #f59e0b;
+  box-shadow: 0 0 42px rgba(245, 158, 11, 0.55);
+}
+
+#blackout-overlay.sandstorm .bo-key-btn {
+  background: linear-gradient(160deg, #f59e0b, #b45309);
+  border-color: #fef08a;
+  box-shadow: 0 0 26px rgba(245, 158, 11, 0.75);
+}
+
 #emp-bar-fill {
   height: 100%;
   background: linear-gradient(90deg, #00f3ff, #00ff88);

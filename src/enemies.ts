@@ -980,18 +980,59 @@ export class EnemyManager {
       g.add(tailPivot);
       legs.push(tailPivot);
 
+      // Phase 2: Shootable Solar Energy Orb (Sparky-style charge for Dune-Scorpion)
+      const orbGroup = new THREE.Group();
+      const orbCore = new THREE.Mesh(
+        new THREE.SphereGeometry(2.0, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0x3b1704 })
+      );
+      orbCore.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+      orbGroup.add(orbCore);
+      this.hitMeshes.push(orbCore);
+      const orbShell = new THREE.Mesh(
+        new THREE.SphereGeometry(2.55, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: true, transparent: true, opacity: 0.8 })
+      );
+      orbShell.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+      orbGroup.add(orbShell);
+      this.hitMeshes.push(orbShell);
+      const orbRing = new THREE.Mesh(
+        new THREE.TorusGeometry(3.05, 0.16, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0xff6b00 })
+      );
+      orbRing.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+      orbGroup.add(orbRing);
+      this.hitMeshes.push(orbRing);
+      orbGroup.position.set(0, 0.4, 3.6);
+      orbGroup.scale.setScalar(0.01);
+      orbGroup.visible = false;
+      g.add(orbGroup);
+
+      // 3 Sequential Solar/Sparky Charge Coils around Dune-Scorpion's torso/tail
+      const sparkyCoils: THREE.Mesh[] = [];
+      for (let c = 0; c < 3; c++) {
+        const coil = new THREE.Mesh(
+          new THREE.TorusGeometry(2.1 - c * 0.15, 0.22, 8, 22),
+          new THREE.MeshBasicMaterial({ color: 0x452612 })
+        );
+        coil.position.set(0, 0.6 + c * 0.35, 1.8 - c * 1.9);
+        g.add(coil);
+        sparkyCoils.push(coil);
+      }
+
       const startPos = new THREE.Vector3(0, 3.2, -23);
       g.position.copy(startPos);
       this.scene.add(g);
 
+      const maxHp = isTwoPlayer ? 150 : 100;
       const scorpBoss: EnemyEntity = {
         id,
         kind: 'centipede-titan',
         bossStyle: 'dune-scorpion',
         group: g,
-        hp: 160,
-        maxHp: 160,
-        scoreValue: 6000,
+        hp: maxHp,
+        maxHp,
+        scoreValue: 8000,
         age: 0,
         latched: false,
         latchOffset: new THREE.Vector3(),
@@ -1001,7 +1042,19 @@ export class EnemyManager {
         hitFlash: 0,
         arms,
         legs,
-        petalOpen: 0, // 0 = stalking, 1 = stinger laser charging!
+        bossPhase: 1,
+        isTwoPlayer,
+        orbActive: false,
+        orbMesh: orbGroup,
+        sparkyCoils,
+        sparkyStage: 0,
+        orbHp: isTwoPlayer ? 28 : 16,
+        orbMaxHp: isTwoPlayer ? 28 : 16,
+        orbTimer: 0,
+        orbMaxTimer: 6.5,
+        orbCooldown: 1.6,
+        blackoutCooldown: 0.9,
+        petalOpen: 0,
         phaseTimer: 3.4,
       };
       this.enemies.push(scorpBoss);
@@ -1419,8 +1472,12 @@ export class EnemyManager {
 
     const pos = enemy.group.position.clone();
     if (enemy.hp <= 0) {
-      // === 3 FULL-REFILL HP BARS FOR CENTIPEDE TITAN ===
-      if (enemy.kind === 'centipede-titan' && enemy.bossStyle === 'serpent' && (enemy.bossPhase === 1 || enemy.bossPhase === 2)) {
+      // === 3 FULL-REFILL HP BARS FOR CENTIPEDE TITAN & DUNE-SCORPION ===
+      if (
+        enemy.kind === 'centipede-titan' &&
+        (enemy.bossStyle === 'serpent' || enemy.bossStyle === 'dune-scorpion') &&
+        (enemy.bossPhase === 1 || enemy.bossPhase === 2)
+      ) {
         const nextPhase: 2 | 3 = enemy.bossPhase === 1 ? 2 : 3;
         enemy.bossPhase = nextPhase;
         const nextMaxHp = enemy.isTwoPlayer ? (nextPhase === 2 ? 175 : 200) : nextPhase === 2 ? 120 : 140;
@@ -1923,19 +1980,72 @@ export class EnemyManager {
           }
         }
       } else if (e.kind === 'centipede-titan' && e.bossStyle === 'dune-scorpion') {
-        // === DUNE-SCORPION UNIQUE MECHANIC: Stalking Pincer Snap <-> Stinger Laser Charge ===
-        e.group.position.x = Math.sin(e.age * 1.1) * 5.0;
-        e.group.position.y = 3.0 + Math.abs(Math.sin(e.age * 2.4)) * 0.45;
-        e.group.position.z = -21 + Math.sin(e.age * 0.7) * 2.5;
-
-        e.phaseTimer = (e.phaseTimer ?? 3.4) - dt;
-        const charging = (e.petalOpen ?? 0) > 0.5;
-        let targetCharge = charging ? 1 : 0;
-        if (e.phaseTimer <= 0) {
-          targetCharge = charging ? 0 : 1;
-          e.phaseTimer = targetCharge === 1 ? 2.8 : 3.4;
+        // === DUNE-SCORPION: 3 FULL-REFILL BARS + SOLAR SPARKY COILS (P2) + SANDSTORM BLACKOUT (P3) ===
+        if (e.bossPhase === 2) {
+          if (!e.orbActive) {
+            e.orbCooldown = (e.orbCooldown ?? 2.0) - dt;
+            if (e.sparkyCoils) {
+              for (const coil of e.sparkyCoils) {
+                (coil.material as THREE.MeshBasicMaterial).color.setHex(0x452612);
+              }
+            }
+            e.sparkyStage = 0;
+            if (e.orbCooldown <= 0 && e.orbMesh) {
+              e.orbActive = true;
+              e.orbHp = e.orbMaxHp ?? 18;
+              e.orbTimer = e.orbMaxTimer ?? 6.5;
+              e.orbMesh.visible = true;
+              this.cb.onBijudamaStart?.();
+            }
+          } else if (e.orbMesh) {
+            e.orbTimer = (e.orbTimer ?? 0) - dt;
+            const chargeProgress = 1 - Math.max(0, e.orbTimer / (e.orbMaxTimer ?? 6.5));
+            const stage = chargeProgress >= 0.66 ? 3 : chargeProgress >= 0.33 ? 2 : 1;
+            e.sparkyStage = stage;
+            if (e.sparkyCoils) {
+              const coilColors = [0xfbbf24, 0xf97316, 0xff2a00];
+              for (let c = 0; c < e.sparkyCoils.length; c++) {
+                const mat = e.sparkyCoils[c].material as THREE.MeshBasicMaterial;
+                if (c < stage) {
+                  mat.color.setHex(Math.sin(e.age * (18 + stage * 8)) > -0.2 ? coilColors[c] : 0xfff3c4);
+                  e.sparkyCoils[c].scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
+                } else {
+                  mat.color.setHex(0x452612);
+                  e.sparkyCoils[c].scale.setScalar(1.0);
+                }
+              }
+            }
+            const s = 0.28 + chargeProgress * 1.3 + Math.sin(e.age * (18 + stage * 10)) * 0.07;
+            e.orbMesh.scale.setScalar(s);
+            e.orbMesh.rotation.y += dt * (2.5 + stage * 2.0);
+            e.orbMesh.rotation.x += dt * (1.8 + stage * 1.4);
+            if (e.orbTimer <= 0) {
+              e.orbActive = false;
+              e.orbMesh.visible = false;
+              e.sparkyStage = 0;
+              e.orbCooldown = 6.2;
+              if (e.sparkyCoils) {
+                for (const coil of e.sparkyCoils) {
+                  (coil.material as THREE.MeshBasicMaterial).color.setHex(0x452612);
+                }
+              }
+              this.cb.onBijudamaFailed?.(e.orbMesh.getWorldPosition(new THREE.Vector3()));
+            }
+          }
         }
-        e.petalOpen = THREE.MathUtils.lerp(e.petalOpen ?? 0, targetCharge, dt * 4.0);
+
+        if (e.bossPhase === 3) {
+          e.blackoutCooldown = (e.blackoutCooldown ?? 10.0) - dt;
+          if (e.blackoutCooldown <= 0) {
+            e.blackoutCooldown = 11.5;
+            this.cb.onBlackoutTrigger?.();
+          }
+        }
+
+        const swayAmp = e.orbActive ? 1.8 : 5.0;
+        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, Math.sin(e.age * 1.1) * swayAmp, dt * 3.5);
+        e.group.position.y = 3.0 + Math.abs(Math.sin(e.age * 2.4)) * (e.orbActive ? 0.2 : 0.45);
+        e.group.position.z = -21 + Math.sin(e.age * 0.7) * (e.orbActive ? 1.0 : 2.5);
 
         if (e.arms) {
           const snap = Math.sin(e.age * 7) * 0.25;
@@ -1943,17 +2053,13 @@ export class EnemyManager {
           e.arms[1].rotation.y = -snap;
         }
         if (e.legs && e.legs[0]) {
-          // Tail arches forward during laser charge!
-          e.legs[0].rotation.x = THREE.MathUtils.lerp(0.0, 0.55, e.petalOpen);
+          e.legs[0].rotation.x = THREE.MathUtils.lerp(0.0, 0.55, e.orbActive ? 0.9 : 0.15);
         }
 
-        e.attackTimer -= dt;
-        if (e.attackTimer <= 0) {
-          if (targetCharge === 1) {
-            e.attackTimer = 1.65;
-            this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(0, 3.8, 1.5)));
-          } else {
-            e.attackTimer = 2.4;
+        if (!e.orbActive) {
+          e.attackTimer -= dt;
+          if (e.attackTimer <= 0) {
+            e.attackTimer = e.bossPhase === 3 ? 1.75 : 2.3;
             this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(-2.4, 0.4, 1.8)));
             this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(2.4, 0.4, 1.8)));
           }
