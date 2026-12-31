@@ -28,6 +28,7 @@ export class NeonOverdriveGame {
   private phase: GamePhase = 'title';
   private activeArc: ArcId = 'cybercity';
   private pendingTwoPlayers = false;
+  private pendingOnlineStart = false;
   private stageId: StageId = 1;
   private stageTimer = 0;
   private spawnTimer = 0;
@@ -248,14 +249,21 @@ export class NeonOverdriveGame {
       titleScreen.classList.remove('hidden');
     });
 
-    const openArcSelect = (twoPlayers: boolean) => {
+    const openArcSelect = (twoPlayers: boolean, online = false) => {
       this.pendingTwoPlayers = twoPlayers;
+      this.pendingOnlineStart = online;
       modeScreen.classList.add('hidden');
+      roomScreen.classList.add('hidden');
       arcScreen.classList.remove('hidden');
     };
     const closeArcSelect = () => {
       arcScreen.classList.add('hidden');
-      modeScreen.classList.remove('hidden');
+      if (this.pendingOnlineStart) {
+        this.pendingOnlineStart = false;
+        roomScreen.classList.remove('hidden');
+      } else {
+        modeScreen.classList.remove('hidden');
+      }
     };
 
     document.getElementById('btn-start-1p')!.addEventListener('click', () => openArcSelect(false));
@@ -267,6 +275,15 @@ export class NeonOverdriveGame {
       card.addEventListener('click', () => {
         const arc = (card.dataset.arc as ArcId) || 'cybercity';
         arcScreen.classList.add('hidden');
+        if (this.pendingOnlineStart && this.net.role === 'host' && this.net.connected) {
+          this.pendingOnlineStart = false;
+          document.getElementById('screen-mode')!.classList.add('hidden');
+          document.getElementById('screen-title')!.classList.add('hidden');
+          this.net.send({ type: 'host_start', arcId: arc });
+          this.startGame(true, arc);
+          return;
+        }
+        this.pendingOnlineStart = false;
         this.startGame(this.pendingTwoPlayers, arc);
       });
     });
@@ -357,11 +374,7 @@ export class NeonOverdriveGame {
 
     btnStartOnline.addEventListener('click', () => {
       if (this.net.role === 'host' && this.net.connected) {
-        roomScreen.classList.add('hidden');
-        document.getElementById('screen-mode')!.classList.add('hidden');
-        document.getElementById('screen-title')!.classList.add('hidden');
-        this.net.send({ type: 'host_start', arcId: this.activeArc });
-        this.startGame(true, this.activeArc);
+        openArcSelect(true, true);
       }
     });
 
