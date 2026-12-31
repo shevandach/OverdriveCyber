@@ -12,6 +12,14 @@ export class HudManager {
   private empWrap = document.getElementById('emp-charge-wrap')!;
   private empPct = document.getElementById('emp-pct')!;
   private empFill = document.getElementById('emp-bar-fill')!;
+  private miniEmpWrap = document.getElementById('mini-emp-wrap')!;
+  private miniEmpCells = [
+    document.getElementById('mini-emp-c1')!,
+    document.getElementById('mini-emp-c2')!,
+    document.getElementById('mini-emp-c3')!,
+  ];
+  private miniEmpCount = document.getElementById('mini-emp-count')!;
+  private lastMiniEmpShown = -1;
 
   private bossWrap = document.getElementById('boss-bar-wrap')!;
   private bossName = document.getElementById('boss-name')!;
@@ -128,7 +136,8 @@ export class HudManager {
     arcId: ArcId = 'cybercity',
     bossPhase?: 1 | 2 | 3,
     orbState?: { active: boolean; hpRatio: number; timer: number; coilStage?: number },
-    shield = 0
+    shield = 0,
+    miniEmpCharges = 0
   ): void {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
@@ -156,6 +165,19 @@ export class HudManager {
       const ePct = Math.min(100, Math.round(empCharge));
       this.empPct.textContent = `${ePct}%`;
       this.empFill.style.width = `${ePct}%`;
+    }
+
+    // Mini EMP 0/3 -> 3/3 battery meter (Cybercity)
+    this.miniEmpWrap.classList.toggle('hidden', arcId !== 'cybercity');
+    if (arcId === 'cybercity') {
+      const clamped = Math.max(0, Math.min(3, miniEmpCharges));
+      this.miniEmpCount.textContent = `${clamped}/3`;
+      this.miniEmpCells.forEach((cell, i) => cell.classList.toggle('filled', i < clamped));
+      if (this.lastMiniEmpShown !== -1 && clamped !== this.lastMiniEmpShown) {
+        this.miniEmpWrap.classList.add('flash');
+        window.setTimeout(() => this.miniEmpWrap.classList.remove('flash'), 320);
+      }
+      this.lastMiniEmpShown = clamped;
     }
 
     // Boss HP bar + 3 full-refill bar pips

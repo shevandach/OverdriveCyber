@@ -37,6 +37,7 @@ export interface HostStatePacket {
   stageId: StageId;
   hull: number;
   empCharge: number;
+  miniEmpCharges?: number;
   bossHpRatio: number | null;
   bossPhase?: 1 | 2 | 3;
   orbState?: { active: boolean; hpRatio: number; timer: number; coilStage: number };

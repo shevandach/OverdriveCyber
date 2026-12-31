@@ -35,6 +35,7 @@ export class NeonOverdriveGame {
   private empCharge = 0;
   private hull = 100;
   private shield = 0;
+  private miniEmpCharges = 0;
   private shockShieldTimer = 0;
   private autoTurretTimer = 0;
   private autoTurretCooldown = 0;
@@ -473,6 +474,7 @@ export class NeonOverdriveGame {
 
     this.hull = 100;
     this.shield = 0;
+    this.miniEmpCharges = 0;
     this.empCharge = 0;
     this.shockShieldTimer = 0;
     this.qteSuccessCount = 0;
@@ -940,13 +942,34 @@ export class NeonOverdriveGame {
               sound.speakWarning('Hull repaired.');
             }
           } else {
-            this.enemies.clearAllNonBoss(true);
+            // Always keep center Auto-Laser helper untouched!
             this.autoTurretTimer = 12.0;
             this.autoTurretCooldown = 0.08;
             this.world.setAutoTurretActive(true);
-            this.hud.flashFx('nitro', 320);
-            this.showPickupToast('MINI EMP + AUTO-LASER AKTIF (12s)!', true);
-            sound.speakWarning('Mini EMP and auto laser online.');
+
+            // In Cybercity: Mini EMP shockwave triggers automatically at 3/3 charges!
+            if (this.activeArc === 'cybercity') {
+              this.miniEmpCharges = Math.min(3, this.miniEmpCharges + 1);
+              if (this.miniEmpCharges >= 3) {
+                this.miniEmpCharges = 0;
+                this.enemies.clearAllNonBoss(true);
+                this.world.triggerMiniEmpWave();
+                this.world.triggerShake(0.62);
+                this.hud.flashFx('nitro', 460);
+                sound.playOverdrive('emp');
+                this.showPickupToast('MINI EMP 3/3! GELOMBANG KEJUT AKTIF!', true);
+                sound.speakWarning('Mini EMP charged. Detonating.');
+              } else {
+                this.hud.flashFx('nitro', 220);
+                this.showPickupToast(`MINI EMP ${this.miniEmpCharges}/3 + AUTO-LASER (12s)!`, true);
+                sound.speakWarning(`Mini EMP charge ${this.miniEmpCharges} of 3. Auto laser online.`);
+              }
+            } else {
+              this.enemies.clearAllNonBoss(true);
+              this.hud.flashFx('nitro', 320);
+              this.showPickupToast('MINI EMP + AUTO-LASER AKTIF (12s)!', true);
+              sound.speakWarning('Mini EMP and auto laser online.');
+            }
           }
           p.score += 300;
         }
@@ -1256,6 +1279,9 @@ export class NeonOverdriveGame {
         }
         this.hull = pkt.hull;
         this.empCharge = pkt.empCharge;
+        if (typeof pkt.miniEmpCharges === 'number') {
+          this.miniEmpCharges = pkt.miniEmpCharges;
+        }
         this.p1.x = pkt.p1.x;
         this.p1.y = pkt.p1.y;
         this.p1.firing = pkt.p1.firing;
@@ -1594,7 +1620,8 @@ export class NeonOverdriveGame {
         this.activeArc,
         boss?.bossPhase,
         orbState,
-        this.shield
+        this.shield,
+        this.miniEmpCharges
       );
 
       // Host authoritative state broadcast (~18 Hz)
@@ -1609,6 +1636,7 @@ export class NeonOverdriveGame {
             stageId: this.stageId,
             hull: this.hull,
             empCharge: this.empCharge,
+            miniEmpCharges: this.miniEmpCharges,
             bossHpRatio: bossRatio,
             bossPhase: boss?.bossPhase,
             orbState: orbState

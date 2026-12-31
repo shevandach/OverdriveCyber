@@ -132,7 +132,9 @@ export class WorldScene {
   public topAutoTurret: THREE.Group;
   public shieldDome: THREE.Mesh;
   public empWave: THREE.Mesh;
+  public miniEmpWave: THREE.Mesh;
   public mysteryCore: THREE.Group;
+  private miniEmpTimer = 0;
 
   private gunLeftRecoil = 0;
   private gunRightRecoil = 0;
@@ -510,6 +512,19 @@ export class WorldScene {
     );
     this.empWave.position.set(0, 6, -18);
     this.scene.add(this.empWave);
+
+    // Expanding 3D Cyan/Blue Mini EMP Shockwave (triggered at 3/3 charges in Cybercity)
+    this.miniEmpWave = new THREE.Mesh(
+      new THREE.TorusGeometry(1.6, 0.28, 10, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0x00f3ff,
+        transparent: true,
+        opacity: 0,
+      })
+    );
+    this.miniEmpWave.position.set(0, 2.2, -3.5);
+    this.miniEmpWave.visible = false;
+    this.scene.add(this.miniEmpWave);
 
     // Mysterious Awakening Core / Sky Rift (Cybercity Part 2 Cliffhanger)
     this.mysteryCore = new THREE.Group();
@@ -1515,6 +1530,14 @@ export class WorldScene {
     this.shockTimer = 3.0;
   }
 
+  public triggerMiniEmpWave(): void {
+    this.miniEmpTimer = 1.05;
+    this.miniEmpWave.visible = true;
+    this.miniEmpWave.scale.setScalar(1.0);
+    this.miniEmpWave.position.set(0, 2.2, -3.5);
+    (this.miniEmpWave.material as THREE.MeshBasicMaterial).opacity = 0.92;
+  }
+
   public triggerJump(): void {
     this.jumpVelocity = 15;
   }
@@ -1707,6 +1730,18 @@ export class WorldScene {
       this.shieldDome.rotation.y += dt * 2.5;
     } else {
       (this.shieldDome.material as THREE.MeshBasicMaterial).opacity = 0;
+    }
+
+    // Expanding 3D Cyan Mini EMP Shockwave sweeping forward down the Cybercity street!
+    if (this.miniEmpTimer > 0) {
+      this.miniEmpTimer = Math.max(0, this.miniEmpTimer - dt);
+      const p = 1 - this.miniEmpTimer / 1.05;
+      this.miniEmpWave.scale.setScalar(1 + p * 18);
+      this.miniEmpWave.position.z = -3.5 - p * 48;
+      (this.miniEmpWave.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.92;
+      if (this.miniEmpTimer <= 0) {
+        this.miniEmpWave.visible = false;
+      }
     }
 
     if (this.jumpOffsetY > 0 || this.jumpVelocity !== 0) {

@@ -507,6 +507,55 @@ body,
   box-shadow: 0 0 14px rgba(255, 0, 60, 0.85);
 }
 
+/* 3-Charge Mini EMP Battery Meter (Cybercity) */
+.mini-emp-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  background: rgba(5, 14, 26, 0.78);
+  border: 1px solid rgba(0, 243, 255, 0.38);
+  border-radius: 5px;
+  padding: 4px 10px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.mini-emp-wrap.flash {
+  border-color: #62f2ff;
+  box-shadow: 0 0 18px rgba(0, 243, 255, 0.75);
+}
+
+.mini-emp-label,
+.mini-emp-count {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #8eeeff;
+}
+
+.mini-emp-cells {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+
+.emp-cell {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(0, 243, 255, 0.25);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.emp-cell.filled {
+  background: linear-gradient(90deg, #00f3ff, #60a5fa);
+  border-color: #a5f3fc;
+  box-shadow: 0 0 10px rgba(0, 243, 255, 0.85);
+}
+
 #emp-bar-fill {
   height: 100%;
   background: linear-gradient(90deg, #00f3ff, #00ff88);
