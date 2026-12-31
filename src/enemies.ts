@@ -78,6 +78,17 @@ export class EnemyManager {
   public enemies: EnemyEntity[] = [];
   public projectiles: EnemyProjectile[] = [];
   public powerups: PowerUpEntity[] = [];
+  private dyingEnemies: {
+    group: THREE.Group;
+    color: number;
+    timer: number;
+    maxTimer: number;
+    vel: THREE.Vector3;
+    rotVel: THREE.Vector3;
+    sparkTimer: number;
+  }[] = [];
+  public collapsingBoss: THREE.Group | null = null;
+  public collapsingBossSegs: THREE.Group[] = [];
   public hitMeshes: THREE.Object3D[] = [];
   private droneTemplate: THREE.Group | null = null;
   private spiderTemplate: THREE.Group | null = null;
@@ -1463,7 +1474,6 @@ export class EnemyManager {
     const enemy = this.enemies[idx];
     const pos = enemy.group.position.clone();
     this.unregisterObjectMeshes(enemy.group);
-    this.scene.remove(enemy.group);
     this.enemies.splice(idx, 1);
 
     const color =
@@ -1475,8 +1485,55 @@ export class EnemyManager {
         ? 0x00ff88
         : 0xff003c;
     const isBoss = enemy.kind === 'centipede-titan';
-    this.cb.onSpawnExplosion(pos, color, isBoss ? 48 : 18, isBoss ? 2.2 : 1.05);
+
+    if (isBoss) {
+      // Keep boss mesh alive for dramatic collapsing boss-defeat cutscene!
+      if (this.collapsingBoss) {
+        this.scene.remove(this.collapsingBoss);
+      }
+      this.collapsingBoss = enemy.group;
+      this.collapsingBossSegs = enemy.segments ?? [];
+      this.cb.onSpawnExplosion(pos, color, 26, 1.8);
+    } else {
+      // Malfunctioning tumbling robot crash animation before final burst
+      this.cb.onSpawnExplosion(pos, color, 10, 0.75);
+      this.dyingEnemies.push({
+        group: enemy.group,
+        color,
+        timer: 0,
+        maxTimer: 0.78,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 7.5, 2.8 + Math.random() * 2.5, (Math.random() - 0.5) * 4.0),
+        rotVel: new THREE.Vector3(
+          (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 5),
+          (Math.random() - 0.5) * 9,
+          (Math.random() < 0.5 ? -1 : 1) * (7 + Math.random() * 5)
+        ),
+        sparkTimer: 0.08,
+      });
+    }
     this.cb.onEnemyDestroyed(enemy);
+  }
+
+  public clearCollapsingBoss(): void {
+    if (this.collapsingBoss) {
+      this.scene.remove(this.collapsingBoss);
+      this.collapsingBoss = null;
+      this.collapsingBossSegs = [];
+    }
+  }
+
+  public updateBossCollapse(t: number, dt: number): void {
+    if (!this.collapsingBoss) return;
+    // Shudder, tilt heavily & plunge downward as internal reactors rupture
+    this.collapsingBoss.position.y -= dt * (0.4 + t * 2.1);
+    this.collapsingBoss.position.x += Math.sin(t * 58) * (0.12 + t * 0.22);
+    this.collapsingBoss.rotation.z = THREE.MathUtils.lerp(this.collapsingBoss.rotation.z, 0.55, dt * 1.8);
+    this.collapsingBoss.rotation.x = THREE.MathUtils.lerp(this.collapsingBoss.rotation.x, 0.35, dt * 1.5);
+    for (let s = 0; s < this.collapsingBossSegs.length; s++) {
+      const seg = this.collapsingBossSegs[s];
+      seg.rotation.z += Math.sin(t * 42 + s) * 0.06;
+      seg.position.y -= dt * (0.2 + s * 0.14);
+    }
   }
 
   public clearAllNonBoss(shockWave = false): void {
@@ -1583,6 +1640,11 @@ export class EnemyManager {
       this.scene.remove(pu.group);
     }
     this.powerups = [];
+    for (const d of this.dyingEnemies) {
+      this.scene.remove(d.group);
+    }
+    this.dyingEnemies = [];
+    this.clearCollapsingBoss();
   }
 
   public getBoss(): EnemyEntity | undefined {
@@ -1715,6 +1777,32 @@ export class EnemyManager {
   }
 
   public update(dt: number, shockShieldActive: boolean): void {
+    // Animate tumbling malfunctioning robots crashing before final burst
+    for (let i = this.dyingEnemies.length - 1; i >= 0; i--) {
+      const d = this.dyingEnemies[i];
+      d.timer += dt;
+      d.vel.y -= 24 * dt; // gravity crash down
+      d.group.position.addScaledVector(d.vel, dt);
+      d.group.rotation.x += d.rotVel.x * dt;
+      d.group.rotation.y += d.rotVel.y * dt;
+      d.group.rotation.z += d.rotVel.z * dt;
+      d.sparkTimer -= dt;
+      if (d.sparkTimer <= 0) {
+        d.sparkTimer = 0.14;
+        this.cb.onSpawnExplosion(d.group.position.clone(), Math.random() < 0.5 ? 0xff6b00 : d.color, 5, 0.55);
+      }
+      const p = d.timer / d.maxTimer;
+      if (p > 0.65) {
+        const s = Math.max(0.05, 1 - (p - 0.65) / 0.35);
+        d.group.scale.setScalar(s);
+      }
+      if (d.timer >= d.maxTimer) {
+        this.cb.onSpawnExplosion(d.group.position.clone(), d.color, 18, 1.1);
+        this.scene.remove(d.group);
+        this.dyingEnemies.splice(i, 1);
+      }
+    }
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       e.age += dt;

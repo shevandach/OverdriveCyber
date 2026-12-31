@@ -1808,7 +1808,7 @@ export class WorldScene {
   }
 
   public updateCutscene(
-    mode: 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4',
+    mode: 'intro' | 'boss-intro' | 'boss-defeat' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4',
     t: number,
     dt: number,
     elapsed: number
@@ -1933,6 +1933,45 @@ export class WorldScene {
         this.camera.lookAt(0, THREE.MathUtils.lerp(4.0, 2.3, ease), -28);
         this.camera.fov = THREE.MathUtils.lerp(54, 65, ease);
         this.emergencyLight.intensity = THREE.MathUtils.lerp(6.0, 3.8, ease);
+      }
+      this.camera.updateProjectionMatrix();
+    } else if (mode === 'boss-defeat') {
+      // Dramatic boss defeat & chain-explosion death cutscene
+      this.valkyrieGroup.visible = false;
+      if (t < 0.35) {
+        const a = t / 0.35;
+        const ease = 1 - Math.pow(1 - a, 3);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(0, -8.5, ease),
+          THREE.MathUtils.lerp(2.4, 3.8, ease),
+          THREE.MathUtils.lerp(-2.0, -7.0, ease)
+        );
+        this.camera.lookAt(0, 3.4, -29);
+        this.camera.fov = THREE.MathUtils.lerp(65, 68, ease);
+        this.emergencyLight.intensity = 6.0 + Math.sin(elapsed * 26) * 4.0;
+      } else if (t < 0.78) {
+        const b = (t - 0.35) / 0.43;
+        const ease = b * b * (3 - 2 * b);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(-8.5, 9.2, ease),
+          THREE.MathUtils.lerp(3.8, 5.8, ease),
+          THREE.MathUtils.lerp(-7.0, -5.5, ease)
+        );
+        this.camera.lookAt(0, 2.8, -30);
+        this.camera.rotation.z += Math.sin(b * Math.PI) * 0.08;
+        this.camera.fov = THREE.MathUtils.lerp(68, 62, ease);
+        this.emergencyLight.intensity = 8.0 + Math.sin(elapsed * 38) * 5.0;
+      } else {
+        const c = (t - 0.78) / 0.22;
+        const ease = 1 - Math.pow(1 - c, 3);
+        this.camera.position.set(
+          THREE.MathUtils.lerp(9.2, 0, ease),
+          THREE.MathUtils.lerp(5.8, 2.3, ease),
+          THREE.MathUtils.lerp(-5.5, 1.5, ease)
+        );
+        this.camera.lookAt(0, THREE.MathUtils.lerp(2.8, 2.3, ease), -28);
+        this.camera.fov = THREE.MathUtils.lerp(62, 74, Math.sin(c * Math.PI));
+        this.emergencyLight.intensity = c < 0.4 ? 14.0 : THREE.MathUtils.lerp(14.0, 2.0, (c - 0.4) / 0.6);
       }
       this.camera.updateProjectionMatrix();
     } else if (mode === 'victory-outro') {

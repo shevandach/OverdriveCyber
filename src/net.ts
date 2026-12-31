@@ -59,7 +59,7 @@ export interface HostStatePacket {
 export type HostEventPacket =
   | { type: 'host_start'; arcId: ArcId }
   | { type: 'host_stage'; arcId: ArcId; stageId: StageId; showBanner: boolean }
-  | { type: 'host_cutscene'; mode: 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4'; durationSec: number }
+  | { type: 'host_cutscene'; mode: 'intro' | 'boss-intro' | 'boss-defeat' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4'; durationSec: number }
   | { type: 'host_cutscene_end' }
   | { type: 'host_fx'; fx: 'hit' | 'nitro' | 'shock'; durationMs: number }
   | { type: 'host_explosion'; x: number; y: number; z: number; color: number; count: number; scale: number }
@@ -77,22 +77,6 @@ const PEER_CONFIG = {
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
       { urls: 'stun:stun.cloudflare.com:3478' },
-      // Public TURN relays so strict NATs / mobile hotspots can host & join reliably
-      {
-        urls: 'turn:openrelay.metered.ca:80',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
-      {
-        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-        username: 'openrelayproject',
-        credential: 'openrelayproject',
-      },
     ],
   },
 };
@@ -163,20 +147,8 @@ export class NetManager {
           // ignore stale closed socket
         }
       }
-      this.onStatus?.('Pemain 2 terdeteksi! Membuka jalur koneksi...', false);
       this.conn = conn;
       this.setupConnection(conn);
-    });
-
-    this.peer.on('disconnected', () => {
-      if (this.peer && !this.peer.destroyed) {
-        this.onStatus?.('Sinyal terputus sementara, menyambung ulang...', false);
-        try {
-          this.peer.reconnect();
-        } catch {
-          // ignore
-        }
-      }
     });
 
     this.peer.on('error', (err) => {
@@ -213,7 +185,7 @@ export class NetManager {
           true
         );
       }
-    }, 18000);
+    }, 12000);
 
     this.peer.on('open', () => {
       if (!this.peer) return;
@@ -233,51 +205,30 @@ export class NetManager {
     const pc = (conn as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
     if (pc) {
       pc.oniceconnectionstatechange = () => {
-        const state = pc.iceConnectionState;
-        if (state === 'checking' && !this.connected) {
-          this.onStatus?.(
-            this.role === 'host'
-              ? 'Pemain 2 sedang masuk (menegosiasikan jaringan P2P)...'
-              : `Menegosiasikan jaringan P2P ke ${this.roomCode}...`,
-            false
-          );
-        } else if (state === 'failed') {
+        if (pc.iceConnectionState === 'failed') {
           this.clearConnectTimer();
           this.connected = false;
           this.onStatus?.(
-            'Koneksi P2P diblokir NAT/firewall jaringan host. Tukar posisi Host (teman yang Buat Room) atau pakai 1 Wi-Fi/hotspot yang sama.',
+            'Koneksi P2P diblokir NAT/firewall jaringan host. Tukar posisi Host (kamu yang Buat Room).',
             false,
             true
           );
-        } else if (state === 'disconnected' && this.connected) {
-          this.onStatus?.('Koneksi melemah / terputus sementara...', false, true);
         }
       };
     }
 
-    const markOpen = (): void => {
-      if (this.connected) return;
+    conn.on('open', () => {
       this.clearConnectTimer();
       this.connected = true;
       if (this.role === 'host') {
         this.onStatus?.('Pemain 2 terhubung! Siap memulai permainan.', true);
       } else {
         this.onStatus?.(`Terhubung ke ${this.roomCode}! Menunggu Host memulai...`, true);
-        // Send immediate lightweight handshake so Host UI always flips ready
-        try {
-          conn.send({ type: 'guest_input', x: 0.58, y: 0.48, firing: false, qtePressed: false });
-        } catch {
-          // ignore
-        }
       }
       this.onPeerConnected?.();
-    };
-
-    conn.on('open', markOpen);
+    });
 
     conn.on('data', (data) => {
-      // Fallback: if data arrives before 'open' callback fired on Host, force-mark connected!
-      if (!this.connected) markOpen();
       this.onPacket?.(data as NetPacket);
     });
 

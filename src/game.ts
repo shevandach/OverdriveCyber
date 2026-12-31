@@ -61,7 +61,8 @@ export class NeonOverdriveGame {
   ];
   private blackoutCode = 'KeyE';
 
-  private cutsceneMode: 'none' | 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4' = 'none';
+  private cutsceneMode: 'none' | 'intro' | 'boss-intro' | 'boss-defeat' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4' = 'none';
+  private bossDefeatBurstDone = false;
   private cutsceneTimer = 0;
   private cutsceneDuration = 0;
   private cutsceneFxTimer = 0;
@@ -550,7 +551,7 @@ export class NeonOverdriveGame {
   }
 
   private startCutscene(
-    mode: 'intro' | 'boss-intro' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4',
+    mode: 'intro' | 'boss-intro' | 'boss-defeat' | 'victory-outro' | 'trans-1-2' | 'trans-2-3' | 'trans-3-4',
     durationSec: number
   ): void {
     this.cutsceneMode = mode;
@@ -604,6 +605,13 @@ export class NeonOverdriveGame {
       sound.setIntensity('boss');
       sound.playQteAlert();
       sound.speakWarning(arc.bossSpeech);
+    } else if (mode === 'boss-defeat') {
+      const arc = ARCS[this.activeArc];
+      this.bossDefeatBurstDone = false;
+      this.cineKicker.textContent = 'REAKTOR BOSS TAK STABIL';
+      this.cineCaption.textContent = `${arc.bossName} DILUMPUHKAN — REAKSI BERANTAI DIMULAI!`;
+      sound.playExplosion(true);
+      sound.speakWarning('Target neutralized. Reactor meltdown imminent.');
     } else if (mode === 'victory-outro') {
       this.outroAnomalyTriggered = false;
       this.outroCliffTriggered = false;
@@ -678,6 +686,10 @@ export class NeonOverdriveGame {
     } else if (endedMode === 'boss-intro') {
       this.hud.setPhase('playing');
       this.hud.showStageBanner(3, this.activeArc);
+    } else if (endedMode === 'boss-defeat') {
+      this.enemies.clearCollapsingBoss();
+      this.hud.setPhase('playing');
+      this.startCutscene('trans-3-4', 2.8);
     } else if (endedMode === 'victory-outro') {
       this.world.resetEmpWave();
       this.endGame(true);
@@ -824,6 +836,10 @@ export class NeonOverdriveGame {
   private handleEnemyDestroyed(enemy: EnemyEntity): void {
     sound.playExplosion(enemy.kind === 'centipede-titan');
     this.addSyncCharge(enemy.kind === 'byte-swarm' ? 14 : 28);
+    if (enemy.kind === 'centipede-titan' && this.phase === 'playing' && this.cutsceneMode === 'none') {
+      this.stage3ExitQteDone = true;
+      this.startCutscene('boss-defeat', 4.8);
+    }
   }
 
   private addSyncCharge(amount: number): void {
@@ -1343,6 +1359,38 @@ export class NeonOverdriveGame {
           this.world.triggerShake(t > 0.58 && t < 0.82 ? 0.52 : 0.32);
         }
         this.enemies.update(dt, true);
+      } else if (this.cutsceneMode === 'boss-defeat') {
+        this.enemies.updateBossCollapse(t, dt);
+        if (t < 0.78) {
+          this.cineCaption.textContent = t < 0.4 ? 'ARMOR RUNTUH — LEDAKAN BERANTAI!' : 'INTI REAKTOR AKAN MELEDAK!';
+          if (this.cutsceneFxTimer <= 0) {
+            this.cutsceneFxTimer = 0.22;
+            const segs = this.enemies.collapsingBossSegs;
+            const idx = Math.min(segs.length - 1, Math.floor(t * (segs.length / 0.78)));
+            const burstPos = segs[idx]
+              ? segs[idx].getWorldPosition(new THREE.Vector3())
+              : new THREE.Vector3((Math.random() - 0.5) * 6, 3.2, -28);
+            this.particles.spawnExplosion(burstPos, Math.random() < 0.5 ? 0xff003c : 0xffbe0b, 20, 1.7);
+            this.particles.spawnLightningArc(
+              burstPos.clone().add(new THREE.Vector3(-2.5, 2.0, 1.0)),
+              burstPos.clone().add(new THREE.Vector3(2.5, -1.5, -1.0))
+            );
+            sound.playExplosion(false);
+            this.world.triggerShake(0.45);
+          }
+        } else if (!this.bossDefeatBurstDone) {
+          this.bossDefeatBurstDone = true;
+          this.cineKicker.textContent = 'ANOMALI HANCUR';
+          this.cineCaption.textContent = 'MELUNCUR KE PUNCAK MENARA HIVE-9...';
+          const center = this.enemies.collapsingBoss?.position.clone() ?? new THREE.Vector3(0, 3.2, -28);
+          this.particles.spawnExplosion(center, 0xffbe0b, 56, 3.0);
+          this.particles.spawnExplosion(center.clone().add(new THREE.Vector3(0, 1, -2)), 0xff003c, 42, 2.8);
+          this.enemies.clearCollapsingBoss();
+          sound.playExplosion(true);
+          this.world.triggerShake(0.95);
+          this.hud.flashFx('hit', 360);
+        }
+        this.particles.update(dt);
       } else if (this.cutsceneMode === 'victory-outro') {
         if (t < 0.38) {
           if (this.cutsceneFxTimer <= 0) {
