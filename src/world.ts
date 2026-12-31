@@ -1067,7 +1067,7 @@ export class WorldScene {
       ? 0.42
       : RENDER_CONFIG.colorGrading.naturalStrength;
     this.scene.environment = isCyber ? this.cyberEnvMap : null;
-    this.instancing.setVisible((isCyber && stageId !== 3) || isDesert);
+    this.instancing.setVisible(isCyber && stageId !== 3);
     this.volumetric.setVisible(isCyber);
     this.volumetric.setEmergencyMode(stageId === 3);
     // Keep planar reflection off in dark Stage 3 tunnel to double GPU headroom during boss fights

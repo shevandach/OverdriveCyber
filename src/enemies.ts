@@ -1827,7 +1827,7 @@ export class EnemyManager {
           e.legs[l].rotation.z = Math.sin(e.age * 9 + l * 0.9) * 0.28;
         }
       }
-      if (e.arms) {
+      if (e.arms && e.arms.length >= 2) {
         const swing = Math.sin(e.age * 5) * 0.25;
         e.arms[0].rotation.x = swing;
         e.arms[1].rotation.x = -swing * 0.85;
@@ -2070,7 +2070,7 @@ export class EnemyManager {
         e.group.position.y = 3.0 + Math.abs(Math.sin(e.age * 2.4)) * (e.orbActive ? 0.2 : 0.45);
         e.group.position.z = -21 + Math.sin(e.age * 0.7) * (e.orbActive ? 1.0 : 2.5);
 
-        if (e.arms) {
+        if (e.arms && e.arms.length >= 2) {
           const snap = Math.sin(e.age * 7) * 0.25;
           e.arms[0].rotation.y = snap;
           e.arms[1].rotation.y = -snap;
