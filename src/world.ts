@@ -1881,58 +1881,58 @@ export class WorldScene {
       this.valkyrieGroup.position.y = arc * 6.5;
       this.valkyrieGroup.rotation.x = Math.cos(t * Math.PI) * 0.16;
     } else if (mode === 'boss-intro') {
-      // Menacing 4-act boss aura reveal cutscene!
+      // Menacing 4-act boss aura reveal cutscene (pulled back so full colossal boss + horns + body read clearly!)
       this.valkyrieGroup.visible = false;
       if (t < 0.28) {
-        // Act 1: Low-angle ground crawl emerging out of thick crimson mist toward the 6 glowing eyes
+        // Act 1: Wide low-angle reveal emerging from deep crimson tunnel mist
         const a = t / 0.28;
         const ease = 1 - Math.pow(1 - a, 3);
         this.camera.position.set(
-          Math.sin(elapsed * 2.2) * 0.4,
-          THREE.MathUtils.lerp(0.85, 1.8, ease),
-          THREE.MathUtils.lerp(-5.5, -13.5, ease)
+          Math.sin(elapsed * 1.8) * 0.6,
+          THREE.MathUtils.lerp(2.2, 3.4, ease),
+          THREE.MathUtils.lerp(1.5, -5.5, ease)
         );
-        this.camera.lookAt(0, 3.6, -27);
-        this.camera.fov = THREE.MathUtils.lerp(66, 54, ease);
-        this.emergencyLight.intensity = 3.2 + Math.sin(elapsed * 12) * 2.4;
+        this.camera.lookAt(0, 4.0, -30);
+        this.camera.fov = THREE.MathUtils.lerp(70, 64, ease);
+        this.emergencyLight.intensity = 3.6 + Math.sin(elapsed * 12) * 2.4;
       } else if (t < 0.58) {
-        // Act 2: Sweeping Dutch-angle flank showcasing colossal segmented armored body & glowing fins
+        // Act 2: Sweeping Dutch-angle wide flank showcasing full head, horns, legs & rippling segments
         const b = (t - 0.28) / 0.30;
         const ease = b * b * (3 - 2 * b);
         this.camera.position.set(
-          THREE.MathUtils.lerp(-7.8, 7.2, ease),
-          THREE.MathUtils.lerp(2.0, 4.4, ease),
-          THREE.MathUtils.lerp(-14.0, -19.5, ease)
+          THREE.MathUtils.lerp(-9.2, 8.8, ease),
+          THREE.MathUtils.lerp(3.4, 5.6, ease),
+          THREE.MathUtils.lerp(-6.5, -9.5, ease)
         );
-        this.camera.lookAt(0, 3.8, -28);
-        this.camera.rotation.z += Math.sin(b * Math.PI) * 0.16;
-        this.camera.fov = THREE.MathUtils.lerp(54, 48, ease);
-        this.emergencyLight.intensity = 5.5 + Math.sin(elapsed * 20) * 3.8;
+        this.camera.lookAt(0, 4.2, -32);
+        this.camera.rotation.z += Math.sin(b * Math.PI) * 0.12;
+        this.camera.fov = THREE.MathUtils.lerp(64, 60, ease);
+        this.emergencyLight.intensity = 5.5 + Math.sin(elapsed * 20) * 3.5;
       } else if (t < 0.82) {
-        // Act 3: Tight intimidating stare-down straight into the furnace maw & mandibles (FOV 38!)
+        // Act 3: Centered intimidating face-off framing entire head, crown horns, mandibles & furnace maw
         const c = (t - 0.58) / 0.24;
         const ease = c * c * (3 - 2 * c);
         this.camera.position.set(
-          Math.sin(elapsed * 6.5) * 0.28,
-          THREE.MathUtils.lerp(3.2, 2.7, ease),
-          THREE.MathUtils.lerp(-18.8, -19.8, ease)
+          Math.sin(elapsed * 5.0) * 0.32,
+          THREE.MathUtils.lerp(4.0, 3.5, ease),
+          THREE.MathUtils.lerp(-9.5, -11.8, ease)
         );
-        this.camera.lookAt(0, 3.7, -27.5);
-        this.camera.fov = THREE.MathUtils.lerp(48, 38, ease);
-        this.emergencyLight.intensity = 8.0 + Math.sin(elapsed * 32) * 5.0;
+        this.camera.lookAt(0, 4.0, -29);
+        this.camera.fov = THREE.MathUtils.lerp(60, 54, ease);
+        this.emergencyLight.intensity = 7.5 + Math.sin(elapsed * 28) * 4.5;
       } else {
-        // Act 4: Explosive whip-pull back to Valkyrie-X cockpit combat framing
+        // Act 4: Smooth whip-pull back to Valkyrie-X cockpit combat framing
         const d = (t - 0.82) / 0.18;
         const ease = 1 - Math.pow(1 - d, 3);
         this.valkyrieGroup.visible = d > 0.32;
         this.camera.position.set(
-          THREE.MathUtils.lerp(0.5, 0, ease),
-          THREE.MathUtils.lerp(2.7, 2.3, ease),
-          THREE.MathUtils.lerp(-19.8, 0, ease)
+          THREE.MathUtils.lerp(0.4, 0, ease),
+          THREE.MathUtils.lerp(3.5, 2.3, ease),
+          THREE.MathUtils.lerp(-11.8, 0, ease)
         );
-        this.camera.lookAt(0, THREE.MathUtils.lerp(3.7, 2.3, ease), -28);
-        this.camera.fov = THREE.MathUtils.lerp(38, 65, ease);
-        this.emergencyLight.intensity = THREE.MathUtils.lerp(6.5, 3.8, ease);
+        this.camera.lookAt(0, THREE.MathUtils.lerp(4.0, 2.3, ease), -28);
+        this.camera.fov = THREE.MathUtils.lerp(54, 65, ease);
+        this.emergencyLight.intensity = THREE.MathUtils.lerp(6.0, 3.8, ease);
       }
       this.camera.updateProjectionMatrix();
     } else if (mode === 'victory-outro') {
