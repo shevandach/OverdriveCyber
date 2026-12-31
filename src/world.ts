@@ -1122,8 +1122,9 @@ export class WorldScene {
         const stripColor = stageId === 3 ? 0xff003c : stageId === 4 ? 0xb026ff : 0x00f3ff;
         const stripRightColor = stageId === 3 ? 0xff003c : 0xff00e5;
 
+        const stripLen = chunkLength + 3.2; // Overlap slightly so curves never show gaps
         const leftStrip = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.28, chunkLength),
+          new THREE.PlaneGeometry(0.28, stripLen),
           new THREE.MeshBasicMaterial({ color: stripColor })
         );
         leftStrip.rotation.x = -Math.PI / 2;
@@ -1131,7 +1132,7 @@ export class WorldScene {
         chunk.add(leftStrip);
 
         const rightStrip = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.28, chunkLength),
+          new THREE.PlaneGeometry(0.28, stripLen),
           new THREE.MeshBasicMaterial({ color: stripRightColor })
         );
         rightStrip.rotation.x = -Math.PI / 2;
@@ -1331,16 +1332,17 @@ export class WorldScene {
           chunk.add(archGlow);
         }
       } else if (stageId === 2) {
+        const railLen = chunkLength + 3.4; // Overlap cleanly so curved Skyway rails never break apart
         for (const side of [-1, 1]) {
           const rail = new THREE.Mesh(
-            new THREE.BoxGeometry(0.45, 1.05, chunkLength),
+            new THREE.BoxGeometry(0.45, 1.05, railLen),
             new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.88, roughness: 0.24 })
           );
           rail.position.set(side * 8.2, 0.52, 0);
           chunk.add(rail);
 
           const railGlow = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.05, 0.05, chunkLength, 8),
+            new THREE.CylinderGeometry(0.055, 0.055, railLen, 8),
             new THREE.MeshBasicMaterial({ color: side < 0 ? 0x00f3ff : 0xff00e5 })
           );
           railGlow.rotation.x = Math.PI / 2;
@@ -1609,7 +1611,7 @@ export class WorldScene {
     const chunkLen = 30;
     const totalLen = this.trackChunks.length * chunkLen;
     const curvePhase = elapsed * 0.16;
-    const curveAmp = this.stageId === 3 ? 2.2 : this.stageId === 4 ? 1.4 : 4.2;
+    const curveAmp = this.stageId === 3 ? 2.0 : this.stageId === 4 ? 1.4 : this.stageId === 2 ? 2.4 : 3.2;
 
     for (const chunk of this.trackChunks) {
       chunk.position.z += speed * dt;
@@ -1838,14 +1840,32 @@ export class WorldScene {
       this.valkyrieGroup.position.y = arc * 7.5;
       this.valkyrieGroup.rotation.x = Math.cos(t * Math.PI) * 0.12;
     } else if (mode === 'trans-2-3') {
-      // Seamless high-speed dive from Skyway into Bio-Reactor Tunnel
+      // Seamless fog-masked high-speed dive from Skyway into Bio-Reactor Tunnel (zero sudden road pop!)
       const pulse = Math.sin(t * Math.PI);
+      const smoothPulse = pulse * pulse;
       this.valkyrieGroup.visible = true;
-      this.camera.position.set(Math.sin(t * Math.PI * 3) * 0.45, THREE.MathUtils.lerp(2.3, 1.75, pulse), -pulse * 1.8);
+      this.camera.position.set(
+        Math.sin(t * Math.PI * 2) * 0.55,
+        THREE.MathUtils.lerp(2.3, 1.7, smoothPulse),
+        -smoothPulse * 2.2
+      );
       this.camera.lookAt(0, 2.0, -45);
-      this.camera.fov = 65 + pulse * 18;
+      this.camera.rotation.z = Math.sin(t * Math.PI * 2) * 0.04;
+      this.camera.fov = 65 + smoothPulse * 20;
       this.camera.updateProjectionMatrix();
-      this.emergencyLight.intensity = t > 0.35 ? (t - 0.35) * 9.0 : 0;
+      this.valkyrieGroup.rotation.x = -smoothPulse * 0.09;
+      this.emergencyLight.intensity = t > 0.25 ? (t - 0.25) * 8.0 : 0;
+
+      // Smoothly thicken fog into deep crimson mist across the t=0.52 tunnel swap, then open back up
+      const mistCover = t < 0.52 ? Math.pow(t / 0.52, 1.8) : Math.pow(Math.max(0, 1 - (t - 0.52) / 0.48), 1.4);
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        const baseDensity = t < 0.52 ? 0.0092 : 0.0125;
+        this.scene.fog.density = THREE.MathUtils.lerp(baseDensity, 0.062, mistCover);
+        const skyColor = new THREE.Color(getStageConfig(this.arcId, 2).fogColor);
+        const tunnelColor = new THREE.Color(getStageConfig(this.arcId, 3).fogColor);
+        this.scene.fog.color.copy(skyColor).lerp(tunnelColor, Math.min(1, t * 1.65));
+        this.scene.background = this.scene.fog.color.clone();
+      }
     } else if (mode === 'trans-3-4') {
       // Seamless upward Nitro ascent from Bio-Reactor -> HIVE-9 Rooftop
       const arc = Math.sin(t * Math.PI);
