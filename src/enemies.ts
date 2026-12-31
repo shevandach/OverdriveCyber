@@ -98,6 +98,7 @@ export class EnemyManager {
   private titanSegTemplate: THREE.Group | null = null;
   private healTemplate: THREE.Group | null = null;
   private empTemplate: THREE.Group | null = null;
+  private desertScorpionTemplate: THREE.Group | null = null;
 
   constructor(scene: THREE.Scene, cb: EnemyCallbacks) {
     this.scene = scene;
@@ -132,6 +133,7 @@ export class EnemyManager {
     loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg');
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
+    loadOne('/models/desert_scorpion.glb', (g) => (this.desertScorpionTemplate = g), 'Desert scorpion');
   }
 
   private registerHitMesh(mesh: THREE.Object3D, enemyId: number, isWeakPoint: boolean): void {
@@ -932,53 +934,74 @@ export class EnemyManager {
       this.enemies.push(bloomBoss);
       return bloomBoss;
     } else if (arcId === 'desert') {
-      // === ARC 3 BOSS: DUNE-SCORPION (Natural Matte Desert Chitin Scorpion — NO Neon!) ===
-      const armorMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.68, metalness: 0.22 });
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xb8762d, roughness: 0.55 });
-      const laserMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, emissive: 0x4a1600, emissiveIntensity: 0.28, roughness: 0.4 });
+      // === ARC 3 BOSS: DUNE-SCORPION (Uses Blender GLB if loaded, else procedural fallback!) ===
+      if (this.desertScorpionTemplate) {
+        const model = this.desertScorpionTemplate.clone(true);
+        // Auto-fit GLB bounding box to imposing boss size (~8.5 units wide)
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = 8.5 / maxDim;
+        model.scale.setScalar(scale);
+        model.position.set(-center.x * scale, -center.y * scale + 0.5, -center.z * scale);
+        model.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            const isCrit = /core|eye|stinger|tail|weak|orb/i.test(obj.name);
+            this.registerHitMesh(obj, id, isCrit);
+          }
+        });
+        g.add(model);
+      } else {
+        const armorMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.68, metalness: 0.22 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xb8762d, roughness: 0.55 });
+        const laserMat = new THREE.MeshStandardMaterial({ color: 0xc2410c, emissive: 0x4a1600, emissiveIntensity: 0.28, roughness: 0.4 });
 
-      const carapace = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.65, 3.8), armorMat);
-      g.add(carapace);
-      this.registerHitMesh(carapace, id, false);
+        const carapace = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.65, 3.8), armorMat);
+        g.add(carapace);
+        this.registerHitMesh(carapace, id, false);
 
-      const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), goldMat);
-      core.position.set(0, 0.1, 1.9);
-      g.add(core);
-      this.registerHitMesh(core, id, true);
+        const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 10, 10), goldMat);
+        core.position.set(0, 0.1, 1.9);
+        g.add(core);
+        this.registerHitMesh(core, id, true);
 
-      // Twin massive pincer claws
-      for (const s of [-1, 1]) {
-        const pivot = new THREE.Group();
-        pivot.position.set(s * 2.6, 0.1, 1.3);
-        const claw = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.95, 2.9), armorMat);
-        claw.position.set(s * 0.35, 0, 1.2);
-        pivot.add(claw);
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.0, 5), goldMat);
-        tip.rotation.x = Math.PI / 2;
-        tip.position.set(s * 0.2, 0, 3.0);
-        pivot.add(tip);
-        this.registerHitMesh(tip, id, true);
-        g.add(pivot);
-        arms.push(pivot);
+        // Twin massive pincer claws
+        for (const s of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(s * 2.6, 0.1, 1.3);
+          const claw = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.95, 2.9), armorMat);
+          claw.position.set(s * 0.35, 0, 1.2);
+          pivot.add(claw);
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.0, 5), goldMat);
+          tip.rotation.x = Math.PI / 2;
+          tip.position.set(s * 0.2, 0, 3.0);
+          pivot.add(tip);
+          this.registerHitMesh(tip, id, true);
+          g.add(pivot);
+          arms.push(pivot);
+        }
+
+        // Arched laser stinger tail (high weakpoint during charge!)
+        const tailPivot = new THREE.Group();
+        tailPivot.position.set(0, 0.9, -1.6);
+        for (let i = 0; i < 5; i++) {
+          const t = i / 4;
+          const seg = new THREE.Mesh(new THREE.SphereGeometry(0.92 - t * 0.18, 8, 8), armorMat);
+          seg.position.set(0, Math.sin(t * Math.PI * 0.85) * 3.8, -t * 1.4);
+          tailPivot.add(seg);
+          this.registerHitMesh(seg, id, i >= 3);
+        }
+        const stinger = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.5, 6), laserMat);
+        stinger.rotation.x = Math.PI * 0.72;
+        stinger.position.set(0, 3.6, 0.8);
+        tailPivot.add(stinger);
+        this.registerHitMesh(stinger, id, true);
+        g.add(tailPivot);
+        legs.push(tailPivot);
       }
-
-      // Arched laser stinger tail (high weakpoint during charge!)
-      const tailPivot = new THREE.Group();
-      tailPivot.position.set(0, 0.9, -1.6);
-      for (let i = 0; i < 5; i++) {
-        const t = i / 4;
-        const seg = new THREE.Mesh(new THREE.SphereGeometry(0.92 - t * 0.18, 8, 8), armorMat);
-        seg.position.set(0, Math.sin(t * Math.PI * 0.85) * 3.8, -t * 1.4);
-        tailPivot.add(seg);
-        this.registerHitMesh(seg, id, i >= 3);
-      }
-      const stinger = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.5, 6), laserMat);
-      stinger.rotation.x = Math.PI * 0.72;
-      stinger.position.set(0, 3.6, 0.8);
-      tailPivot.add(stinger);
-      this.registerHitMesh(stinger, id, true);
-      g.add(tailPivot);
-      legs.push(tailPivot);
 
       // Phase 2: Shootable Solar Energy Orb (Sparky-style charge for Dune-Scorpion)
       const orbGroup = new THREE.Group();
