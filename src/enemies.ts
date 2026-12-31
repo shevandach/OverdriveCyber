@@ -364,7 +364,7 @@ export class EnemyManager {
       }
 
       const startPos = new THREE.Vector3(
-        (Math.random() - 0.5) * 18,
+        (Math.random() - 0.5) * 11,
         2.5 + Math.random() * 5,
         -48 - Math.random() * 20
       );
@@ -587,7 +587,7 @@ export class EnemyManager {
       }
     }
 
-    const startPos = new THREE.Vector3((Math.random() - 0.5) * 12, 6 + Math.random() * 3, -36 - Math.random() * 10);
+    const startPos = new THREE.Vector3((Math.random() - 0.5) * 8, 6 + Math.random() * 3, -36 - Math.random() * 10);
     g.position.copy(startPos);
     this.scene.add(g);
 
@@ -824,7 +824,7 @@ export class EnemyManager {
       }
     }
 
-    const startPos = new THREE.Vector3(side * 6.2, 2.0, -24);
+    const startPos = new THREE.Vector3(side * 4.8, 2.0, -24);
     g.position.copy(startPos);
     this.scene.add(g);
 
@@ -1816,7 +1816,7 @@ export class EnemyManager {
         if (!e.latched) {
           const weave = Math.sin(e.age * 4.6);
           e.group.position.z += 15 * dt;
-          e.group.position.x += weave * 3.5 * dt;
+          e.group.position.x = THREE.MathUtils.clamp(e.group.position.x + weave * 3.2 * dt, -6.0, 6.0);
           e.group.position.y = THREE.MathUtils.lerp(e.group.position.y, e.latchOffset.y, dt * 2.6);
           e.group.rotation.z = THREE.MathUtils.damp(e.group.rotation.z, -weave * 0.28, 10, dt);
           e.group.rotation.y = THREE.MathUtils.damp(e.group.rotation.y, weave * 0.18, 10, dt);
@@ -1842,7 +1842,7 @@ export class EnemyManager {
         }
       } else if (e.kind === 'volt-spider') {
         e.group.position.z = THREE.MathUtils.lerp(e.group.position.z, -16, dt * 1.8);
-        e.group.position.x = e.basePos.x + Math.sin(e.age * 2.2) * 3.2;
+        e.group.position.x = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 2.2) * 2.4, -5.6, 5.6);
         e.group.position.y = 3.2 + Math.abs(Math.sin(e.age * 3.1)) * 2.4;
         e.group.lookAt(0, 2, 0);
 
@@ -2113,7 +2113,7 @@ export class EnemyManager {
       const pu = this.powerups[i];
       pu.age += dt;
       pu.group.position.z += 9.5 * dt;
-      pu.group.position.x = pu.baseX + Math.sin(pu.age * 2.4) * 1.4;
+      pu.group.position.x = THREE.MathUtils.clamp(pu.baseX + Math.sin(pu.age * 2.4) * 1.4, -5.2, 5.2);
       pu.group.position.y += Math.sin(pu.age * 4.5) * 0.4 * dt;
       pu.group.children[0].rotation.y += dt * 2.2;
       pu.group.children[1].rotation.z -= dt * 3.0;
