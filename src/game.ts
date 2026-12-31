@@ -604,6 +604,9 @@ export class NeonOverdriveGame {
       this.cineCaption.textContent = `${arc.bossName} MUNCUL!`;
       sound.setIntensity('boss');
       sound.playQteAlert();
+      if (this.activeArc === 'cybercity') {
+        sound.playBossRoar();
+      }
       sound.speakWarning(arc.bossSpeech);
     } else if (mode === 'boss-defeat') {
       const arc = ARCS[this.activeArc];

@@ -92,9 +92,31 @@ class SoundEngine {
   }
 
   private loadVoiceLines(): void {
-    const uniqueUrls = Array.from(new Set(Object.values(this.voiceMap)));
+    const uniqueUrls = Array.from(new Set([...Object.values(this.voiceMap), '/audio/boss_roar.mp3']));
     for (const url of uniqueUrls) {
       void this.loadVoiceUrl(url);
+    }
+  }
+
+  public playBossRoar(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const play = (buf: AudioBuffer) => {
+      if (!this.ctx || !this.sfxGain || this.muted) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 1.0;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+    };
+    const ready = this.voiceBuffers.get('/audio/boss_roar.mp3');
+    if (ready) {
+      play(ready);
+    } else {
+      void this.loadVoiceUrl('/audio/boss_roar.mp3').then((buf) => {
+        if (buf) play(buf);
+      });
     }
   }
 
