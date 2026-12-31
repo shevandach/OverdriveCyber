@@ -1210,7 +1210,9 @@ export class NeonOverdriveGame {
         if (pkt.showBanner) this.hud.showStageBanner(pkt.stageId, pkt.arcId);
         sound.setIntensity(pkt.stageId >= 3 ? 'boss' : 'normal');
       } else if (pkt.type === 'host_cutscene') {
-        this.startCutscene(pkt.mode, pkt.durationSec);
+        if (this.cutsceneMode !== pkt.mode) {
+          this.startCutscene(pkt.mode, pkt.durationSec);
+        }
       } else if (pkt.type === 'host_cutscene_end') {
         this.finishCutscene(true);
       } else if (pkt.type === 'host_fx') {
@@ -1228,6 +1230,10 @@ export class NeonOverdriveGame {
         );
         this.world.triggerGunRecoil(pkt.playerId);
       } else if (pkt.type === 'host_state') {
+        // Host only sends host_state during active combat — immediately release guest if still stuck in any cutscene!
+        if (this.cutsceneMode !== 'none') {
+          this.finishCutscene(true);
+        }
         if (this.activeArc !== pkt.arcId || this.stageId !== pkt.stageId) {
           this.activeArc = pkt.arcId;
           this.stageId = pkt.stageId;
