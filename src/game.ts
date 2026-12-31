@@ -661,7 +661,7 @@ export class NeonOverdriveGame {
       this.stage3ExitQteDone = false;
       this.stage3BossSpawned = true;
       this.enemies.spawnCentipedeTitan(this.activeArc, this.p2.active);
-      this.startCutscene('boss-intro', 5.2);
+      this.startCutscene('boss-intro', 5.8);
     } else if (endedMode === 'trans-3-4') {
       if (!this.cutsceneSwapped) {
         this.stageId = 4;
@@ -703,7 +703,7 @@ export class NeonOverdriveGame {
     if (id === 3) {
       this.stage3BossSpawned = true;
       this.enemies.spawnCentipedeTitan(this.activeArc, this.p2.active);
-      this.startCutscene('boss-intro', 5.2);
+      this.startCutscene('boss-intro', 5.8);
     }
   }
 
@@ -1315,29 +1315,32 @@ export class NeonOverdriveGame {
         }
       } else if (this.cutsceneMode === 'boss-intro') {
         const boss = this.enemies.getBoss();
-        if (t < 0.38) {
-          this.cineKicker.textContent = 'PERINGATAN ANCAMAN TINGKAT OMEGA';
-          this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} TERDETEKSI DI TEROWONGAN!`;
-        } else if (t < 0.74) {
-          this.cineKicker.textContent = 'REAKTOR BIO-MEK AKTIF';
-          this.cineCaption.textContent = 'BIDIK INTI MENYALA & HANCURKAN RAHANGNYA!';
+        if (t < 0.28) {
+          this.cineKicker.textContent = 'SINYAL ANCAMAN TINGKAT OMEGA';
+          this.cineCaption.textContent = 'SESUATU YANG BESAR BANGKIT DI DALAM TEROWONGAN...';
+        } else if (t < 0.58) {
+          this.cineKicker.textContent = 'CLASS-OMEGA LEVIATHAN';
+          this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} — UNIT PEMUSNAH HIVE-9`;
+        } else if (t < 0.82) {
+          this.cineKicker.textContent = 'REAKTOR INTI KRITIS';
+          this.cineCaption.textContent = 'BIDIK INTI MERAH & HANCURKAN RAHANGNYA!';
         } else {
           this.cineKicker.textContent = 'VALKYRIE-X SIAP TEMPUR';
-          this.cineCaption.textContent = 'SERANG SEKARANG!';
+          this.cineCaption.textContent = 'TEMBAK SEKARANG!';
         }
         if (this.cutsceneFxTimer <= 0) {
-          this.cutsceneFxTimer = t > 0.38 && t < 0.74 ? 0.32 : 0.55;
+          this.cutsceneFxTimer = t > 0.58 && t < 0.82 ? 0.24 : 0.42;
           const bx = (Math.random() - 0.5) * 9;
           const by = 3.5 + Math.random() * 3.5;
           const bz = -25 - Math.random() * 8;
-          this.particles.spawnExplosion(new THREE.Vector3(bx, by, bz), t < 0.74 ? 0xff003c : 0xffbe0b, 16, 1.5);
+          this.particles.spawnExplosion(new THREE.Vector3(bx, by, bz), t < 0.82 ? 0xff003c : 0xffbe0b, 18, 1.65);
           if (boss) {
             this.particles.spawnLightningArc(
-              new THREE.Vector3(boss.group.position.x + (Math.random() - 0.5) * 4, boss.group.position.y + 1.5, boss.group.position.z + 2),
-              new THREE.Vector3(boss.group.position.x + (Math.random() - 0.5) * 5, boss.group.position.y - 0.5, boss.group.position.z - 6)
+              new THREE.Vector3(boss.group.position.x + (Math.random() - 0.5) * 4.5, boss.group.position.y + 2.2, boss.group.position.z + 2.2),
+              new THREE.Vector3(boss.group.position.x + (Math.random() - 0.5) * 6, boss.group.position.y - 0.5, boss.group.position.z - 8)
             );
           }
-          this.world.triggerShake(t > 0.38 && t < 0.74 ? 0.42 : 0.28);
+          this.world.triggerShake(t > 0.58 && t < 0.82 ? 0.52 : 0.32);
         }
         this.enemies.update(dt, true);
       } else if (this.cutsceneMode === 'victory-outro') {

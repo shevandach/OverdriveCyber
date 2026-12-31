@@ -1286,6 +1286,15 @@ export class EnemyManager {
       sparkyCoils.push(coil);
     }
 
+    // Dramatic boss aura lights: crimson furnace glow inside jaws + cool steel shoulder rim light
+    const bossFurnaceLight = new THREE.PointLight(0xff1438, 8.5, 26);
+    bossFurnaceLight.position.set(0, 0.2, 2.8);
+    g.add(bossFurnaceLight);
+
+    const bossRimLight = new THREE.PointLight(0x38bdf8, 4.2, 28);
+    bossRimLight.position.set(0, 4.8, -5.5);
+    g.add(bossRimLight);
+
     this.scene.add(g);
 
     // Bar 1 HP (refills to FULL on Bar 2 and Bar 3!)
