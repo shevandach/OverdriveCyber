@@ -1052,7 +1052,8 @@ export class WorldScene {
     this.instancing.setVisible(isCyber && stageId !== 3);
     this.volumetric.setVisible(isCyber);
     this.volumetric.setEmergencyMode(stageId === 3);
-    this.planarReflection.setVisible(isCyber);
+    // Keep planar reflection off in dark Stage 3 tunnel to double GPU headroom during boss fights
+    this.planarReflection.setVisible(isCyber && stageId !== 3);
     this.planarReflection.setFogColor(cfg.fogColor);
     const activeAsphalt = stageId === 3 ? this.asphaltEmergencyPBR : this.asphaltPBR;
     this.planarReflection.setRoughnessMap(activeAsphalt.roughnessMap);

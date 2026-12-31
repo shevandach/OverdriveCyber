@@ -89,6 +89,7 @@ export class EnemyManager {
   }[] = [];
   public collapsingBoss: THREE.Group | null = null;
   public collapsingBossSegs: THREE.Group[] = [];
+  private tmpVec = new THREE.Vector3();
   public hitMeshes: THREE.Object3D[] = [];
   private droneTemplate: THREE.Group | null = null;
   private spiderTemplate: THREE.Group | null = null;
@@ -1297,15 +1298,7 @@ export class EnemyManager {
       sparkyCoils.push(coil);
     }
 
-    // Dramatic boss aura lights: crimson furnace glow inside jaws + cool steel shoulder rim light
-    const bossFurnaceLight = new THREE.PointLight(0xff1438, 8.5, 26);
-    bossFurnaceLight.position.set(0, 0.2, 2.8);
-    g.add(bossFurnaceLight);
-
-    const bossRimLight = new THREE.PointLight(0x38bdf8, 4.2, 28);
-    bossRimLight.position.set(0, 4.8, -5.5);
-    g.add(bossRimLight);
-
+    // Note: No dynamic PointLights attached to the boss (prevents WebGL shader recompiles & GPU lag on guests!)
     this.scene.add(g);
 
     // Bar 1 HP (refills to FULL on Bar 2 and Bar 3!)
@@ -1495,8 +1488,12 @@ export class EnemyManager {
       this.collapsingBossSegs = enemy.segments ?? [];
       this.cb.onSpawnExplosion(pos, color, 26, 1.8);
     } else {
-      // Malfunctioning tumbling robot crash animation before final burst
+      // Malfunctioning tumbling robot crash animation before final burst (capped at 6 for steady 60 FPS)
       this.cb.onSpawnExplosion(pos, color, 10, 0.75);
+      if (this.dyingEnemies.length >= 6) {
+        const oldest = this.dyingEnemies.shift()!;
+        this.scene.remove(oldest.group);
+      }
       this.dyingEnemies.push({
         group: enemy.group,
         color,
@@ -1702,7 +1699,8 @@ export class EnemyManager {
         if (existing) existing.id = s.id;
       }
       if (existing) {
-        existing.group.position.lerp(new THREE.Vector3(s.x, s.y, s.z), 0.45);
+        this.tmpVec.set(s.x, s.y, s.z);
+        existing.group.position.lerp(this.tmpVec, 0.45);
         existing.hp = s.hp;
         existing.maxHp = s.maxHp;
         existing.latched = s.latched;

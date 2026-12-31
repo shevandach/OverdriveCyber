@@ -1206,6 +1206,7 @@ export class NeonOverdriveGame {
       } else if (pkt.type === 'host_stage') {
         this.activeArc = pkt.arcId;
         this.stageId = pkt.stageId;
+        this.enemies.clearCollapsingBoss();
         this.world.buildStage(pkt.stageId, pkt.arcId);
         if (pkt.showBanner) this.hud.showStageBanner(pkt.stageId, pkt.arcId);
         sound.setIntensity(pkt.stageId >= 3 ? 'boss' : 'normal');
@@ -1237,6 +1238,7 @@ export class NeonOverdriveGame {
         if (this.activeArc !== pkt.arcId || this.stageId !== pkt.stageId) {
           this.activeArc = pkt.arcId;
           this.stageId = pkt.stageId;
+          if (pkt.stageId !== 3) this.enemies.clearCollapsingBoss();
           this.world.buildStage(pkt.stageId, pkt.arcId);
         }
         this.hull = pkt.hull;
