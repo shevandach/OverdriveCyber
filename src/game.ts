@@ -1646,11 +1646,11 @@ export class NeonOverdriveGame {
         this.miniEmpCharges
       );
 
-      // Host authoritative state broadcast (~18 Hz)
+      // Host authoritative state broadcast (~15 Hz with backpressure guard)
       if (this.net.role === 'host' && this.net.connected) {
         this.netSyncTimer -= dt;
         if (this.netSyncTimer <= 0) {
-          this.netSyncTimer = 0.055;
+          this.netSyncTimer = 0.065;
           const snap = this.enemies.getSnapshots();
           this.net.send({
             type: 'host_state',

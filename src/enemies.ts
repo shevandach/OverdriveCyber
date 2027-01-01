@@ -16,6 +16,7 @@ export interface EnemyEntity {
   basePos: THREE.Vector3;
   flankSide: -1 | 1;
   hitFlash: number;
+  netTargetPos?: THREE.Vector3;
   segments?: THREE.Group[];
   wings?: THREE.Object3D[];
   legs?: THREE.Object3D[];
@@ -49,6 +50,7 @@ export interface EnemyProjectile {
   vel: THREE.Vector3;
   damage: number;
   hp: number;
+  netTargetPos?: THREE.Vector3;
 }
 
 export interface PowerUpEntity {
@@ -1885,19 +1887,27 @@ export class EnemyManager {
       }
     }
 
+    const enemyMap = new Map<number, EnemyEntity>();
+    for (const e of this.enemies) enemyMap.set(e.id, e);
+
     for (const s of enemiesSnap) {
-      let existing = this.enemies.find((e) => e.id === s.id);
+      let existing = enemyMap.get(s.id);
       if (!existing) {
         if (s.kind === 'byte-swarm') this.spawnByteSwarm(1, arcId);
         else if (s.kind === 'volt-spider') this.spawnVoltSpider(arcId);
         else if (s.kind === 'mantis-ripper') this.spawnMantisRipper(1, arcId);
         else if (s.kind === 'centipede-titan') this.spawnCentipedeTitan(arcId, true);
         existing = this.enemies[this.enemies.length - 1];
-        if (existing) existing.id = s.id;
+        if (existing) {
+          existing.id = s.id;
+          existing.group.position.set(s.x, s.y, s.z);
+          enemyMap.set(s.id, existing);
+        }
       }
       if (existing) {
-        this.tmpVec.set(s.x, s.y, s.z);
-        existing.group.position.lerp(this.tmpVec, 0.45);
+        // Store target only; updateVisualsOnly() smoothly interpolates every 60 Hz frame!
+        if (!existing.netTargetPos) existing.netTargetPos = new THREE.Vector3(s.x, s.y, s.z);
+        else existing.netTargetPos.set(s.x, s.y, s.z);
         existing.hp = s.hp;
         existing.maxHp = s.maxHp;
         existing.latched = s.latched;
@@ -1913,23 +1923,33 @@ export class EnemyManager {
         this.projectiles.splice(i, 1);
       }
     }
+    const projMap = new Map<number, EnemyProjectile>();
+    for (const p of this.projectiles) projMap.set(p.id, p);
+
     for (const ps of projSnap) {
-      let existingP = this.projectiles.find((p) => p.id === ps.id);
+      let existingP = projMap.get(ps.id);
       if (!existingP) {
         this.spawnProjectile(ps.kind, new THREE.Vector3(ps.x, ps.y, ps.z));
         existingP = this.projectiles[this.projectiles.length - 1];
-        if (existingP) existingP.id = ps.id;
+        if (existingP) {
+          existingP.id = ps.id;
+          projMap.set(ps.id, existingP);
+        }
       }
       if (existingP) {
-        existingP.pos.set(ps.x, ps.y, ps.z);
-        existingP.mesh.position.set(ps.x, ps.y, ps.z);
+        if (!existingP.netTargetPos) existingP.netTargetPos = new THREE.Vector3(ps.x, ps.y, ps.z);
+        else existingP.netTargetPos.set(ps.x, ps.y, ps.z);
       }
     }
   }
 
   public updateVisualsOnly(dt: number): void {
+    const smooth = 1 - Math.exp(-16 * dt);
     for (const e of this.enemies) {
       e.age += dt;
+      if (e.netTargetPos) {
+        e.group.position.lerp(e.netTargetPos, smooth);
+      }
       if (e.wings) {
         const flap = Math.sin(e.age * 42) * 0.68;
         e.wings[0].rotation.z = flap;
@@ -1967,6 +1987,10 @@ export class EnemyManager {
       }
     }
     for (const p of this.projectiles) {
+      if (p.netTargetPos) {
+        p.pos.lerp(p.netTargetPos, smooth);
+        p.mesh.position.copy(p.pos);
+      }
       p.mesh.rotation.z += 7 * dt;
     }
   }

@@ -274,6 +274,11 @@ export class NetManager {
 
   public send(packet: NetPacket): void {
     if (this.conn && this.conn.open) {
+      // Drop high-frequency snapshots if WebRTC SCTP buffer is backed up (prevents lag/freeze spikes)
+      const dc = (this.conn as unknown as { dataChannel?: RTCDataChannel }).dataChannel;
+      if (packet.type === 'host_state' && dc && dc.bufferedAmount > 65536) {
+        return;
+      }
       this.conn.send(packet);
     }
   }
