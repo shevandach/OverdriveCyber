@@ -126,6 +126,24 @@ export class PlanarReflection {
     (this.material.uniforms.uFogColor.value as THREE.Color).setHex(hex);
   }
 
+  public setParams(params: {
+    reflectivity: number;
+    rippleSpeed: number;
+    rippleStrength: number;
+    roughnessFadePower: number;
+    fadeDistance: number;
+    fresnelBias: number;
+    fresnelPower: number;
+  }): void {
+    this.material.uniforms.uReflectivity.value = params.reflectivity;
+    this.material.uniforms.uRippleSpeed.value = params.rippleSpeed;
+    this.material.uniforms.uRippleStrength.value = params.rippleStrength;
+    this.material.uniforms.uRoughFadePow.value = params.roughnessFadePower;
+    this.material.uniforms.uFadeDist.value = params.fadeDistance;
+    this.material.uniforms.uFresnelBias.value = params.fresnelBias;
+    this.material.uniforms.uFresnelPow.value = params.fresnelPower;
+  }
+
   public setVisible(visible: boolean): void {
     this.mesh.visible = visible && RENDER_CONFIG.planarReflection.enabled;
   }

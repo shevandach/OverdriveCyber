@@ -63,4 +63,33 @@ export const RENDER_CONFIG = {
     vignetteStrength: 0.34,
     vignetteRadius: 0.78,
   },
+  desert: {
+    instancing: {
+      enabled: true,
+      seed: 3089,
+      bouldersCount: 120,
+      cactiCount: 54,
+      scrubTuftsCount: 140,
+      debrisCount: 140,
+      scrollLength: 270,
+    },
+    pbr: {
+      textureSize: 512,
+      sandNormalScale: 0.95,
+      trackNormalScale: 1.05,
+      boulderNormalScale: 1.1,
+      cactusNormalScale: 0.85,
+      envIntensity: 1.1,
+    },
+    mirageReflection: {
+      enabled: true,
+      reflectivity: 0.24,
+      rippleSpeed: 2.6,
+      rippleStrength: 0.014,
+      roughnessFadePower: 1.25,
+      fadeDistance: 155,
+      fresnelBias: 0.08,
+      fresnelPower: 3.4,
+    },
+  },
 } as const;

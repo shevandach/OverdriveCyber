@@ -15,6 +15,14 @@ import {
   generateWetAsphaltPBR,
 } from './pbrTextures';
 import { CybercityInstancing } from './instancing';
+import { DesertInstancing } from './desertInstancing';
+import {
+  generateCactusBarkPBR,
+  generateDesertEnvMap,
+  generateDesertSandPBR,
+  generateDesertTrackPBR,
+  generateSandstonePBR,
+} from './desertPbrTextures';
 import { PlanarReflection } from './planarReflection';
 import { VolumetricLights } from './volumetric';
 import { createColorGradingPass } from './colorGrading';
@@ -211,6 +219,12 @@ export class WorldScene {
   private facadeMagentaPBR: PBRMapSet;
   private cyberEnvMap: THREE.Texture;
   private instancing: CybercityInstancing;
+  private desertSandPBR: PBRMapSet;
+  private desertTrackPBR: PBRMapSet;
+  private desertSandstonePBR: PBRMapSet;
+  private desertCactusPBR: PBRMapSet;
+  private desertEnvMap: THREE.Texture;
+  private desertInstancing: DesertInstancing;
   private planarReflection: PlanarReflection;
   private volumetric: VolumetricLights;
   private roadMeshes: THREE.Object3D[] = [];
@@ -295,6 +309,16 @@ export class WorldScene {
 
     this.instancing = new CybercityInstancing(this.concretePBR, this.hullPBR);
     this.scene.add(this.instancing.group);
+
+    // === Arc 3 (Padang Pasir) Enhancements #1–#3: Full Desert PBR, Golden EnvMap & GPU Instancing ===
+    this.desertSandPBR = generateDesertSandPBR(RENDER_CONFIG.desert.pbr.textureSize);
+    this.desertTrackPBR = generateDesertTrackPBR(RENDER_CONFIG.desert.pbr.textureSize);
+    this.desertSandstonePBR = generateSandstonePBR(256);
+    this.desertCactusPBR = generateCactusBarkPBR(256);
+    this.desertEnvMap = generateDesertEnvMap(this.renderer);
+    this.desertInstancing = new DesertInstancing(this.desertSandstonePBR, this.desertCactusPBR);
+    this.desertInstancing.setVisible(false);
+    this.scene.add(this.desertInstancing.group);
 
     this.planarReflection = new PlanarReflection(this.asphaltPBR.roughnessMap);
     this.scene.add(this.planarReflection.mesh);
@@ -1064,6 +1088,7 @@ export class WorldScene {
     const speed = cfg.speed * 0.42;
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
+    this.desertInstancing.update(speed, dt);
     this.volumetric.update(speed, dt, elapsed);
     this.planarReflection.update(elapsed, this.scrollZ);
     const chunkLen = 30;
@@ -1236,15 +1261,25 @@ export class WorldScene {
       : isDesert
       ? 0.42
       : RENDER_CONFIG.colorGrading.naturalStrength;
-    this.scene.environment = isCyber ? this.cyberEnvMap : null;
+    this.scene.environment = isCyber ? this.cyberEnvMap : isDesert ? this.desertEnvMap : null;
     this.instancing.setVisible(isCyber && stageId !== 3);
+    this.desertInstancing.setVisible(isDesert);
     this.volumetric.setVisible(isCyber);
     this.volumetric.setEmergencyMode(stageId === 3);
-    // Keep planar reflection off in dark Stage 3 tunnel to double GPU headroom during boss fights
-    this.planarReflection.setVisible(isCyber && stageId !== 3);
-    this.planarReflection.setFogColor(cfg.fogColor);
+    // Planar reflection: wet puddles in Cybercity (non-tunnel) & heat-mirage shimmer in Desert
     const activeAsphalt = stageId === 3 ? this.asphaltEmergencyPBR : this.asphaltPBR;
-    this.planarReflection.setRoughnessMap(activeAsphalt.roughnessMap);
+    if (isCyber && stageId !== 3) {
+      this.planarReflection.setParams(RENDER_CONFIG.planarReflection);
+      this.planarReflection.setRoughnessMap(activeAsphalt.roughnessMap);
+      this.planarReflection.setVisible(true);
+    } else if (isDesert && RENDER_CONFIG.desert.mirageReflection.enabled) {
+      this.planarReflection.setParams(RENDER_CONFIG.desert.mirageReflection);
+      this.planarReflection.setRoughnessMap(this.desertTrackPBR.roughnessMap);
+      this.planarReflection.setVisible(true);
+    } else {
+      this.planarReflection.setVisible(false);
+    }
+    this.planarReflection.setFogColor(cfg.fogColor);
     this.roadMeshes = [];
     this.emergencyLight.intensity = cfg.emergencyLight ? 4.5 : 0;
     (this.rainPoints.material as THREE.PointsMaterial).color.setHex(arc.weatherColor);
@@ -1296,15 +1331,27 @@ export class WorldScene {
               roughness: 1.0,
               envMapIntensity: RENDER_CONFIG.pbr.asphaltEnvIntensity,
             })
+          : arcId === 'desert'
+          ? new THREE.MeshStandardMaterial({
+              map: this.desertTrackPBR.map,
+              normalMap: this.desertTrackPBR.normalMap,
+              normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.trackNormalScale, RENDER_CONFIG.desert.pbr.trackNormalScale),
+              roughnessMap: this.desertTrackPBR.roughnessMap,
+              metalnessMap: this.desertTrackPBR.metalnessMap,
+              aoMap: this.desertTrackPBR.aoMap,
+              metalness: 0.08,
+              roughness: 1.0,
+              envMapIntensity: RENDER_CONFIG.desert.pbr.envIntensity,
+            })
           : new THREE.MeshStandardMaterial({
               color: roadBaseColor,
               metalness: arcId === 'glacier' ? 0.35 : 0.08,
-              roughness: arcId === 'glacier' ? 0.32 : arcId === 'desert' ? 0.88 : 0.82,
+              roughness: arcId === 'glacier' ? 0.32 : 0.82,
             })
       );
       road.rotation.x = -Math.PI / 2;
       chunk.add(road);
-      if (arcId === 'cybercity') this.roadMeshes.push(road);
+      if (arcId === 'cybercity' || arcId === 'desert') this.roadMeshes.push(road);
 
       // Glowing neon lane strips ONLY in Cybercity!
       if (arcId === 'cybercity') {
@@ -1372,18 +1419,51 @@ export class WorldScene {
           chunk.add(canopyArch);
         }
       } else if (arcId === 'desert') {
-        // === ARC 3: PADANG PASIR (Blender Colab GLB road + solid seamless sand floor!) ===
+        // === ARC 3: PADANG PASIR (Blender Colab GLB road + full PBR sand & grounded dunes!) ===
+        const desertSandMat = new THREE.MeshStandardMaterial({
+          map: this.desertSandPBR.map,
+          normalMap: this.desertSandPBR.normalMap,
+          normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.sandNormalScale, RENDER_CONFIG.desert.pbr.sandNormalScale),
+          roughnessMap: this.desertSandPBR.roughnessMap,
+          metalnessMap: this.desertSandPBR.metalnessMap,
+          aoMap: this.desertSandPBR.aoMap,
+          roughness: 1.0,
+          metalness: 0.04,
+          envMapIntensity: RENDER_CONFIG.desert.pbr.envIntensity * 0.65,
+        });
+        const desertRockMat = new THREE.MeshStandardMaterial({
+          map: this.desertSandstonePBR.map,
+          normalMap: this.desertSandstonePBR.normalMap,
+          normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.boulderNormalScale, RENDER_CONFIG.desert.pbr.boulderNormalScale),
+          roughnessMap: this.desertSandstonePBR.roughnessMap,
+          metalnessMap: this.desertSandstonePBR.metalnessMap,
+          aoMap: this.desertSandstonePBR.aoMap,
+          roughness: 1.0,
+          metalness: 0.05,
+        });
+
         if (this.desertRoadTemplate) {
           road.visible = false;
           const glbChunk = this.desertRoadTemplate.clone(true);
           glbChunk.position.set(0, 0.0, 0);
+          glbChunk.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const lowerName = obj.name.toLowerCase();
+              if (lowerName.includes('road') || lowerName.includes('track') || lowerName.includes('floor')) {
+                this.roadMeshes.push(obj);
+              }
+              if (obj.material instanceof THREE.MeshStandardMaterial) {
+                obj.material.envMapIntensity = RENDER_CONFIG.desert.pbr.envIntensity * 0.7;
+              }
+            }
+          });
           chunk.add(glbChunk);
         }
 
         // Wide solid desert ground base extending far to horizon (prevents any seam or gap)
         const sandBase = new THREE.Mesh(
           new THREE.PlaneGeometry(160, chunkLength + 0.5),
-          new THREE.MeshStandardMaterial({ color: 0xbf8a52, roughness: 0.96, metalness: 0.0 })
+          desertSandMat
         );
         sandBase.rotation.x = -Math.PI / 2;
         sandBase.position.set(0, -0.04, 0);
@@ -1402,10 +1482,7 @@ export class WorldScene {
             pos.setY(vi, h);
           }
           hillGeo.computeVertexNormals();
-          const hillMesh = new THREE.Mesh(
-            hillGeo,
-            new THREE.MeshStandardMaterial({ color: 0xc9935a, roughness: 0.95, metalness: 0.0 })
-          );
+          const hillMesh = new THREE.Mesh(hillGeo, desertSandMat);
           hillMesh.position.set(side * 34, -0.05, 0);
           chunk.add(hillMesh);
         }
@@ -1414,7 +1491,7 @@ export class WorldScene {
           const h = 10 + ((i * 7 + (side > 0 ? 3 : 1)) % 14);
           const rock = new THREE.Mesh(
             new THREE.ConeGeometry(5.8, h, 5),
-            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xb56b3a : 0x9c572d, roughness: 0.96 })
+            desertRockMat
           );
           rock.position.set(side * 19.5, h / 2 - 1, -3);
           chunk.add(rock);
@@ -1858,6 +1935,7 @@ export class WorldScene {
 
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
+    this.desertInstancing.update(speed, dt);
     this.volumetric.update(speed, dt, elapsed);
     this.planarReflection.update(elapsed, this.scrollZ);
     const chunkLen = 30;
@@ -2368,6 +2446,7 @@ export class WorldScene {
     this.planarReflection.renderReflection(this.renderer, this.scene, this.camera, [
       ...this.roadMeshes,
       this.instancing.group,
+      this.desertInstancing.group,
       this.volumetric.group,
       this.rainPoints,
     ]);
