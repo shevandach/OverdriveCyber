@@ -101,6 +101,9 @@ export class EnemyManager {
   private healTemplate: THREE.Group | null = null;
   private empTemplate: THREE.Group | null = null;
   private desertScorpionTemplate: THREE.Group | null = null;
+  private contactShadowTex: THREE.CanvasTexture;
+  private contactShadowGeo: THREE.PlaneGeometry;
+  private contactShadows = new Map<number, THREE.Mesh>();
   private cyberArmorMaps: {
     map: THREE.Texture;
     normalMap: THREE.Texture;
@@ -127,6 +130,20 @@ export class EnemyManager {
       roughnessMap: prep('/textures/cyber_armor_roughness.png', false),
       metalnessMap: prep('/textures/cyber_armor_metalness.png', false),
     };
+    // Shared soft radial contact shadow decal for responsive ground shadows under all enemies & bosses
+    const sc = document.createElement('canvas');
+    sc.width = 128;
+    sc.height = 128;
+    const sctx = sc.getContext('2d')!;
+    const grad = sctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.36)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 128, 128);
+    this.contactShadowTex = new THREE.CanvasTexture(sc);
+    this.contactShadowGeo = new THREE.PlaneGeometry(1, 1);
+    this.contactShadowGeo.rotateX(-Math.PI / 2);
     this.preloadCyberModels();
   }
 
@@ -1820,6 +1837,11 @@ export class EnemyManager {
   }
 
   public clearAll(): void {
+    for (const sh of this.contactShadows.values()) {
+      this.scene.remove(sh);
+      (sh.material as THREE.Material).dispose();
+    }
+    this.contactShadows.clear();
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       this.unregisterObjectMeshes(e.group);
@@ -1943,6 +1965,46 @@ export class EnemyManager {
     }
   }
 
+  private updateContactShadows(): void {
+    const alive = new Set<number>();
+    for (const e of this.enemies) {
+      alive.add(e.id);
+      let sh = this.contactShadows.get(e.id);
+      if (!sh) {
+        sh = new THREE.Mesh(
+          this.contactShadowGeo,
+          new THREE.MeshBasicMaterial({
+            map: this.contactShadowTex,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false,
+          })
+        );
+        sh.position.y = 0.09;
+        sh.renderOrder = -1;
+        this.scene.add(sh);
+        this.contactShadows.set(e.id, sh);
+      }
+      const isBoss = e.kind === 'centipede-titan';
+      const baseW = isBoss ? 8.2 : e.kind === 'volt-spider' ? 4.4 : e.kind === 'mantis-ripper' ? 3.8 : 2.1;
+      const baseL = isBoss ? 14.5 : baseW;
+      const height = Math.max(0, e.group.position.y - 0.5);
+      // Responsive shadow: shrinks & softens as enemy jumps/rises higher off the ground
+      const hFactor = THREE.MathUtils.clamp(1 - height * 0.085, 0.38, 1.0);
+      sh.position.x = e.group.position.x;
+      sh.position.z = isBoss ? e.group.position.z - 2.4 : e.group.position.z;
+      sh.scale.set(baseW * hFactor, 1, baseL * hFactor);
+      (sh.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(0.82 * hFactor * hFactor, 0.16, 0.8);
+    }
+    for (const [id, sh] of this.contactShadows.entries()) {
+      if (!alive.has(id)) {
+        this.scene.remove(sh);
+        (sh.material as THREE.Material).dispose();
+        this.contactShadows.delete(id);
+      }
+    }
+  }
+
   public updateVisualsOnly(dt: number): void {
     const smooth = 1 - Math.exp(-16 * dt);
     for (const e of this.enemies) {
@@ -1972,20 +2034,24 @@ export class EnemyManager {
       if (e.segments) {
         for (let s = 0; s < e.segments.length; s++) {
           const seg = e.segments[s];
-          const phase = e.age * 3.0 - s * 0.55;
-          seg.position.x = Math.sin(phase) * 1.55;
-          seg.position.y = Math.cos(e.age * 2.4 - s * 0.42) * 0.65;
-          seg.rotation.y = Math.cos(phase) * 0.24;
-          seg.rotation.z = -Math.sin(phase) * 0.14;
+          // Metachronal traveling wave + alternating leg-scurry roll down the centipede chain
+          const phase = e.age * 3.4 - s * 0.58;
+          const legRipple = Math.sin(e.age * 10.5 - s * 1.15);
+          seg.position.x = Math.sin(phase) * (1.25 + s * 0.12);
+          seg.position.y = Math.cos(e.age * 2.6 - s * 0.45) * (0.42 + s * 0.05) + legRipple * 0.08;
+          seg.rotation.y = Math.cos(phase) * 0.28;
+          seg.rotation.z = -Math.sin(phase) * 0.15 + legRipple * 0.11;
+          seg.rotation.x = Math.sin(e.age * 2.6 - s * 0.45) * 0.1;
         }
       }
       if (e.legs && e.kind === 'centipede-titan') {
         for (let l = 0; l < e.legs.length; l++) {
           const side = l % 2 === 0 ? -1 : 1;
-          e.legs[l].rotation.z = side * (-0.45 + Math.sin(e.age * 14 + l * 0.7) * 0.25);
+          e.legs[l].rotation.z = side * (-0.45 + Math.sin(e.age * 14 + l * 0.7) * 0.28);
         }
       }
     }
+    this.updateContactShadows();
     for (const p of this.projectiles) {
       if (p.netTargetPos) {
         p.pos.lerp(p.netTargetPos, smooth);
@@ -2410,17 +2476,24 @@ export class EnemyManager {
         if (e.segments) {
           for (let s = 0; s < e.segments.length; s++) {
             const seg = e.segments[s];
-            const phase = e.age * 3.0 - s * 0.55;
-            seg.position.x = Math.sin(phase) * 1.55;
-            seg.position.y = Math.cos(e.age * 2.4 - s * 0.42) * 0.65;
-            seg.rotation.y = Math.cos(phase) * 0.24;
-            seg.rotation.z = -Math.sin(phase) * 0.14;
+            const phase = e.age * 3.4 - s * 0.58;
+            const legRipple = Math.sin(e.age * (e.orbActive ? 14.0 : 10.5) - s * 1.15);
+            seg.position.x = Math.sin(phase) * (e.orbActive ? 0.85 : 1.25 + s * 0.12);
+            seg.position.y =
+              (s === 0 && e.orbActive ? 0.45 : 0) +
+              Math.cos(e.age * 2.6 - s * 0.45) * (0.42 + s * 0.05) +
+              legRipple * 0.08;
+            seg.rotation.y = Math.cos(phase) * 0.28;
+            seg.rotation.z = -Math.sin(phase) * 0.15 + legRipple * 0.12;
+            seg.rotation.x =
+              (s === 0 && e.orbActive ? -0.22 : 0) +
+              Math.sin(e.age * 2.6 - s * 0.45) * 0.1;
           }
         }
         if (e.legs) {
           for (let l = 0; l < e.legs.length; l++) {
             const side = l % 2 === 0 ? -1 : 1;
-            e.legs[l].rotation.z = side * (-0.45 + Math.sin(e.age * 14 + l * 0.7) * 0.25);
+            e.legs[l].rotation.z = side * (-0.45 + Math.sin(e.age * 14 + l * 0.7) * 0.28);
           }
         }
 
@@ -2433,6 +2506,7 @@ export class EnemyManager {
         }
       }
     }
+    this.updateContactShadows();
 
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];

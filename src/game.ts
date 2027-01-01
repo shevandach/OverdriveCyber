@@ -39,6 +39,7 @@ export class NeonOverdriveGame {
   private shockShieldTimer = 0;
   private autoTurretTimer = 0;
   private autoTurretCooldown = 0;
+  private bossRoarTimer = 9.0;
   private powerUpTimer = 6;
   private crackOverlay = document.getElementById('crack-overlay')!;
   private pickupToast = document.getElementById('pickup-toast')!;
@@ -1629,6 +1630,16 @@ export class NeonOverdriveGame {
 
       const boss = this.enemies.getBoss();
       const bossRatio = boss ? boss.hp / boss.maxHp : null;
+
+      // Periodic Cybercity Centipede Titan roar mid-fight with subtle camera tremor
+      if (boss && this.activeArc === 'cybercity' && this.cutsceneMode === 'none') {
+        this.bossRoarTimer -= dt;
+        if (this.bossRoarTimer <= 0) {
+          this.bossRoarTimer = 11 + Math.random() * 4;
+          sound.playBossRoar();
+          this.world.triggerShake(0.32);
+        }
+      }
 
       // Spawn cracking Sparky-style electric lightning arcs across coils into the charging orb!
       if (boss && boss.orbActive && boss.orbMesh && boss.sparkyCoils && Math.random() < (boss.sparkyStage ?? 1) * 0.14) {
