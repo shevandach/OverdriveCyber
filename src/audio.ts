@@ -32,6 +32,8 @@ class SoundEngine {
   private orbChargeSource: AudioBufferSourceNode | null = null;
   private orbExplodeBuffer: AudioBuffer | null = null;
   private orbExplodeLoading = false;
+  private inkSprayBuffer: AudioBuffer | null = null;
+  private inkSprayLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -117,6 +119,7 @@ class SoundEngine {
     void this.loadBossMissileHitAudio();
     void this.loadOrbChargeLoopAudio();
     void this.loadOrbExplodeAudio();
+    void this.loadInkSprayAudio();
     void this.loadVoiceLines();
   }
 
@@ -597,6 +600,28 @@ class SoundEngine {
     this.bossMissileHitLoading = true;
     this.bossMissileHitBuffer = await this.loadVoiceUrl('/audio/boss_missile_hit.mp3');
     this.bossMissileHitLoading = false;
+  }
+
+  private async loadInkSprayAudio(): Promise<void> {
+    if (this.inkSprayBuffer || this.inkSprayLoading) return;
+    this.inkSprayLoading = true;
+    this.inkSprayBuffer = await this.loadVoiceUrl('/audio/ink_spray.mp3');
+    this.inkSprayLoading = false;
+  }
+
+  public playInkSpray(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.inkSprayBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.inkSprayBuffer;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 1.0;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
+    void this.loadInkSprayAudio();
   }
 
   private async loadOrbExplodeAudio(): Promise<void> {

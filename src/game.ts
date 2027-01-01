@@ -624,6 +624,7 @@ export class NeonOverdriveGame {
     this.particles.spawnExplosion(new THREE.Vector3(0, 2.4, -6.5), 0x2dff6e, 14, 1.2);
     this.world.triggerShake(0.6);
     sound.playBossRoar();
+    sound.playInkSpray();
     sound.playQteAlert();
     sound.speakWarning(
       this.activeArc === 'desert'
