@@ -25,6 +25,8 @@ class SoundEngine {
   private spiderShootLoading = false;
   private spiderHitBuffer: AudioBuffer | null = null;
   private spiderHitLoading = false;
+  private bossMissileHitBuffer: AudioBuffer | null = null;
+  private bossMissileHitLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -107,6 +109,7 @@ class SoundEngine {
     void this.loadMantisHitAudio();
     void this.loadSpiderShootAudio();
     void this.loadSpiderHitAudio();
+    void this.loadBossMissileHitAudio();
     void this.loadVoiceLines();
   }
 
@@ -579,6 +582,30 @@ class SoundEngine {
     this.spiderHitLoading = true;
     this.spiderHitBuffer = await this.loadVoiceUrl('/audio/spider_hit.mp3');
     this.spiderHitLoading = false;
+  }
+
+  private async loadBossMissileHitAudio(): Promise<void> {
+    if (this.bossMissileHitBuffer || this.bossMissileHitLoading) return;
+    this.bossMissileHitLoading = true;
+    this.bossMissileHitBuffer = await this.loadVoiceUrl('/audio/boss_missile_hit.mp3');
+    this.bossMissileHitLoading = false;
+  }
+
+  public playBossMissileHit(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.bossMissileHitBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bossMissileHitBuffer;
+      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.96;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
+    void this.loadBossMissileHitAudio();
+    this.playHullHit();
   }
 
   public playSpiderHit(): void {
