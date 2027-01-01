@@ -200,6 +200,12 @@ export class NeonOverdriveGame {
 
     this.bindUiButtons();
     this.hud.setPhase('title');
+    sound.startLobbyMusic();
+    const unlockLobbyAudio = () => {
+      if (this.phase === 'title') sound.startLobbyMusic();
+    };
+    window.addEventListener('pointerdown', unlockLobbyAudio, { once: true });
+    window.addEventListener('keydown', unlockLobbyAudio, { once: true });
     requestAnimationFrame(this.loop);
   }
 
@@ -607,6 +613,7 @@ export class NeonOverdriveGame {
     this.world.valkyrieGroup.visible = true;
     this.world.buildStage(1, this.activeArc);
     sound.setIntensity('normal');
+    sound.startLobbyMusic();
     this.phase = 'title';
     this.hud.setPhase('title');
   }

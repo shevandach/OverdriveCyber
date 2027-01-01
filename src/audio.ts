@@ -18,6 +18,7 @@ class SoundEngine {
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
+  private lobbyAudio: HTMLAudioElement | null = null;
 
   private readonly voiceMap: Record<string, string> = {
     'Arc 1: Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
@@ -165,7 +166,32 @@ class SoundEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime);
     }
+    if (this.lobbyAudio) {
+      this.lobbyAudio.volume = this.muted ? 0 : 0.7;
+    }
     return this.muted;
+  }
+
+  public startLobbyMusic(): void {
+    this.stopMusic();
+    if (!this.lobbyAudio) {
+      this.lobbyAudio = new Audio('/audio/lobby_bgm.mp3');
+      this.lobbyAudio.loop = true;
+      this.lobbyAudio.preload = 'auto';
+    }
+    this.lobbyAudio.volume = this.muted ? 0 : 0.7;
+    if (this.lobbyAudio.paused) {
+      void this.lobbyAudio.play().catch(() => {
+        // Browser autoplay policy unlocks audio on first user interaction
+      });
+    }
+  }
+
+  public stopLobbyMusic(): void {
+    if (this.lobbyAudio && !this.lobbyAudio.paused) {
+      this.lobbyAudio.pause();
+      this.lobbyAudio.currentTime = 0;
+    }
   }
 
   public isMuted(): boolean {
@@ -177,6 +203,7 @@ class SoundEngine {
   }
 
   public startMusic(): void {
+    this.stopLobbyMusic();
     this.init();
     if (!this.ctx || this.musicPlaying) return;
     this.musicPlaying = true;
