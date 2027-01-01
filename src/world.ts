@@ -1417,17 +1417,27 @@ export class WorldScene {
     this.rearFlowDir = 1;
     const cfg = getStageConfig(arcId, stageId);
     const arc = ARCS[arcId];
-    this.scene.background = new THREE.Color(cfg.fogColor);
-    this.scene.fog = new THREE.FogExp2(cfg.fogColor, arcId === 'desert' ? 0.012 : stageId === 3 ? 0.0125 : 0.0092);
-    this.ambientLight.color.setHex(cfg.ambientColor);
-    this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : 1.35;
-    this.dirLight.color.setHex(
-      arcId === 'desert' ? 0xfff0cc : arcId === 'glacier' ? 0xf2f8ff : arcId === 'jungle' ? 0xf0f7e6 : 0xa8f2ff
+    const isDesert = arcId === 'desert';
+    const isDesertCanyon = isDesert && stageId === 2;
+    this.scene.background = new THREE.Color(isDesertCanyon ? 0xc49562 : cfg.fogColor);
+    this.scene.fog = new THREE.FogExp2(
+      isDesertCanyon ? 0xc49562 : cfg.fogColor,
+      isDesertCanyon ? 0.0138 : isDesert ? 0.0115 : stageId === 3 ? 0.0125 : 0.0092
     );
-    this.dirLight.intensity = arcId === 'cybercity' ? 1.9 : 1.65;
+    this.ambientLight.color.setHex(isDesert ? 0xd9b38c : cfg.ambientColor);
+    this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : isDesert ? 1.15 : 1.35;
+    this.dirLight.color.setHex(
+      isDesert ? 0xffe0a3 : arcId === 'glacier' ? 0xf2f8ff : arcId === 'jungle' ? 0xf0f7e6 : 0xa8f2ff
+    );
+    this.dirLight.intensity = arcId === 'cybercity' ? 1.9 : isDesert ? 2.15 : 1.65;
+    if (isDesert) {
+      // Dramatic low-angle golden-hour sunlight casting long angled shadows across canyon road
+      this.dirLight.position.set(22, 14, 10);
+    } else {
+      this.dirLight.position.set(12, 28, 16);
+    }
     // Selective HDR Bloom & ACES Color Grading per Arc
     const isCyber = arcId === 'cybercity';
-    const isDesert = arcId === 'desert';
     if (isCyber) {
       this.bloomPass.strength = RENDER_CONFIG.bloom.cyberStrength;
       this.bloomPass.threshold = RENDER_CONFIG.bloom.cyberThreshold;

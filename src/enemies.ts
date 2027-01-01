@@ -227,15 +227,43 @@ export class EnemyManager {
       const wings: THREE.Object3D[] = [];
 
       if (isDesert && this.desertOwlTemplate) {
-        // === ARC 3: DESERT OWL (Blender Colab GLB) ===
+        // === ARC 3: DESERT OWL (Blender Colab GLB with live flapping wing pivots + feather roughness!) ===
         const owl = this.desertOwlTemplate.clone(true);
         owl.scale.setScalar(0.95);
-        g.add(owl);
+        const wingL = new THREE.Group();
+        const wingR = new THREE.Group();
+        wingL.position.set(-0.42, 0.14, 0.0);
+        wingR.position.set(0.42, 0.14, 0.0);
+        const toMoveL: THREE.Object3D[] = [];
+        const toMoveR: THREE.Object3D[] = [];
         owl.traverse((o) => {
           if (o instanceof THREE.Mesh) {
-            this.registerHitMesh(o, id, o.name.toLowerCase().includes('eye') || o.name.toLowerCase().includes('beak'));
+            const lower = o.name.toLowerCase();
+            if (o.material instanceof THREE.MeshStandardMaterial) {
+              o.material = o.material.clone();
+              if (!lower.includes('eye')) {
+                o.material.roughness = 0.84 + Math.random() * 0.1;
+                o.material.emissiveIntensity = 0;
+              }
+            }
+            this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('beak'));
+            if (lower.includes('wing') || lower.includes('feather')) {
+              if (lower.includes('_-1')) toMoveL.push(o);
+              else if (lower.includes('_1')) toMoveR.push(o);
+            }
           }
         });
+        for (const m of toMoveL) {
+          m.position.x += 0.42;
+          wingL.add(m);
+        }
+        for (const m of toMoveR) {
+          m.position.x -= 0.42;
+          wingR.add(m);
+        }
+        owl.add(wingL, wingR);
+        wings.push(wingL, wingR);
+        g.add(owl);
       } else if (isDesert) {
         // === ARC 3: SAND-LOCUST (Natural Bronze-Tan Desert Locust) ===
         const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.72 });
@@ -478,15 +506,44 @@ export class EnemyManager {
     let coreRing: THREE.Object3D | undefined;
 
     if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: DESERT EAGLE (Blender Colab GLB) ===
+      // === ARC 3: DESERT EAGLE (Blender Colab GLB with live flapping wing pivots + feather roughness!) ===
       const eagle = this.desertEagleTemplate.clone(true);
       eagle.scale.setScalar(1.05);
-      g.add(eagle);
+      const wingL = new THREE.Group();
+      const wingR = new THREE.Group();
+      wingL.position.set(-0.44, 0.16, 0.0);
+      wingR.position.set(0.44, 0.16, 0.0);
+      const toMoveL: THREE.Object3D[] = [];
+      const toMoveR: THREE.Object3D[] = [];
       eagle.traverse((o) => {
         if (o instanceof THREE.Mesh) {
-          this.registerHitMesh(o, id, o.name.toLowerCase().includes('eye') || o.name.toLowerCase().includes('chest'));
+          const lower = o.name.toLowerCase();
+          if (o.material instanceof THREE.MeshStandardMaterial) {
+            o.material = o.material.clone();
+            if (!lower.includes('eye')) {
+              o.material.roughness = 0.78 + Math.random() * 0.12;
+              o.material.emissiveIntensity = 0;
+            }
+          }
+          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('chest'));
+          if (lower.includes('wing') || lower.includes('primary')) {
+            if (lower.includes('_-1')) toMoveL.push(o);
+            else if (lower.includes('_1')) toMoveR.push(o);
+          }
         }
       });
+      for (const m of toMoveL) {
+        m.position.x += 0.44;
+        wingL.add(m);
+      }
+      for (const m of toMoveR) {
+        m.position.x -= 0.44;
+        wingR.add(m);
+      }
+      eagle.add(wingL, wingR);
+      // Push wing pivots into legs array (volt-spider update animates e.legs rotation.z symmetrically!)
+      legs.push(wingL, wingR);
+      g.add(eagle);
     } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
       const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
@@ -707,15 +764,35 @@ export class EnemyManager {
     const arms: THREE.Object3D[] = [];
 
     if (isDesert && this.desertMeerkatTemplate) {
-      // === ARC 3: DESERT MEERKAT (Blender Colab GLB) ===
+      // === ARC 3: DESERT MEERKAT (Blender Colab GLB — Ground Runner with leg/arm pivots + fur roughness!) ===
       const mk = this.desertMeerkatTemplate.clone(true);
       mk.scale.setScalar(1.45);
-      g.add(mk);
+      const armL = new THREE.Group();
+      const armR = new THREE.Group();
+      const toArmL: THREE.Object3D[] = [];
+      const toArmR: THREE.Object3D[] = [];
       mk.traverse((o) => {
         if (o instanceof THREE.Mesh) {
-          this.registerHitMesh(o, id, o.name.toLowerCase().includes('eye') || o.name.toLowerCase().includes('head'));
+          const lower = o.name.toLowerCase();
+          if (o.material instanceof THREE.MeshStandardMaterial) {
+            o.material = o.material.clone();
+            if (!lower.includes('eye')) {
+              o.material.roughness = 0.85 + Math.random() * 0.1;
+              o.material.emissiveIntensity = 0;
+            }
+          }
+          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('head'));
+          if (lower.includes('leg') || lower.includes('foot') || lower.includes('arm') || lower.includes('paw')) {
+            if (lower.includes('_-1')) toArmL.push(o);
+            else if (lower.includes('_1')) toArmR.push(o);
+          }
         }
       });
+      for (const m of toArmL) armL.add(m);
+      for (const m of toArmR) armR.add(m);
+      mk.add(armL, armR);
+      arms.push(armL, armR);
+      g.add(mk);
     } else if (isDesert) {
       // === ARC 3: MIRAGE-JACKAL (Sleek Brass/Sandstone Flank Hunter with Heat Blades) ===
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.75, roughness: 0.3 });
@@ -2089,7 +2166,8 @@ export class EnemyManager {
         e.group.position.lerp(e.netTargetPos, smooth);
       }
       if (e.wings && e.wings.length >= 2) {
-        const flap = Math.sin(e.age * 42) * 0.68;
+        // Smooth organic owl wing flap with slight inertia
+        const flap = Math.sin(e.age * (e.bioVariant === 'desert' ? 11.5 : 42)) * (e.bioVariant === 'desert' ? 0.56 : 0.68);
         e.wings[0].rotation.z = flap;
         e.wings[1].rotation.z = -flap;
       }
@@ -2170,11 +2248,16 @@ export class EnemyManager {
       if (e.hitFlash > 0) e.hitFlash -= dt;
 
       if (e.kind === 'byte-swarm') {
-        // High-speed wing buzz animation
+        // High-speed wing buzz / organic desert owl flapping with body bob
         if (e.wings && e.wings.length >= 2) {
-          const flap = Math.sin(e.age * 42) * 0.68;
+          const isOwl = e.bioVariant === 'desert';
+          const flap = Math.sin(e.age * (isOwl ? 11.5 : 42)) * (isOwl ? 0.56 : 0.68);
           e.wings[0].rotation.z = flap;
           e.wings[1].rotation.z = -flap;
+          if (isOwl) {
+            // Subtle upward inertia opposite to the downstroke
+            e.group.position.y += Math.sin(e.age * 11.5 - 0.8) * 0.65 * dt;
+          }
         }
         if (!e.latched) {
           const weave = Math.sin(e.age * 4.6);
@@ -2237,14 +2320,26 @@ export class EnemyManager {
           e.coreRing.rotation.y += dt * 1.6;
         }
         if (e.legs) {
-          // Alternating tripod leg gait + tuck mid-air + coil during crouch
-          const airborne = hopArc > 0.15;
-          for (let l = 0; l < e.legs.length; l++) {
-            const sidePhase = l % 2 === 0 ? 0 : Math.PI;
-            const stride = airborne
-              ? -0.28 + hopVel * 0.18
-              : Math.sin(e.age * 8.5 + sidePhase + l * 0.5) * 0.2 + crouch * 0.5;
-            e.legs[l].rotation.z = THREE.MathUtils.damp(e.legs[l].rotation.z, stride, 10, dt);
+          if (e.bioVariant === 'desert') {
+            // Organic desert eagle wing flapping with soaring glide cycles!
+            const glide = Math.sin(e.age * 0.9 + e.id) > 0.35;
+            const flapFreq = glide ? 2.2 : 9.2;
+            const flapAmp = glide ? 0.14 : 0.58;
+            const flap = Math.sin(e.age * flapFreq + e.id) * flapAmp;
+            if (e.legs.length >= 2) {
+              e.legs[0].rotation.z = THREE.MathUtils.damp(e.legs[0].rotation.z, flap, 10, dt);
+              e.legs[1].rotation.z = THREE.MathUtils.damp(e.legs[1].rotation.z, -flap, 10, dt);
+            }
+          } else {
+            // Alternating tripod leg gait + tuck mid-air + coil during crouch
+            const airborne = hopArc > 0.15;
+            for (let l = 0; l < e.legs.length; l++) {
+              const sidePhase = l % 2 === 0 ? 0 : Math.PI;
+              const stride = airborne
+                ? -0.28 + hopVel * 0.18
+                : Math.sin(e.age * 8.5 + sidePhase + l * 0.5) * 0.2 + crouch * 0.5;
+              e.legs[l].rotation.z = THREE.MathUtils.damp(e.legs[l].rotation.z, stride, 10, dt);
+            }
           }
         }
 
@@ -2292,21 +2387,33 @@ export class EnemyManager {
           armPoseR = THREE.MathUtils.lerp(0.96, 0.18, ease);
         }
 
+        const isGroundMeerkat = e.bioVariant === 'desert';
+        const runStride = Math.sin(e.age * 13.5 + e.id);
         const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
-        const targetY = 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
+        // Grounded Meerkat sprints on the sand (y ~ 1.48 + energetic running bounce), NOT flying!
+        const targetY = isGroundMeerkat
+          ? 1.52 + Math.abs(runStride) * 0.34
+          : 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
         const targetZ = -8.5 + zOffset;
         e.group.position.x = THREE.MathUtils.damp(e.group.position.x, targetX, 11, dt);
-        e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, 8, dt);
+        e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, isGroundMeerkat ? 14 : 8, dt);
         e.group.position.z = THREE.MathUtils.damp(e.group.position.z, targetZ, 7, dt);
 
-        e.group.lookAt(0, 2, -1);
-        e.group.rotation.x += pitchOffset;
-        e.group.rotation.z += -e.flankSide * (lungeOffset * 0.06) + Math.sin(e.age * 2.2) * 0.04;
+        e.group.lookAt(0, isGroundMeerkat ? 1.55 : 2, -1);
+        e.group.rotation.x += pitchOffset + (isGroundMeerkat ? 0.14 + Math.sin(e.age * 13.5 + e.id) * 0.08 : 0);
+        e.group.rotation.z +=
+          -e.flankSide * (lungeOffset * 0.06) +
+          (isGroundMeerkat ? runStride * 0.12 : Math.sin(e.age * 2.2) * 0.04);
         e.group.scale.setScalar(1);
 
         if (e.arms && e.arms.length >= 2) {
-          e.arms[0].rotation.x = THREE.MathUtils.damp(e.arms[0].rotation.x, armPoseL, 14, dt);
-          e.arms[1].rotation.x = THREE.MathUtils.damp(e.arms[1].rotation.x, armPoseR, 14, dt);
+          if (isGroundMeerkat) {
+            e.arms[0].rotation.x = THREE.MathUtils.damp(e.arms[0].rotation.x, runStride * 0.55 + armPoseL * 0.35, 16, dt);
+            e.arms[1].rotation.x = THREE.MathUtils.damp(e.arms[1].rotation.x, -runStride * 0.55 + armPoseR * 0.35, 16, dt);
+          } else {
+            e.arms[0].rotation.x = THREE.MathUtils.damp(e.arms[0].rotation.x, armPoseL, 14, dt);
+            e.arms[1].rotation.x = THREE.MathUtils.damp(e.arms[1].rotation.x, armPoseR, 14, dt);
+          }
         }
 
         e.attackTimer -= dt;

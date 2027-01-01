@@ -92,26 +92,26 @@ export const RENDER_CONFIG = {
       fresnelPower: 3.4,
     },
     bloom: {
-      /** High threshold prevents bright desert sky from overexposing while plasma pops */
-      threshold: 0.94,
-      strength: 0.24,
-      radius: 0.34,
+      /** Tight selective threshold so sky/sand stay matte while yellow eyes & plasma glow */
+      threshold: 0.98,
+      strength: 0.18,
+      radius: 0.28,
     },
     volumetric: {
       enabled: true,
-      intensity: 0.2,
-      sunTilt: 0.62,
-      colorHex: 0xffcf7a,
+      intensity: 0.17,
+      sunTilt: 0.68,
+      colorHex: 0xffd58f,
     },
     colorGrading: {
-      strength: 0.82,
-      exposure: 1.04,
-      contrast: 1.14,
-      saturation: 1.12,
-      vignetteStrength: 0.32,
-      vignetteRadius: 0.8,
-      /** Preserves cyan/magenta/red plasma punch against sun-bleached ochre desert */
-      accentBoost: 0.28,
+      strength: 0.85,
+      exposure: 1.0,
+      contrast: 1.15,
+      saturation: 0.96,
+      vignetteStrength: 0.36,
+      vignetteRadius: 0.78,
+      /** Preserves glowing yellow eyes, cyan/magenta reticle & muzzle flashes against dusty sand */
+      accentBoost: 0.22,
     },
   },
 } as const;
