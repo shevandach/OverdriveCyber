@@ -1933,19 +1933,174 @@ body,
   }
 }
 
-/* Compact HUD & safe-area margins for mobile landscape */
+/* Compact layout for mobile landscape (even with Chrome address bar showing ~280-400px tall!) */
 @media (max-height: 520px) and (orientation: landscape) {
-  #hud {
-    padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  #app {
+    height: 100dvh;
   }
+
+  /* Title Screen: keep logo + PLAY + menu buttons 100% visible without clipping */
+  .p2-screen-inner {
+    height: 100dvh;
+    padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)) !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .p2-logo {
+    margin: 0 !important;
+    transform-origin: left top;
+    transform: scale(0.68);
+  }
+  .p2-menu-list {
+    margin: 0 !important;
+    gap: 2px !important;
+  }
+  .p2-menu-item {
+    font-size: 14px !important;
+    padding: 5px 14px !important;
+    min-width: 190px !important;
+  }
+  .p2-menu-footer {
+    margin-top: 4px !important;
+    font-size: 10px !important;
+  }
+
+  /* Modals fit inside short phone landscape viewport */
+  .modal-screen {
+    padding: 8px !important;
+    align-items: center;
+  }
+  .holo-card,
+  .tactical-card {
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 12px 16px !important;
+  }
+  .holo-heading,
+  .tactical-heading {
+    font-size: 18px !important;
+    margin: 4px 0 !important;
+  }
+  .holo-subtext,
+  .tactical-lore {
+    font-size: 11px !important;
+    margin-bottom: 8px !important;
+  }
+  .mode-select-grid {
+    gap: 8px !important;
+  }
+  .holo-btn {
+    padding: 10px 14px !important;
+  }
+
+  /* In-game HUD: ultra-slim corner pills leaving >80% center screen open! */
+  #hud {
+    padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  #hud-top {
+    top: max(4px, env(safe-area-inset-top)) !important;
+    width: min(250px, 50vw) !important;
+    gap: 2px !important;
+  }
+  .stage-badge {
+    font-size: 9px !important;
+    padding: 2px 8px !important;
+  }
+  .hull-container {
+    padding: 3px 6px !important;
+  }
+  .hull-header {
+    font-size: 8.5px !important;
+    margin-bottom: 2px !important;
+  }
+  .hull-bar-bg {
+    height: 6px !important;
+  }
+  .mini-emp-wrap {
+    padding: 2px 6px !important;
+    font-size: 9px !important;
+    gap: 4px !important;
+  }
+  .emp-cell {
+    width: 14px !important;
+    height: 6px !important;
+  }
+  #boss-bar-wrap,
+  #orb-bar-wrap,
+  #emp-charge-wrap {
+    padding: 3px 6px !important;
+  }
+  .boss-header,
+  .emp-header {
+    font-size: 8.5px !important;
+  }
+  .boss-bar-bg,
+  .emp-bar-bg {
+    height: 6px !important;
+  }
+
+  #sync-panel {
+    top: max(4px, env(safe-area-inset-top)) !important;
+    right: max(10px, env(safe-area-inset-right)) !important;
+    padding: 4px 8px !important;
+    min-width: 72px !important;
+  }
+  .sync-title {
+    font-size: 8px !important;
+  }
+  .sync-mult {
+    font-size: 16px !important;
+    line-height: 1.05 !important;
+  }
+  .sync-bar-bg {
+    height: 4px !important;
+    margin-top: 2px !important;
+  }
+
+  .player-hud {
+    bottom: max(4px, env(safe-area-inset-bottom)) !important;
+    width: min(142px, 30vw) !important;
+    padding: 4px 8px !important;
+    border-radius: 6px !important;
+  }
+  #hud-p1 {
+    left: max(10px, env(safe-area-inset-left)) !important;
+  }
+  #hud-p2 {
+    right: max(10px, env(safe-area-inset-right)) !important;
+  }
+  .player-tag {
+    font-size: 9.5px !important;
+    margin-bottom: 2px !important;
+  }
+  .p-score {
+    font-size: 10px !important;
+  }
+  .heat-bar-bg {
+    height: 4px !important;
+  }
+  .heat-label,
+  .control-mini,
+  #od-keys-hint,
+  #p2-join-panel .join-blink {
+    display: none !important;
+  }
+
+  #overdrive-dock {
+    bottom: max(4px, env(safe-area-inset-bottom)) !important;
+    transform: translateX(-50%) scale(0.58) !important;
+    transform-origin: center bottom !important;
+  }
+
   .qte-alert-box {
-    padding: 12px 18px;
-    transform: scale(0.9);
+    padding: 10px 16px !important;
+    transform: scale(0.84);
   }
   .bo-key-btn {
-    width: 84px;
-    height: 84px;
-    font-size: 36px;
+    width: 76px !important;
+    height: 76px !important;
+    font-size: 32px !important;
   }
 }
 
