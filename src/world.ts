@@ -170,6 +170,7 @@ export class WorldScene {
   private rainPositions: Float32Array;
   private hiveTower: THREE.Group | null = null;
   private towerTemplate: THREE.Group | null = null;
+  private desertRoadTemplate: THREE.Group | null = null;
 
   // Live animated 3D main-menu battle diorama (Valkyrie-X vs Centipede Titan)
   private menuMode = false;
@@ -819,6 +820,18 @@ export class WorldScene {
       (err) => console.warn('Cyber tower GLB load failed:', err)
     );
 
+    loader.load(
+      '/models/desert_road.glb',
+      (gltf) => {
+        this.desertRoadTemplate = gltf.scene;
+        if (this.arcId === 'desert') {
+          this.buildStage(this.stageId, 'desert');
+        }
+      },
+      undefined,
+      (err) => console.warn('Desert road GLB load failed:', err)
+    );
+
     // Swap live menu diorama boss meshes with Colab Blender GLBs once loaded
     loader.load(
       '/models/cyber_titan_head.glb',
@@ -1345,17 +1358,24 @@ export class WorldScene {
           chunk.add(canopyArch);
         }
       } else if (arcId === 'desert') {
-        // === ARC 3: PADANG PASIR (Natural Sunlit Desert — NO Neon!) ===
+        // === ARC 3: PADANG PASIR (Blender Colab GLB road + cacti/dunes/dead trees/boulders!) ===
+        if (this.desertRoadTemplate) {
+          road.visible = false;
+          const glbChunk = this.desertRoadTemplate.clone(true);
+          glbChunk.position.set(0, 0.0, 0);
+          chunk.add(glbChunk);
+        }
+
         for (const side of [-1, 1]) {
           const h = 10 + ((i * 7 + (side > 0 ? 3 : 1)) % 14);
           const rock = new THREE.Mesh(
             new THREE.ConeGeometry(5.8, h, 5),
             new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xb56b3a : 0x9c572d, roughness: 0.96 })
           );
-          rock.position.set(side * 15.5, h / 2 - 1, -3);
+          rock.position.set(side * 19.5, h / 2 - 1, -3);
           chunk.add(rock);
 
-          if (stageId === 1 || stageId === 4 || i % 2 === 0) {
+          if (!this.desertRoadTemplate && (stageId === 1 || stageId === 4 || i % 2 === 0)) {
             const panel = new THREE.Mesh(
               new THREE.BoxGeometry(4.2, 0.16, 2.8),
               new THREE.MeshStandardMaterial({ color: 0x2c4257, metalness: 0.45, roughness: 0.42 })
@@ -1366,17 +1386,18 @@ export class WorldScene {
             chunk.add(panel);
           }
 
-          // Matte weathered desert concrete roadside bollards
-          const marker = new THREE.Mesh(
-            new THREE.BoxGeometry(0.45, 1.4, 0.45),
-            new THREE.MeshStandardMaterial({ color: 0xc29e76, roughness: 0.95 })
-          );
-          marker.position.set(side * 8.4, 0.7, -5);
-          chunk.add(marker);
+          if (!this.desertRoadTemplate) {
+            const marker = new THREE.Mesh(
+              new THREE.BoxGeometry(0.45, 1.4, 0.45),
+              new THREE.MeshStandardMaterial({ color: 0xc29e76, roughness: 0.95 })
+            );
+            marker.position.set(side * 8.4, 0.7, -5);
+            chunk.add(marker);
+          }
         }
         if (stageId === 3) {
           const rib = new THREE.Mesh(
-            new THREE.TorusGeometry(9.8, 0.65, 8, 16, Math.PI),
+            new THREE.TorusGeometry(11.2, 0.65, 8, 16, Math.PI),
             new THREE.MeshStandardMaterial({ color: 0x8a4e2b, roughness: 0.95 })
           );
           rib.position.set(0, 0.5, 0);
