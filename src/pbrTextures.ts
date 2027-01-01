@@ -501,3 +501,129 @@ export function generateCyberEnvMap(renderer: THREE.WebGLRenderer): THREE.Textur
   pmrem.dispose();
   return target.texture;
 }
+
+/**
+ * Generates shared realistic dented/scratched brushed steel PBR maps for Cybercity enemies:
+ * - Tangent-space normalMap (panel seams, rivets, battle dents, scratches)
+ * - GGX roughnessMap (shiny worn edges vs matte seams/grime vs brushed armor)
+ */
+export function generateCyberMetalPBR(size = 256): {
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.DataTexture;
+} {
+  const h = new Float32Array(size * size);
+  const rand = (s: number) => {
+    const x = Math.sin(s * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  // Base brushed steel height
+  for (let y = 0; y < size; y++) {
+    const rowNoise = (rand(y * 3.1) - 0.5) * 0.05;
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      let val = 0.58 + rowNoise + (rand(i * 0.13) - 0.5) * 0.025;
+      const u = x / size;
+      const v = y / size;
+
+      // Armor panel seams
+      const seamU = Math.min(Math.abs(u - 0.25), Math.abs(u - 0.75));
+      const seamV = Math.min(Math.abs(v - 0.25), Math.abs(v - 0.75));
+      if (seamU < 0.008 || seamV < 0.008) val -= 0.28;
+
+      // Circular rivets beside seams
+      const ru = (u * 8) % 1;
+      const rv = (v * 8) % 1;
+      const rd = Math.hypot(ru - 0.14, rv - 0.14);
+      if (rd < 0.055) val += (1 - rd / 0.055) * 0.22;
+
+      h[i] = val;
+    }
+  }
+
+  // Battle dents (impressed craters)
+  for (let d = 0; d < 18; d++) {
+    const cx = rand(d * 17.3) * size;
+    const cy = rand(d * 29.7) * size;
+    const radius = 6 + rand(d * 41.9) * 14;
+    const r2 = radius * radius;
+    const x0 = Math.max(0, Math.floor(cx - radius));
+    const x1 = Math.min(size - 1, Math.ceil(cx + radius));
+    const y0 = Math.max(0, Math.floor(cy - radius));
+    const y1 = Math.min(size - 1, Math.ceil(cy + radius));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        const dy = y - cy;
+        const dist2 = dx * dx + dy * dy;
+        if (dist2 < r2) {
+          const t = 1 - Math.sqrt(dist2) / radius;
+          h[y * size + x] -= t * t * 0.34;
+        }
+      }
+    }
+  }
+
+  // Diagonal surface scratches (expose shiny raw steel)
+  const scratchMask = new Float32Array(size * size);
+  for (let s = 0; s < 26; s++) {
+    let sx = rand(s * 53.1) * size;
+    let sy = rand(s * 71.7) * size;
+    const ang = (rand(s * 97.3) - 0.5) * Math.PI;
+    const len = 18 + rand(s * 113.1) * 52;
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    for (let k = 0; k < len; k++) {
+      const ix = ((Math.floor(sx) % size) + size) % size;
+      const iy = ((Math.floor(sy) % size) + size) % size;
+      h[iy * size + ix] -= 0.14;
+      scratchMask[iy * size + ix] = 1.0;
+      sx += dx;
+      sy += dy;
+    }
+  }
+
+  const nData = new Uint8Array(size * size * 4);
+  const rData = new Uint8Array(size * size * 4);
+  const strength = 5.0;
+
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const dhdx = (h[y * size + xp] - h[y * size + xm]) * 0.5 * strength;
+      const dhdy = (h[yp * size + x] - h[ym * size + x]) * 0.5 * strength;
+      const nx = -dhdx;
+      const ny = dhdy;
+      const nz = 1.0;
+      const inv = 1.0 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      const o = (y * size + x) * 4;
+      nData[o] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      nData[o + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      nData[o + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+      nData[o + 3] = 255;
+
+      const hv = h[y * size + x];
+      // GGX roughness: scratched raw steel = very glossy (0.12), dents/seams = matte (0.76), plates = 0.34
+      let rough = 0.36 + (0.58 - hv) * 0.82;
+      if (scratchMask[y * size + x] > 0.5) rough = 0.12;
+      const rv = Math.max(20, Math.min(230, Math.round(rough * 255)));
+      rData[o] = rv;
+      rData[o + 1] = rv;
+      rData[o + 2] = rv;
+      rData[o + 3] = 255;
+    }
+  }
+
+  const normalMap = new THREE.DataTexture(nData, size, size, THREE.RGBAFormat);
+  normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.needsUpdate = true;
+
+  const roughnessMap = new THREE.DataTexture(rData, size, size, THREE.RGBAFormat);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.needsUpdate = true;
+
+  return { normalMap, roughnessMap };
+}

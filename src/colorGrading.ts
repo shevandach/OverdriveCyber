@@ -18,6 +18,7 @@ export function createColorGradingPass(): ShaderPass {
       uSaturation: { value: RENDER_CONFIG.colorGrading.saturation },
       uVignetteStrength: { value: RENDER_CONFIG.colorGrading.vignetteStrength },
       uVignetteRadius: { value: RENDER_CONFIG.colorGrading.vignetteRadius },
+      uDofStrength: { value: 0.0022 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -34,6 +35,7 @@ export function createColorGradingPass(): ShaderPass {
       uniform float uSaturation;
       uniform float uVignetteStrength;
       uniform float uVignetteRadius;
+      uniform float uDofStrength;
 
       varying vec2 vUv;
 
@@ -48,7 +50,19 @@ export function createColorGradingPass(): ShaderPass {
       }
 
       void main() {
+        // Lightweight single-pass Depth of Field (keeps center combat zone crisp, softens far/edge bokeh)
+        vec2 centered = vUv - 0.5;
+        float dist = length(centered) * 1.4142;
+        float dofMask = smoothstep(0.38, 1.15, dist) * uDofStrength;
         vec4 texel = texture2D(tDiffuse, vUv);
+        if (dofMask > 0.0001) {
+          vec3 blur = texel.rgb * 0.4;
+          blur += texture2D(tDiffuse, vUv + vec2(dofMask, dofMask * 0.7)).rgb * 0.15;
+          blur += texture2D(tDiffuse, vUv + vec2(-dofMask, dofMask * 0.7)).rgb * 0.15;
+          blur += texture2D(tDiffuse, vUv + vec2(dofMask, -dofMask * 0.7)).rgb * 0.15;
+          blur += texture2D(tDiffuse, vUv + vec2(-dofMask, -dofMask * 0.7)).rgb * 0.15;
+          texel.rgb = blur;
+        }
         vec3 col = max(texel.rgb * uExposure, vec3(0.0));
 
         // Tone-map through ACES Filmic for smooth highlight roll-off
@@ -76,8 +90,6 @@ export function createColorGradingPass(): ShaderPass {
         vec3 outCol = mix(graded, splitTone, uStrength);
 
         // Subtle cinematic vignette
-        vec2 centered = vUv - 0.5;
-        float dist = length(centered) * 1.4142;
         float vig = 1.0 - smoothstep(uVignetteRadius * 0.65, uVignetteRadius + 0.45, dist) * uVignetteStrength;
         outCol *= clamp(vig, 0.25, 1.0);
 

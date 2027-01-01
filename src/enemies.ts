@@ -99,18 +99,54 @@ export class EnemyManager {
   private healTemplate: THREE.Group | null = null;
   private empTemplate: THREE.Group | null = null;
   private desertScorpionTemplate: THREE.Group | null = null;
+  private cyberArmorMaps: {
+    map: THREE.Texture;
+    normalMap: THREE.Texture;
+    roughnessMap: THREE.Texture;
+    metalnessMap: THREE.Texture;
+  };
 
   constructor(scene: THREE.Scene, cb: EnemyCallbacks) {
     this.scene = scene;
     this.cb = cb;
+    const texLoader = new THREE.TextureLoader();
+    const prep = (url: string, isSRGB: boolean) => {
+      const t = texLoader.load(url);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(2, 2);
+      t.anisotropy = 4;
+      t.colorSpace = isSRGB ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      return t;
+    };
+    this.cyberArmorMaps = {
+      map: prep('/textures/cyber_armor_albedo.png', true),
+      normalMap: prep('/textures/cyber_armor_normal.png', false),
+      roughnessMap: prep('/textures/cyber_armor_roughness.png', false),
+      metalnessMap: prep('/textures/cyber_armor_metalness.png', false),
+    };
     this.preloadCyberModels();
   }
 
-  private tuneLoadedModel(root: THREE.Group): THREE.Group {
+  private tuneLoadedModel(root: THREE.Group, keepColors = false): THREE.Group {
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-        obj.material.envMapIntensity = 1.05;
-        if (obj.material.emissiveIntensity > 0.85) obj.material.emissiveIntensity = 0.85;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        const m = obj.material;
+        m.envMapIntensity = keepColors ? 1.1 : 1.25;
+        if (m.emissiveIntensity > 0.85) m.emissiveIntensity = 0.85;
+        // Apply 1024x1024 Colab PBR gunmetal/dented/scratched armor textures (skip glowing parts & custom chitin models)
+        if (!keepColors && m.emissiveIntensity < 0.25) {
+          m.map = this.cyberArmorMaps.map;
+          m.normalMap = this.cyberArmorMaps.normalMap;
+          m.normalScale.set(1.35, 1.35);
+          m.roughnessMap = this.cyberArmorMaps.roughnessMap;
+          m.metalnessMap = this.cyberArmorMaps.metalnessMap;
+          m.metalness = 1.0;
+          m.roughness = 1.0;
+        }
+        m.needsUpdate = true;
       }
     });
     return root;
@@ -118,10 +154,10 @@ export class EnemyManager {
 
   private preloadCyberModels(): void {
     const loader = new GLTFLoader();
-    const loadOne = (url: string, assign: (g: THREE.Group) => void, label: string) => {
+    const loadOne = (url: string, assign: (g: THREE.Group) => void, label: string, keepColors = false) => {
       loader.load(
         url,
-        (gltf) => assign(this.tuneLoadedModel(gltf.scene)),
+        (gltf) => assign(this.tuneLoadedModel(gltf.scene, keepColors)),
         undefined,
         (err) => console.warn(`${label} GLB load failed, using procedural fallback:`, err)
       );
@@ -129,8 +165,8 @@ export class EnemyManager {
     loadOne('/models/cyber_drone.glb', (g) => (this.droneTemplate = g), 'Cyber drone');
     loadOne('/models/cyber_spider.glb', (g) => (this.spiderTemplate = g), 'Cyber spider');
     loadOne('/models/cyber_mantis.glb', (g) => (this.mantisTemplate = g), 'Cyber mantis');
-    loadOne('/models/cyber_titan_head.glb', (g) => (this.titanHeadTemplate = g), 'Cyber titan head');
-    loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg');
+    loadOne('/models/cyber_titan_head.glb', (g) => (this.titanHeadTemplate = g), 'Cyber titan head', true);
+    loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg', true);
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
     loadOne('/models/desert_scorpion.glb', (g) => (this.desertScorpionTemplate = g), 'Desert scorpion');
@@ -1200,24 +1236,39 @@ export class EnemyManager {
 
         if (useGlbHead && this.titanHeadTemplate) {
           const headModel = this.titanHeadTemplate.clone(true);
+          headModel.scale.setScalar(1.22);
           headModel.traverse((obj) => {
             if (obj instanceof THREE.Mesh) {
               const matName = (obj.material as THREE.MeshStandardMaterial)?.name || '';
-              const isWeak = matName === 'TitanCore' || matName === 'TitanMandible';
+              const isWeak = matName === 'TaotieVenomGreen' || matName === 'TaotieAmberChitin' || matName === 'TitanCore' || matName === 'TitanMandible';
               this.registerHitMesh(obj, id, isWeak);
             }
           });
           seg.add(headModel);
         } else if (useGlbSeg && this.titanSegTemplate) {
           const segModel = this.titanSegTemplate.clone(true);
-          segModel.scale.setScalar(radius);
+          segModel.scale.setScalar(Math.max(0.56, radius * 0.72));
           segModel.traverse((obj) => {
             if (obj instanceof THREE.Mesh) {
               const matName = (obj.material as THREE.MeshStandardMaterial)?.name || '';
-              this.registerHitMesh(obj, id, matName === 'SegCore');
+              this.registerHitMesh(obj, id, matName === 'SegCore' || matName === 'TaotieVenomGreen');
             }
           });
           seg.add(segModel);
+          // Twin tall curved amber tail pincers (cerci) on the final tail segment
+          if (i === numSegs - 1) {
+            const tailMat = new THREE.MeshStandardMaterial({ color: 0xc25c24, roughness: 0.4, metalness: 0.18 });
+            for (const side of [-1, 1]) {
+              const curve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(side * 0.52, 0.15, -0.45),
+                new THREE.Vector3(side * 0.82, 0.75, -1.65),
+                new THREE.Vector3(side * 0.74, 1.95, -2.55),
+                new THREE.Vector3(side * 0.46, 3.05, -2.85),
+              ]);
+              const cercus = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.14, 7, false), tailMat);
+              seg.add(cercus);
+            }
+          }
         } else {
           // Smooth armored cylindrical hull segment (procedural fallback)
           const shell = new THREE.Mesh(
@@ -1416,20 +1467,68 @@ export class EnemyManager {
 
   private spawnProjectile(kind: 'web' | 'missile', origin: THREE.Vector3): void {
     const id = nextEntityId++;
-    const color = kind === 'web' ? 0x00f3ff : 0xff003c;
-    const geo =
-      kind === 'web'
-        ? new THREE.OctahedronGeometry(0.58, 0)
-        : new THREE.ConeGeometry(0.34, 1.4, 6);
-    if (kind === 'missile') geo.rotateX(Math.PI / 2);
+    let obj: THREE.Object3D;
 
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshBasicMaterial({ color, wireframe: kind === 'web' })
-    );
-    mesh.position.copy(origin);
-    this.scene.add(mesh);
-    this.registerProjectileMesh(mesh, id);
+    if (kind === 'web') {
+      // Upgraded multi-layer electric plasma web orb (core + dual spinning ion rings + venom spikes)
+      const g = new THREE.Group();
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xe6ffff })
+      );
+      g.add(core);
+
+      const shell = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.46, 0),
+        new THREE.MeshBasicMaterial({
+          color: 0x00f3ff,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      g.add(shell);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x00e5ff,
+        blending: THREE.AdditiveBlending,
+      });
+      const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.055, 8, 20), ringMat);
+      g.add(r1);
+      const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.04, 8, 18), ringMat);
+      r2.rotation.x = Math.PI / 2;
+      r2.rotation.y = Math.PI / 4;
+      g.add(r2);
+
+      const spikeGeo = new THREE.ConeGeometry(0.08, 0.46, 6);
+      const spikeMat = new THREE.MeshBasicMaterial({ color: 0x7df9ff });
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const spike = new THREE.Mesh(spikeGeo, spikeMat);
+        spike.position.set(Math.cos(ang) * 0.56, Math.sin(ang) * 0.56, 0);
+        spike.rotation.z = ang - Math.PI / 2;
+        g.add(spike);
+      }
+
+      // Generous invisible hit sphere for crisp player shot registration
+      const hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.72, 8, 8),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      g.add(hitMesh);
+      this.registerProjectileMesh(hitMesh, id);
+      obj = g;
+    } else {
+      const geo = new THREE.ConeGeometry(0.34, 1.4, 6);
+      geo.rotateX(Math.PI / 2);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff003c }));
+      this.registerProjectileMesh(mesh, id);
+      obj = mesh;
+    }
+
+    obj.position.copy(origin);
+    this.scene.add(obj);
 
     const target = new THREE.Vector3((Math.random() - 0.5) * 1.6, 1.8, -1.5);
     const speed = kind === 'web' ? 18 : 22;
@@ -1438,7 +1537,7 @@ export class EnemyManager {
     this.projectiles.push({
       id,
       kind,
-      mesh,
+      mesh: obj as THREE.Mesh,
       pos: origin.clone(),
       vel,
       damage: kind === 'web' ? 7 : 12,
@@ -1921,18 +2020,47 @@ export class EnemyManager {
           }
         }
       } else if (e.kind === 'volt-spider') {
-        e.group.position.z = THREE.MathUtils.lerp(e.group.position.z, -16, dt * 1.8);
-        e.group.position.x = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 2.2) * 2.4, -5.6, 5.6);
-        e.group.position.y = 3.2 + Math.abs(Math.sin(e.age * 3.1)) * 2.4;
-        e.group.lookAt(0, 2, 0);
+        const targetZ = -16;
+        const targetX = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 1.35 + e.id) * 2.35, -5.4, 5.4);
+        const prevX = e.group.position.x;
+        e.group.position.z = THREE.MathUtils.lerp(e.group.position.z, targetZ, dt * 1.8);
+        e.group.position.x = THREE.MathUtils.damp(e.group.position.x, targetX, 4.5, dt);
+
+        // Smooth parabolic hop with grounded stalk/crouch phase (no stiff V-bounce!)
+        const hopPhase = (e.age * 0.68 + e.id * 0.37) % 1;
+        let hopArc = 0;
+        let hopVel = 0;
+        let crouch = 0;
+        if (hopPhase < 0.28) {
+          const c = hopPhase / 0.28;
+          crouch = Math.sin(c * Math.PI) * 0.24;
+        } else {
+          const u = (hopPhase - 0.28) / 0.72;
+          hopArc = 4 * u * (1 - u); // smooth parabola 0 -> 1 -> 0
+          hopVel = 1 - 2 * u;       // +1 rising, 0 apex, -1 falling
+        }
+        const targetY = 2.65 - crouch + hopArc * 2.45;
+        e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt);
+
+        e.group.lookAt(0, 2.0, 0);
+        const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
+        e.group.rotation.z += THREE.MathUtils.clamp(-strafeVel * 0.045, -0.24, 0.24);
+        e.group.rotation.x += THREE.MathUtils.clamp(-hopVel * 0.22 + crouch * 0.45, -0.3, 0.3);
+        e.group.scale.setScalar(1);
 
         if (e.coreRing) {
-          e.coreRing.rotation.z += dt * 3.8;
-          e.coreRing.rotation.y += dt * 1.8;
+          e.coreRing.rotation.z += dt * 3.2;
+          e.coreRing.rotation.y += dt * 1.6;
         }
         if (e.legs) {
+          // Alternating tripod leg gait + tuck mid-air + coil during crouch
+          const airborne = hopArc > 0.15;
           for (let l = 0; l < e.legs.length; l++) {
-            e.legs[l].rotation.z = Math.sin(e.age * 9 + l * 0.9) * 0.28;
+            const sidePhase = l % 2 === 0 ? 0 : Math.PI;
+            const stride = airborne
+              ? -0.28 + hopVel * 0.18
+              : Math.sin(e.age * 8.5 + sidePhase + l * 0.5) * 0.2 + crouch * 0.5;
+            e.legs[l].rotation.z = THREE.MathUtils.damp(e.legs[l].rotation.z, stride, 10, dt);
           }
         }
 
@@ -1942,17 +2070,58 @@ export class EnemyManager {
           this.spawnProjectile('web', e.group.position.clone());
         }
       } else if (e.kind === 'mantis-ripper') {
-        e.group.position.z = THREE.MathUtils.lerp(e.group.position.z, -8.5, dt * 3.0);
-        const attackLunge = e.attackTimer < 0.45 ? -e.flankSide * 2.8 : 0;
-        e.group.position.x = e.flankSide * 4.6 + attackLunge;
-        e.group.position.y = 2.1 + Math.sin(e.age * 8) * 0.25;
-        e.group.lookAt(0, 2, -1);
+        const t = e.attackTimer;
+        // 3-phase smooth predatory combat cycle: stalk -> wind-up -> whip-slash lunge -> recover
+        let lungeOffset = 0;
+        let zOffset = 0;
+        let pitchOffset = 0;
+        let armPoseL = Math.sin(e.age * 2.6) * 0.14 - 0.18;
+        let armPoseR = Math.sin(e.age * 2.6 + 0.5) * 0.14 + 0.18;
 
-        // Animate scythe arms wind-up & slash
-        if (e.arms) {
-          const swing = e.attackTimer < 0.5 ? Math.sin(e.age * 24) * 0.95 : Math.sin(e.age * 5) * 0.25;
-          e.arms[0].rotation.x = swing;
-          e.arms[1].rotation.x = -swing * 0.85;
+        if (t < 0.78 && t >= 0.34) {
+          // Wind-up: coil back cleanly and raise scythes high (readable telegraph)
+          const u = (0.78 - t) / 0.44;
+          const ease = u * u * (3 - 2 * u);
+          lungeOffset = e.flankSide * 0.65 * ease;
+          zOffset = -0.9 * ease;
+          pitchOffset = -0.18 * ease;
+          armPoseL = THREE.MathUtils.lerp(armPoseL, -1.05, ease);
+          armPoseR = THREE.MathUtils.lerp(armPoseR, -1.05, ease);
+        } else if (t < 0.34 && t >= 0.08) {
+          // Whip-slash lunge: fast smooth strike toward player
+          const u = (0.34 - t) / 0.26;
+          const ease = 1 - Math.pow(1 - u, 3);
+          lungeOffset = THREE.MathUtils.lerp(e.flankSide * 0.65, -e.flankSide * 2.65, ease);
+          zOffset = THREE.MathUtils.lerp(-0.9, 1.85, ease);
+          pitchOffset = THREE.MathUtils.lerp(-0.18, 0.3, ease);
+          armPoseL = THREE.MathUtils.lerp(-1.05, 1.12, ease);
+          armPoseR = THREE.MathUtils.lerp(-1.05, 0.96, ease);
+        } else if (t < 0.08) {
+          // Smooth follow-through & retract
+          const u = (0.08 - t) / 0.08;
+          const ease = u * u * (3 - 2 * u);
+          lungeOffset = THREE.MathUtils.lerp(-e.flankSide * 2.65, 0, ease);
+          zOffset = THREE.MathUtils.lerp(1.85, 0, ease);
+          pitchOffset = THREE.MathUtils.lerp(0.3, 0, ease);
+          armPoseL = THREE.MathUtils.lerp(1.12, -0.18, ease);
+          armPoseR = THREE.MathUtils.lerp(0.96, 0.18, ease);
+        }
+
+        const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
+        const targetY = 2.15 + Math.sin(e.age * 2.8 + e.id) * 0.22;
+        const targetZ = -8.5 + zOffset;
+        e.group.position.x = THREE.MathUtils.damp(e.group.position.x, targetX, 11, dt);
+        e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, 8, dt);
+        e.group.position.z = THREE.MathUtils.damp(e.group.position.z, targetZ, 7, dt);
+
+        e.group.lookAt(0, 2, -1);
+        e.group.rotation.x += pitchOffset;
+        e.group.rotation.z += -e.flankSide * (lungeOffset * 0.06) + Math.sin(e.age * 2.2) * 0.04;
+        e.group.scale.setScalar(1);
+
+        if (e.arms && e.arms.length >= 2) {
+          e.arms[0].rotation.x = THREE.MathUtils.damp(e.arms[0].rotation.x, armPoseL, 14, dt);
+          e.arms[1].rotation.x = THREE.MathUtils.damp(e.arms[1].rotation.x, armPoseR, 14, dt);
         }
 
         e.attackTimer -= dt;

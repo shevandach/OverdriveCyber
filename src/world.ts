@@ -133,6 +133,11 @@ export class WorldScene {
   public shieldDome: THREE.Mesh;
   public empWave: THREE.Mesh;
   public miniEmpWave: THREE.Mesh;
+  private miniEmpFx: THREE.Group;
+  private miniEmpDome: THREE.Mesh;
+  private miniEmpRing2: THREE.Mesh;
+  private miniEmpGround: THREE.Mesh;
+  private miniEmpBolts: THREE.Line[] = [];
   public mysteryCore: THREE.Group;
   private miniEmpTimer = 0;
 
@@ -152,6 +157,8 @@ export class WorldScene {
   private rearFlowDir = 1; // +1 forward view, -1 rear-pursuit view (flips right at 90° mid-whip!)
   private muzzleLightL: THREE.PointLight;
   private muzzleLightR: THREE.PointLight;
+  private shipDestroying = false;
+  private shipDestroyTimer = 0;
 
   private ambientLight: THREE.AmbientLight;
   private dirLight: THREE.DirectionalLight;
@@ -218,6 +225,9 @@ export class WorldScene {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     // Cap pixel ratio at 1.0 for rock-solid 60 FPS with zero frame drops
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+    // PCF Soft Shadow Mapping scoped tightly to Valkyrie-X & Mini-AMP turret
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Tone-mapping handled cleanly inside Enhancement #6 Color Grading pass (prevents double ACES)
     this.renderer.toneMapping = THREE.NoToneMapping;
 
@@ -240,7 +250,26 @@ export class WorldScene {
 
     this.dirLight = new THREE.DirectionalLight(0xa8f2ff, 1.9);
     this.dirLight.position.set(12, 28, 16);
+    this.dirLight.castShadow = true;
+    this.dirLight.shadow.mapSize.set(512, 512);
+    this.dirLight.shadow.camera.near = 2;
+    this.dirLight.shadow.camera.far = 60;
+    this.dirLight.shadow.camera.left = -8;
+    this.dirLight.shadow.camera.right = 8;
+    this.dirLight.shadow.camera.top = 8;
+    this.dirLight.shadow.camera.bottom = -8;
+    this.dirLight.shadow.bias = -0.0005;
+    this.dirLight.shadow.normalBias = 0.02;
     this.scene.add(this.dirLight);
+
+    // Three-Point Lighting: warm-magenta Fill + electric-cyan Rim (zero shadow cost!)
+    const fillLight = new THREE.DirectionalLight(0xff4da6, 0.72);
+    fillLight.position.set(-14, 10, 12);
+    this.scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x00f3ff, 1.15);
+    rimLight.position.set(0, 16, -24);
+    this.scene.add(rimLight);
 
     this.emergencyLight = new THREE.PointLight(0xff003c, 0, 80);
     this.emergencyLight.position.set(0, 6.5, -16);
@@ -513,18 +542,88 @@ export class WorldScene {
     this.empWave.position.set(0, 6, -18);
     this.scene.add(this.empWave);
 
-    // Expanding 3D Cyan/Blue Mini EMP Shockwave (triggered at 3/3 charges in Cybercity)
+    // Expanding 3D Multi-Layer Mini EMP Shockwave (triggered at 3/3 charges)
+    this.miniEmpFx = new THREE.Group();
+    this.miniEmpFx.position.set(0, 2.2, -3.5);
+    this.miniEmpFx.visible = false;
+
     this.miniEmpWave = new THREE.Mesh(
-      new THREE.TorusGeometry(1.6, 0.28, 10, 32),
+      new THREE.TorusGeometry(1.75, 0.22, 12, 48),
       new THREE.MeshBasicMaterial({
         color: 0x00f3ff,
         transparent: true,
         opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
-    this.miniEmpWave.position.set(0, 2.2, -3.5);
-    this.miniEmpWave.visible = false;
-    this.scene.add(this.miniEmpWave);
+    this.miniEmpFx.add(this.miniEmpWave);
+
+    this.miniEmpDome = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.85, 2),
+      new THREE.MeshBasicMaterial({
+        color: 0x38f9ff,
+        wireframe: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.miniEmpFx.add(this.miniEmpDome);
+
+    this.miniEmpRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(1.35, 0.08, 10, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.miniEmpRing2.position.z = 0.6;
+    this.miniEmpFx.add(this.miniEmpRing2);
+
+    this.miniEmpGround = new THREE.Mesh(
+      new THREE.RingGeometry(1.2, 2.2, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x00f3ff,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.miniEmpGround.rotation.x = -Math.PI / 2;
+    this.miniEmpGround.position.y = -1.95;
+    this.miniEmpFx.add(this.miniEmpGround);
+
+    for (let i = 0; i < 8; i++) {
+      const pts: THREE.Vector3[] = [];
+      const angle = (i / 8) * Math.PI * 2;
+      for (let s = 0; s <= 4; s++) {
+        const t = s / 4;
+        const r = 0.3 + t * 1.65;
+        const j = s === 0 || s === 4 ? 0 : (Math.random() - 0.5) * 0.25;
+        pts.push(new THREE.Vector3(Math.cos(angle + j) * r, Math.sin(angle + j) * r, (Math.random() - 0.5) * 0.35));
+      }
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const bolt = new THREE.Line(
+        lineGeo,
+        new THREE.LineBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+        })
+      );
+      this.miniEmpBolts.push(bolt);
+      this.miniEmpFx.add(bolt);
+    }
+
+    this.scene.add(this.miniEmpFx);
 
     // Mysterious Awakening Core / Sky Rift (Cybercity Part 2 Cliffhanger)
     this.mysteryCore = new THREE.Group();
@@ -655,6 +754,7 @@ export class WorldScene {
       (gltf) => {
         gltf.scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            obj.receiveShadow = true;
             const name = obj.material.name;
             if (name === 'HullArmor' || name === 'HullDark') {
               obj.material.envMapIntensity = 0.85;
@@ -1534,17 +1634,30 @@ export class WorldScene {
   }
 
   public triggerMiniEmpWave(colorHex = 0x00f3ff): void {
-    this.miniEmpTimer = 1.05;
-    this.miniEmpWave.visible = true;
-    this.miniEmpWave.scale.setScalar(1.0);
-    this.miniEmpWave.position.set(0, 2.2, -3.5);
-    const mat = this.miniEmpWave.material as THREE.MeshBasicMaterial;
-    mat.color.setHex(colorHex);
-    mat.opacity = 0.92;
+    this.miniEmpTimer = 1.25;
+    this.miniEmpFx.visible = true;
+    this.miniEmpFx.scale.setScalar(0.9);
+    this.miniEmpFx.position.set(0, 2.2, -3.5);
+    (this.miniEmpWave.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
+    (this.miniEmpDome.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
+    (this.miniEmpGround.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
+    (this.miniEmpWave.material as THREE.MeshBasicMaterial).opacity = 0.95;
+    (this.miniEmpDome.material as THREE.MeshBasicMaterial).opacity = 0.55;
+    (this.miniEmpRing2.material as THREE.MeshBasicMaterial).opacity = 0.9;
+    (this.miniEmpGround.material as THREE.MeshBasicMaterial).opacity = 0.72;
+    this.triggerShake(0.65);
   }
 
   public triggerJump(): void {
     this.jumpVelocity = 15;
+  }
+
+  public triggerShipDestruction(): void {
+    if (this.shipDestroying) return;
+    this.shipDestroying = true;
+    this.shipDestroyTimer = 0;
+    this.triggerShake(1.65);
+    this.emergencyLight.intensity = 9.0;
   }
 
   public aimTurrets(p1X: number, p1Y: number, p2X: number, p2Y: number): void {
@@ -1631,7 +1744,9 @@ export class WorldScene {
     }
 
     // Road flows toward camera when looking forward (+1), and RUSHES AWAY when looking backward (-1)
-    const speed = cfg.speed * speedMult * this.rearFlowDir;
+    // When ship is destroyed, smoothly skid the entire city/road/traffic to a dead stop!
+    const destroySlow = this.shipDestroying ? Math.pow(Math.max(0, 1 - this.shipDestroyTimer / 1.4), 2) : 1.0;
+    const speed = cfg.speed * speedMult * this.rearFlowDir * destroySlow;
 
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
@@ -1737,15 +1852,35 @@ export class WorldScene {
       (this.shieldDome.material as THREE.MeshBasicMaterial).opacity = 0;
     }
 
-    // Expanding 3D Cyan Mini EMP Shockwave sweeping forward down the Cybercity street!
+    // Expanding 3D Multi-Layer Mini EMP Shockwave sweeping forward down the street!
     if (this.miniEmpTimer > 0) {
       this.miniEmpTimer = Math.max(0, this.miniEmpTimer - dt);
-      const p = 1 - this.miniEmpTimer / 1.05;
-      this.miniEmpWave.scale.setScalar(1 + p * 18);
-      this.miniEmpWave.position.z = -3.5 - p * 48;
-      (this.miniEmpWave.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.92;
+      const p = 1 - this.miniEmpTimer / 1.25;
+      const ease = 1 - Math.pow(1 - p, 2.2);
+      const fade = Math.pow(1 - p, 1.35);
+
+      this.miniEmpFx.scale.setScalar(0.9 + ease * 19.5);
+      this.miniEmpFx.position.z = -3.5 - ease * 58;
+
+      this.miniEmpDome.rotation.y += dt * 3.8;
+      this.miniEmpDome.rotation.x += dt * 2.1;
+      this.miniEmpRing2.rotation.z -= dt * 6.5;
+
+      (this.miniEmpWave.material as THREE.MeshBasicMaterial).opacity = fade * 0.95;
+      (this.miniEmpDome.material as THREE.MeshBasicMaterial).opacity = fade * 0.48;
+      (this.miniEmpRing2.material as THREE.MeshBasicMaterial).opacity = fade * 0.85;
+      (this.miniEmpGround.material as THREE.MeshBasicMaterial).opacity = fade * 0.68;
+
+      // Flickering radial lightning arcs across the expanding shockwave ring
+      for (let i = 0; i < this.miniEmpBolts.length; i++) {
+        const bolt = this.miniEmpBolts[i];
+        bolt.rotation.z += dt * (i % 2 === 0 ? 4.2 : -3.6);
+        const flicker = Math.sin(elapsed * 42 + i * 2.7) > -0.15 ? 1 : 0.25;
+        (bolt.material as THREE.LineBasicMaterial).opacity = fade * 0.95 * flicker;
+      }
+
       if (this.miniEmpTimer <= 0) {
-        this.miniEmpWave.visible = false;
+        this.miniEmpFx.visible = false;
       }
     }
 
@@ -1813,12 +1948,35 @@ export class WorldScene {
     }
 
     // Cockpit leans & banks naturally while ship keeps flying forward down the highway
-    this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
-    this.valkyrieGroup.rotation.set(
-      this.smoothPitchX,
-      -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw,
-      this.smoothBankZ * 1.15
-    );
+    if (this.shipDestroying) {
+      this.shipDestroyTimer += dt;
+      const t = Math.min(1, this.shipDestroyTimer / 2.2);
+      const tumble = Math.pow(t, 1.35);
+      // Valkyrie-X loses control, nose-dives, rolls wildly, and turrets shear off!
+      this.valkyrieGroup.position.set(
+        Math.sin(this.shipDestroyTimer * 9.0) * 0.45 * (1 - t * 0.5),
+        -tumble * 2.8,
+        tumble * 1.6
+      );
+      this.valkyrieGroup.rotation.set(
+        -tumble * 0.92,
+        Math.sin(this.shipDestroyTimer * 5.2) * 0.55 * t,
+        tumble * 1.85
+      );
+      this.gunLeft.position.set(-1.35 - tumble * 2.6, 1.28 - tumble * 1.4, -1.72 + tumble * 0.8);
+      this.gunLeft.rotation.set(tumble * 2.8, tumble * 1.6, tumble * 3.1);
+      this.gunRight.position.set(1.35 + tumble * 2.8, 1.28 - tumble * 1.7, -1.72 + tumble * 1.1);
+      this.gunRight.rotation.set(-tumble * 2.5, -tumble * 1.8, -tumble * 3.4);
+      this.camera.rotation.z += tumble * 0.22;
+      this.emergencyLight.intensity = (1 - t * 0.65) * (4.5 + Math.sin(elapsed * 22) * 3.5);
+    } else {
+      this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
+      this.valkyrieGroup.rotation.set(
+        this.smoothPitchX,
+        -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw,
+        this.smoothBankZ * 1.15
+      );
+    }
 
     if (this.hiveTower) {
       this.hiveTower.children[1].rotation.z += dt * 1.4;
@@ -1828,6 +1986,8 @@ export class WorldScene {
 
   public resetCamera(): void {
     this.setMenuMode(false);
+    this.shipDestroying = false;
+    this.shipDestroyTimer = 0;
     this.rearChaseActive = false;
     this.rearWhipAnim = -1;
     this.rearFlowDir = 1;
@@ -1838,6 +1998,10 @@ export class WorldScene {
     this.camera.updateProjectionMatrix();
     this.valkyrieGroup.position.set(0, 0, 0);
     this.valkyrieGroup.rotation.set(0, 0, 0);
+    this.gunLeft.position.set(-1.35, 1.28, -1.72);
+    this.gunLeft.rotation.set(0, 0, 0);
+    this.gunRight.position.set(1.35, 1.28, -1.72);
+    this.gunRight.rotation.set(0, 0, 0);
     this.valkyrieGroup.visible = true;
   }
 

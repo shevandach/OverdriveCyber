@@ -1175,6 +1175,13 @@ export class NeonOverdriveGame {
     this.phase = victory ? 'victory' : 'gameover';
     this.hud.setPhase(this.phase);
     sound.setIntensity('normal');
+    if (!victory) {
+      this.world.triggerShipDestruction();
+      sound.playExplosion(true);
+      this.particles.spawnExplosion(new THREE.Vector3(0, 1.5, -2.5), 0xff4500, 32, 2.2);
+      this.particles.spawnExplosion(new THREE.Vector3(-1.4, 1.4, -2.2), 0x00f3ff, 22, 1.6);
+      this.particles.spawnExplosion(new THREE.Vector3(1.4, 1.4, -2.2), 0xff00e5, 22, 1.6);
+    }
 
     const btnNextArc = document.getElementById('btn-next-arc')!;
     const nextArc = ARCS[this.activeArc].nextArc;
@@ -1329,6 +1336,11 @@ export class NeonOverdriveGame {
         this.world.aimTurrets(this.p1.x, this.p1.y, this.p2.x, this.p2.y);
       } else if (pkt.type === 'host_end') {
         this.phase = pkt.victory ? 'victory' : 'gameover';
+        if (!pkt.victory) {
+          this.world.triggerShipDestruction();
+          sound.playExplosion(true);
+          this.particles.spawnExplosion(new THREE.Vector3(0, 1.5, -2.5), 0xff4500, 30, 2.0);
+        }
         this.hud.setPhase(this.phase);
         this.hud.showEndScreen(pkt.victory, pkt.totalScore, pkt.accuracyPct, pkt.syncCount, pkt.qteSuccess, pkt.qteTotal);
       } else if (pkt.type === 'host_menu') {
@@ -1681,6 +1693,21 @@ export class NeonOverdriveGame {
       this.elapsed += dt;
       this.world.setMenuMode(true);
       this.world.updateMenuScene(dt, this.elapsed);
+    } else if (this.phase === 'gameover') {
+      this.world.setMenuMode(false);
+      this.elapsed += dt;
+      // Ongoing secondary hull explosions & tumbling wreckage!
+      if (Math.random() < dt * 4.5) {
+        const fxPos = new THREE.Vector3(
+          (Math.random() - 0.5) * 3.0,
+          0.6 + Math.random() * 1.4,
+          -1.8 - Math.random() * 1.6
+        );
+        const col = Math.random() < 0.5 ? 0xff4500 : 0xffbe0b;
+        this.particles.spawnExplosion(fxPos, col, 14, 1.2);
+      }
+      this.particles.update(dt);
+      this.world.update(dt, this.elapsed);
     } else {
       this.world.setMenuMode(false);
       // Gentle background motion on pause/end
