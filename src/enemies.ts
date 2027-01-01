@@ -2524,8 +2524,11 @@ export class EnemyManager {
           }
         }
 
-        const swayAmp = e.orbActive ? 1.8 : 5.0;
-        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, Math.sin(e.age * 1.1) * swayAmp, dt * 3.5);
+        // Agile left-right weave (±7.5 units) with slight snappy burst, calming down during Phase 2 charge orb!
+        const swayAmp = e.orbActive ? 2.2 : 6.2;
+        const burst = e.orbActive ? 0 : Math.sin(e.age * 2.85) * 1.3;
+        const targetX = THREE.MathUtils.clamp(Math.sin(e.age * 1.45) * swayAmp + burst, -7.5, 7.5);
+        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, targetX, dt * 4.6);
         e.group.position.y = 3.0 + Math.abs(Math.sin(e.age * 2.4)) * (e.orbActive ? 0.2 : 0.45);
         e.group.position.z = -21 + Math.sin(e.age * 0.7) * (e.orbActive ? 1.0 : 2.5);
 

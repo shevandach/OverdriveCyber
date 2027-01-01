@@ -185,6 +185,13 @@ export class WorldScene {
   private desertDustPos: Float32Array;
   private desertDustVel: Float32Array;
   private desertCraterGroup: THREE.Group;
+  private desertTornadoGroup: THREE.Group;
+  private desertTornadoDebris: THREE.Mesh[] = [];
+  private desertBunkerGroup: THREE.Group;
+  private bunkerDoorL: THREE.Mesh;
+  private bunkerDoorR: THREE.Mesh;
+  private bunkerLightL: THREE.PointLight;
+  private bunkerLightR: THREE.PointLight;
   private desertBossBlocked = false;
   private desertSpeedScale = 1.0;
   private valkyrieChassisObj: THREE.Object3D | null = null;
@@ -395,6 +402,99 @@ export class WorldScene {
     this.desertCraterGroup.add(craterPit);
     this.desertCraterGroup.visible = false;
     this.scene.add(this.desertCraterGroup);
+
+    // Towering swirling Desert Sand Tornado (Stage 4 mid-stage escape sequence)
+    this.desertTornadoGroup = new THREE.Group();
+    const funnelGeo = new THREE.ConeGeometry(16, 48, 18, 8, true);
+    funnelGeo.rotateX(Math.PI);
+    const funnelMesh = new THREE.Mesh(
+      funnelGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xc28e54,
+        transparent: true,
+        opacity: 0.46,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    funnelMesh.position.y = 24;
+    this.desertTornadoGroup.add(funnelMesh);
+    for (let ti = 0; ti < 10; ti++) {
+      const tNorm = ti / 9;
+      const rad = 2.6 + Math.pow(tNorm, 1.35) * 15.5;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(rad, 0.75 + tNorm * 0.85, 7, 22),
+        new THREE.MeshBasicMaterial({
+          color: ti % 2 === 0 ? 0xdca86e : 0x9c6c3b,
+          transparent: true,
+          opacity: 0.55 - tNorm * 0.22,
+          depthWrite: false,
+        })
+      );
+      ring.rotation.x = Math.PI / 2 + (Math.random() - 0.5) * 0.14;
+      ring.position.y = 1.8 + tNorm * 42;
+      this.desertTornadoGroup.add(ring);
+    }
+    const debrisMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.9 });
+    for (let di = 0; di < 18; di++) {
+      const d = new THREE.Mesh(new THREE.DodecahedronGeometry(0.48 + (di % 3) * 0.22, 0), debrisMat);
+      d.userData = {
+        angle: (di / 18) * Math.PI * 2,
+        height: 2 + (di / 18) * 34,
+        radius: 3.5 + (di / 18) * 14,
+        speed: 2.4 + (di % 4) * 0.55,
+      };
+      this.desertTornadoGroup.add(d);
+      this.desertTornadoDebris.push(d);
+    }
+    this.desertTornadoGroup.position.set(0, 0, 72);
+    this.desertTornadoGroup.visible = false;
+    this.scene.add(this.desertTornadoGroup);
+
+    // Reinforced Underground Concrete Bunker with Heavy Sliding Steel Blast Doors (Desert Ending!)
+    this.desertBunkerGroup = new THREE.Group();
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x5c574f, roughness: 0.92, metalness: 0.08 });
+    const steelDoorMat = new THREE.MeshStandardMaterial({ color: 0x2f3338, roughness: 0.48, metalness: 0.82 });
+    const hazardMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    // Heavy sloped concrete portal & tunnel surround
+    const bunkerFrameTop = new THREE.Mesh(new THREE.BoxGeometry(15.5, 2.2, 10.5), concreteMat);
+    bunkerFrameTop.position.set(0, 7.2, -32);
+    this.desertBunkerGroup.add(bunkerFrameTop);
+    for (const sx of [-1, 1]) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(2.6, 8.2, 12.5), concreteMat);
+      wall.position.set(sx * 6.5, 3.8, -32.5);
+      this.desertBunkerGroup.add(wall);
+    }
+    const bunkerInterior = new THREE.Mesh(
+      new THREE.BoxGeometry(10.8, 6.8, 12.0),
+      new THREE.MeshBasicMaterial({ color: 0x090b0f, side: THREE.BackSide })
+    );
+    bunkerInterior.position.set(0, 3.2, -36.5);
+    this.desertBunkerGroup.add(bunkerInterior);
+    // Hazard stripe bar above entrance
+    const hazardBar = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.52, 0.4), hazardMat);
+    hazardBar.position.set(0, 6.05, -26.75);
+    this.desertBunkerGroup.add(hazardBar);
+    // Heavy sliding twin steel blast doors
+    this.bunkerDoorL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.2, 0.65), steelDoorMat);
+    this.bunkerDoorL.position.set(-7.2, 3.0, -27.2);
+    this.bunkerDoorR = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.2, 0.65), steelDoorMat);
+    this.bunkerDoorR.position.set(7.2, 3.0, -27.2);
+    this.desertBunkerGroup.add(this.bunkerDoorL, this.bunkerDoorR);
+    // Flashing siren warning beacons on portal roof
+    this.bunkerLightL = new THREE.PointLight(0xff2a2a, 0, 28);
+    this.bunkerLightL.position.set(-4.8, 8.6, -26.2);
+    this.bunkerLightR = new THREE.PointLight(0xffa500, 0, 28);
+    this.bunkerLightR.position.set(4.8, 8.6, -26.2);
+    this.desertBunkerGroup.add(this.bunkerLightL, this.bunkerLightR);
+    const beaconGeo = new THREE.SphereGeometry(0.45, 10, 8);
+    const beaconL = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+    beaconL.position.copy(this.bunkerLightL.position);
+    const beaconR = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xffa500 }));
+    beaconR.position.copy(this.bunkerLightR.position);
+    this.desertBunkerGroup.add(beaconL, beaconR);
+    this.desertBunkerGroup.visible = false;
+    this.scene.add(this.desertBunkerGroup);
 
     this.planarReflection = new PlanarReflection(this.asphaltPBR.roughnessMap);
     this.scene.add(this.planarReflection.mesh);
@@ -2422,6 +2522,43 @@ export class WorldScene {
       );
     }
 
+    // Stage 4 Desert Tornado appearance & brief smooth rear glance-back escape sequence!
+    const desertTornadoActive = !this.menuMode && this.arcId === 'desert' && this.stageId === 4 && this.stageElapsed >= 9.5;
+    if (this.arcId === 'desert' && this.stageId === 4 && !this.menuMode) {
+      this.stageElapsed += dt;
+    }
+    if (desertTornadoActive) {
+      const tAge = this.stageElapsed - 9.5;
+      const grow = Math.min(1, tAge / 2.2);
+      const growEase = 1 - Math.pow(1 - grow, 2.5);
+      this.desertTornadoGroup.visible = true;
+      this.desertTornadoGroup.position.set(Math.sin(elapsed * 0.55) * 4.5, 0, 62 - growEase * 24);
+      this.desertTornadoGroup.scale.setScalar(0.35 + growEase * 0.85);
+      this.desertTornadoGroup.rotation.y += dt * 1.4;
+      for (const d of this.desertTornadoDebris) {
+        d.userData.angle += dt * d.userData.speed;
+        const r = d.userData.radius;
+        d.position.set(
+          Math.cos(d.userData.angle) * r,
+          d.userData.height + Math.sin(elapsed * 3 + d.userData.angle) * 0.9,
+          Math.sin(d.userData.angle) * r
+        );
+        d.rotation.x += dt * 2.5;
+        d.rotation.z += dt * 1.8;
+      }
+      // Subtle brief smooth look-back toward the approaching giant tornado (10.0s -> 13.8s)
+      if (tAge >= 0.5 && tAge <= 4.3) {
+        const glance = Math.sin(((tAge - 0.5) / 3.8) * Math.PI);
+        const glanceEase = glance * glance;
+        this.camera.rotation.y += glanceEase * Math.PI;
+        this.camera.fov = 65 + glanceEase * 12;
+        this.camera.updateProjectionMatrix();
+        this.shakeIntensity = Math.max(this.shakeIntensity, glance * 0.16);
+      }
+    } else if (this.stageId !== 4 || this.arcId !== 'desert') {
+      this.desertTornadoGroup.visible = false;
+    }
+
     if (this.hiveTower) {
       this.hiveTower.children[1].rotation.z += dt * 1.4;
       this.hiveTower.children[2].rotation.x += dt * 1.1;
@@ -2504,6 +2641,10 @@ export class WorldScene {
     this.desertFullTruck.visible = false;
     this.desertDustPoints.visible = false;
     this.desertCraterGroup.visible = false;
+    this.desertTornadoGroup.visible = false;
+    this.desertBunkerGroup.visible = false;
+    this.bunkerDoorL.position.x = -7.2;
+    this.bunkerDoorR.position.x = 7.2;
     this.shipDestroying = false;
     this.shipDestroyTimer = 0;
     this.rearChaseActive = false;
@@ -2832,6 +2973,46 @@ export class WorldScene {
       }
       this.camera.updateProjectionMatrix();
     } else if (mode === 'victory-outro') {
+      if (this.arcId === 'desert') {
+        // === ARC 3 ENDING: Full 6x6 Gun-Truck enters underground bunker, blast doors slam shut! ===
+        this.valkyrieGroup.visible = false;
+        this.desertCraterGroup.visible = false;
+        this.desertBunkerGroup.visible = true;
+        this.desertTornadoGroup.visible = true;
+        this.desertTornadoGroup.position.set(Math.sin(elapsed * 0.8) * 3, 0, 28);
+        this.desertTornadoGroup.scale.setScalar(1.25);
+        this.desertTornadoGroup.rotation.y += dt * 2.2;
+
+        // Truck speeds down ramp inside bunker (t: 0.00 -> 0.48), then doors slide shut (0.45 -> 0.78)
+        const driveT = Math.min(1, t / 0.48);
+        const driveEase = driveT * driveT * (3 - 2 * driveT);
+        this.desertFullTruck.visible = driveT < 0.96;
+        this.desertFullTruck.position.set(0, THREE.MathUtils.lerp(0.0, -0.55, driveEase), THREE.MathUtils.lerp(-5.0, -34.5, driveEase));
+        this.desertFullTruck.rotation.set(THREE.MathUtils.lerp(0.0, -0.09, driveEase), 0, 0);
+        this.updateDesertDust(dt, this.desertFullTruck.position, 0, 1.15 * (1 - driveEase * 0.7));
+
+        const doorT = THREE.MathUtils.clamp((t - 0.45) / 0.32, 0, 1);
+        const doorEase = doorT * doorT * (3 - 2 * doorT);
+        this.bunkerDoorL.position.x = THREE.MathUtils.lerp(-7.2, -2.75, doorEase);
+        this.bunkerDoorR.position.x = THREE.MathUtils.lerp(7.2, 2.75, doorEase);
+
+        // Flashing siren warning beacons on bunker roof
+        const flash = Math.sin(elapsed * 16) > 0;
+        this.bunkerLightL.intensity = flash ? 8.5 : 0.8;
+        this.bunkerLightR.intensity = flash ? 0.8 : 8.5;
+
+        // Smooth high 3/4 drone camera framing truck entering bunker & heavy steel doors closing
+        this.camera.position.set(
+          THREE.MathUtils.lerp(9.5, 4.2, t),
+          THREE.MathUtils.lerp(11.5, 7.2, t),
+          THREE.MathUtils.lerp(4.0, -8.5, t)
+        );
+        this.camera.lookAt(0, THREE.MathUtils.lerp(1.5, 2.8, t), -27);
+        this.camera.fov = THREE.MathUtils.lerp(62, 54, t);
+        this.camera.updateProjectionMatrix();
+        this.emergencyLight.intensity = flash ? 4.2 : 1.0;
+        return;
+      }
       // Extended 3-Act Ending:
       // Act 1 (0.00 - 0.38): EMP detonation & serene blue sky
       // Act 2 (0.38 - 0.68): Sudden anomaly — crimson-violet mystery core awakens!

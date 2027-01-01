@@ -1668,7 +1668,35 @@ export class NeonOverdriveGame {
         }
         this.particles.update(dt);
       } else if (this.cutsceneMode === 'victory-outro') {
-        if (t < 0.38) {
+        if (this.activeArc === 'desert') {
+          if (t < 0.45) {
+            this.cineKicker.textContent = 'BADAI TORNADO MENDEKAT!';
+            this.cineCaption.textContent = 'TRUK MASUK KE BUNKER BAWAH TANAH...';
+          } else if (t < 0.78) {
+            if (!this.outroAnomalyTriggered) {
+              this.outroAnomalyTriggered = true;
+              sound.playExplosion(false);
+              this.world.triggerShake(0.65);
+              sound.speakWarning('Shelter reached. Sealing blast doors.');
+            }
+            this.cineKicker.textContent = 'PERLINDUNGAN AKTIF';
+            this.cineCaption.textContent = 'PINTU BESI BUNKER TERTUTUP OTOMATIS!';
+          } else if (!this.outroCliffTriggered) {
+            this.outroCliffTriggered = true;
+            this.cineKicker.textContent = 'MISI SELESAI';
+            this.cineCaption.textContent = 'ARC 3: PADANG PASIR — SELAMAT!';
+            this.cliffhangerCard.classList.remove('hidden');
+          }
+          if (this.cutsceneFxTimer <= 0) {
+            this.cutsceneFxTimer = 0.55;
+            this.particles.spawnExplosion(
+              new THREE.Vector3((Math.random() - 0.5) * 18, 2 + Math.random() * 6, -24),
+              0xdca86e,
+              14,
+              1.6
+            );
+          }
+        } else if (t < 0.38) {
           if (this.cutsceneFxTimer <= 0) {
             this.cutsceneFxTimer = 0.4;
             const col = Math.random() < 0.5 ? 0x00f3ff : 0x00ff88;
