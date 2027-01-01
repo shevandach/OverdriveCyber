@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { RENDER_CONFIG } from './renderConfig';
 
@@ -19,6 +20,9 @@ export function createColorGradingPass(): ShaderPass {
       uVignetteStrength: { value: RENDER_CONFIG.colorGrading.vignetteStrength },
       uVignetteRadius: { value: RENDER_CONFIG.colorGrading.vignetteRadius },
       uDofStrength: { value: 0.0022 },
+      uShadowTint: { value: new THREE.Vector3(0.02, 0.09, 0.13) },
+      uHighlightTint: { value: new THREE.Vector3(1.06, 0.96, 0.88) },
+      uAccentBoost: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -36,6 +40,9 @@ export function createColorGradingPass(): ShaderPass {
       uniform float uVignetteStrength;
       uniform float uVignetteRadius;
       uniform float uDofStrength;
+      uniform vec3 uShadowTint;
+      uniform vec3 uHighlightTint;
+      uniform float uAccentBoost;
 
       varying vec2 vUv;
 
@@ -71,20 +78,22 @@ export function createColorGradingPass(): ShaderPass {
         // Compute perceptual luminance for split-toning
         float luma = dot(graded, vec3(0.2126, 0.7152, 0.0722));
 
-        // Cyberpunk Teal-and-Orange LUT (cool teal shadows, warm amber highlights)
-        vec3 tealShadow = vec3(0.02, 0.09, 0.13);
-        vec3 orangeHigh = vec3(1.06, 0.96, 0.88);
+        // Split-tone LUT (Cyberpunk teal-and-orange OR Desert terracotta-and-golden-amber)
         vec3 splitTone = graded;
-        splitTone = mix(splitTone + tealShadow * (1.0 - smoothstep(0.0, 0.52, luma)), splitTone, 0.45);
-        splitTone = mix(splitTone, splitTone * orangeHigh, smoothstep(0.45, 1.0, luma) * 0.55);
+        splitTone = mix(splitTone + uShadowTint * (1.0 - smoothstep(0.0, 0.52, luma)), splitTone, 0.45);
+        splitTone = mix(splitTone, splitTone * uHighlightTint, smoothstep(0.45, 1.0, luma) * 0.55);
 
         // Gentle shadow crush & contrast curve
         splitTone = (splitTone - 0.5) * uContrast + 0.5;
         splitTone = max(splitTone, vec3(0.0));
 
-        // Saturation control
+        // Saturation control with selective punch on neon cyan/magenta/red plasma accents
+        float maxC = max(splitTone.r, max(splitTone.g, splitTone.b));
+        float minC = min(splitTone.r, min(splitTone.g, splitTone.b));
+        float chroma = maxC - minC;
+        float plasmaMask = smoothstep(0.28, 0.72, chroma);
         float sLuma = dot(splitTone, vec3(0.2126, 0.7152, 0.0722));
-        splitTone = mix(vec3(sLuma), splitTone, uSaturation);
+        splitTone = mix(vec3(sLuma), splitTone, uSaturation + plasmaMask * uAccentBoost);
 
         // Blend based on active arc strength
         vec3 outCol = mix(graded, splitTone, uStrength);

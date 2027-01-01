@@ -1251,21 +1251,59 @@ export class WorldScene {
       arcId === 'desert' ? 0xfff0cc : arcId === 'glacier' ? 0xf2f8ff : arcId === 'jungle' ? 0xf0f7e6 : 0xa8f2ff
     );
     this.dirLight.intensity = arcId === 'cybercity' ? 1.9 : 1.65;
-    // Keep neon bloom & planar reflection strictly in Cybercity; Desert gets warm golden-hour grading!
+    // Selective HDR Bloom & ACES Color Grading per Arc
     const isCyber = arcId === 'cybercity';
     const isDesert = arcId === 'desert';
-    this.bloomPass.strength = isCyber ? RENDER_CONFIG.bloom.cyberStrength : RENDER_CONFIG.bloom.naturalStrength;
-    this.bloomPass.threshold = isCyber ? RENDER_CONFIG.bloom.cyberThreshold : 0.92;
-    this.colorGradingPass.uniforms.uStrength.value = isCyber
-      ? RENDER_CONFIG.colorGrading.cyberStrength
-      : isDesert
-      ? 0.42
-      : RENDER_CONFIG.colorGrading.naturalStrength;
+    if (isCyber) {
+      this.bloomPass.strength = RENDER_CONFIG.bloom.cyberStrength;
+      this.bloomPass.threshold = RENDER_CONFIG.bloom.cyberThreshold;
+      this.bloomPass.radius = RENDER_CONFIG.bloom.cyberRadius;
+      this.colorGradingPass.uniforms.uStrength.value = RENDER_CONFIG.colorGrading.cyberStrength;
+      this.colorGradingPass.uniforms.uExposure.value = RENDER_CONFIG.colorGrading.exposure;
+      this.colorGradingPass.uniforms.uContrast.value = RENDER_CONFIG.colorGrading.contrast;
+      this.colorGradingPass.uniforms.uSaturation.value = RENDER_CONFIG.colorGrading.saturation;
+      this.colorGradingPass.uniforms.uVignetteStrength.value = RENDER_CONFIG.colorGrading.vignetteStrength;
+      this.colorGradingPass.uniforms.uVignetteRadius.value = RENDER_CONFIG.colorGrading.vignetteRadius;
+      (this.colorGradingPass.uniforms.uShadowTint.value as THREE.Vector3).set(0.02, 0.09, 0.13);
+      (this.colorGradingPass.uniforms.uHighlightTint.value as THREE.Vector3).set(1.06, 0.96, 0.88);
+      this.colorGradingPass.uniforms.uAccentBoost.value = 0.0;
+    } else if (isDesert) {
+      this.bloomPass.strength = RENDER_CONFIG.desert.bloom.strength;
+      this.bloomPass.threshold = RENDER_CONFIG.desert.bloom.threshold;
+      this.bloomPass.radius = RENDER_CONFIG.desert.bloom.radius;
+      this.colorGradingPass.uniforms.uStrength.value = RENDER_CONFIG.desert.colorGrading.strength;
+      this.colorGradingPass.uniforms.uExposure.value = RENDER_CONFIG.desert.colorGrading.exposure;
+      this.colorGradingPass.uniforms.uContrast.value = RENDER_CONFIG.desert.colorGrading.contrast;
+      this.colorGradingPass.uniforms.uSaturation.value = RENDER_CONFIG.desert.colorGrading.saturation;
+      this.colorGradingPass.uniforms.uVignetteStrength.value = RENDER_CONFIG.desert.colorGrading.vignetteStrength;
+      this.colorGradingPass.uniforms.uVignetteRadius.value = RENDER_CONFIG.desert.colorGrading.vignetteRadius;
+      // Deep terracotta/rust shadows & golden-amber highlights + plasma accent punch
+      (this.colorGradingPass.uniforms.uShadowTint.value as THREE.Vector3).set(0.14, 0.04, 0.02);
+      (this.colorGradingPass.uniforms.uHighlightTint.value as THREE.Vector3).set(1.12, 0.97, 0.78);
+      this.colorGradingPass.uniforms.uAccentBoost.value = RENDER_CONFIG.desert.colorGrading.accentBoost;
+    } else {
+      this.bloomPass.strength = RENDER_CONFIG.bloom.naturalStrength;
+      this.bloomPass.threshold = 0.92;
+      this.bloomPass.radius = RENDER_CONFIG.bloom.cyberRadius;
+      this.colorGradingPass.uniforms.uStrength.value = RENDER_CONFIG.colorGrading.naturalStrength;
+      this.colorGradingPass.uniforms.uExposure.value = RENDER_CONFIG.colorGrading.exposure;
+      this.colorGradingPass.uniforms.uContrast.value = RENDER_CONFIG.colorGrading.contrast;
+      this.colorGradingPass.uniforms.uSaturation.value = RENDER_CONFIG.colorGrading.saturation;
+      this.colorGradingPass.uniforms.uVignetteStrength.value = RENDER_CONFIG.colorGrading.vignetteStrength;
+      this.colorGradingPass.uniforms.uVignetteRadius.value = RENDER_CONFIG.colorGrading.vignetteRadius;
+      (this.colorGradingPass.uniforms.uShadowTint.value as THREE.Vector3).set(0.02, 0.09, 0.13);
+      (this.colorGradingPass.uniforms.uHighlightTint.value as THREE.Vector3).set(1.06, 0.96, 0.88);
+      this.colorGradingPass.uniforms.uAccentBoost.value = 0.0;
+    }
     this.scene.environment = isCyber ? this.cyberEnvMap : isDesert ? this.desertEnvMap : null;
     this.instancing.setVisible(isCyber && stageId !== 3);
     this.desertInstancing.setVisible(isDesert);
-    this.volumetric.setVisible(isCyber);
-    this.volumetric.setEmergencyMode(stageId === 3);
+    this.volumetric.setVisible(isCyber || (isDesert && RENDER_CONFIG.desert.volumetric.enabled));
+    if (isDesert) {
+      this.volumetric.setDesertMode(true);
+    } else {
+      this.volumetric.setEmergencyMode(stageId === 3);
+    }
     // Planar reflection: wet puddles in Cybercity (non-tunnel) & heat-mirage shimmer in Desert
     const activeAsphalt = stageId === 3 ? this.asphaltEmergencyPBR : this.asphaltPBR;
     if (isCyber && stageId !== 3) {
@@ -1516,6 +1554,13 @@ export class WorldScene {
             chunk.add(marker);
           }
         }
+        // Thin HDR emissive neon magenta guide poles on right shoulder (bloom accent)
+        const guidePole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.045, 0.045, 2.2, 6),
+          new THREE.MeshBasicMaterial({ color: 0xff2ad4 })
+        );
+        guidePole.position.set(8.1, 1.1, -12);
+        chunk.add(guidePole);
         if (stageId === 3) {
           const rib = new THREE.Mesh(
             new THREE.TorusGeometry(11.2, 0.65, 8, 16, Math.PI),

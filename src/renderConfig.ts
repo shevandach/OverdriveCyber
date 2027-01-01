@@ -91,5 +91,27 @@ export const RENDER_CONFIG = {
       fresnelBias: 0.08,
       fresnelPower: 3.4,
     },
+    bloom: {
+      /** High threshold prevents bright desert sky from overexposing while plasma pops */
+      threshold: 0.94,
+      strength: 0.24,
+      radius: 0.34,
+    },
+    volumetric: {
+      enabled: true,
+      intensity: 0.2,
+      sunTilt: 0.62,
+      colorHex: 0xffcf7a,
+    },
+    colorGrading: {
+      strength: 0.82,
+      exposure: 1.04,
+      contrast: 1.14,
+      saturation: 1.12,
+      vignetteStrength: 0.32,
+      vignetteRadius: 0.8,
+      /** Preserves cyan/magenta/red plasma punch against sun-bleached ochre desert */
+      accentBoost: 0.28,
+    },
   },
 } as const;

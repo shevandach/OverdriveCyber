@@ -18,12 +18,17 @@ export class VolumetricLights {
   private sharedMatCyan: THREE.ShaderMaterial;
   private sharedMatWarm: THREE.ShaderMaterial;
   private sharedMatRed: THREE.ShaderMaterial;
+  private sharedMatDesertGold: THREE.ShaderMaterial;
   private scrollLength = RENDER_CONFIG.volumetric.scrollLength;
 
   constructor() {
     this.sharedMatCyan = this.createShaftMaterial(0x00d9ff, RENDER_CONFIG.volumetric.intensity);
     this.sharedMatWarm = this.createShaftMaterial(0xff9e3d, RENDER_CONFIG.volumetric.intensity * 0.72);
     this.sharedMatRed = this.createShaftMaterial(0xff1e45, RENDER_CONFIG.volumetric.intensity * 0.9);
+    this.sharedMatDesertGold = this.createShaftMaterial(
+      RENDER_CONFIG.desert.volumetric.colorHex,
+      RENDER_CONFIG.desert.volumetric.intensity
+    );
 
     if (!RENDER_CONFIG.volumetric.enabled) return;
 
@@ -94,11 +99,28 @@ export class VolumetricLights {
 
   public setEmergencyMode(emergency: boolean): void {
     for (let i = 0; i < this.shafts.length; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      this.shafts[i].mesh.rotation.z = side * 0.34;
+      this.shafts[i].mesh.position.x = side * (6.2 + (i % 3) * 1.4);
       this.shafts[i].mesh.material = emergency
         ? this.sharedMatRed
         : i % 3 === 0
         ? this.sharedMatWarm
         : this.sharedMatCyan;
+    }
+  }
+
+  /** Low-angle golden sunlight god rays piercing over dune crests onto the desert track */
+  public setDesertMode(enabled: boolean): void {
+    if (!enabled) {
+      this.setEmergencyMode(false);
+      return;
+    }
+    const tilt = RENDER_CONFIG.desert.volumetric.sunTilt;
+    for (let i = 0; i < this.shafts.length; i++) {
+      this.shafts[i].mesh.material = this.sharedMatDesertGold;
+      this.shafts[i].mesh.rotation.z = tilt;
+      this.shafts[i].mesh.position.x = 7.5 + (i % 3) * 2.2;
     }
   }
 
@@ -111,6 +133,7 @@ export class VolumetricLights {
     this.sharedMatCyan.uniforms.uTime.value = elapsed;
     this.sharedMatWarm.uniforms.uTime.value = elapsed;
     this.sharedMatRed.uniforms.uTime.value = elapsed;
+    this.sharedMatDesertGold.uniforms.uTime.value = elapsed;
 
     for (const s of this.shafts) {
       s.mesh.position.z += speed * dt;
@@ -124,5 +147,6 @@ export class VolumetricLights {
     this.sharedMatCyan.dispose();
     this.sharedMatWarm.dispose();
     this.sharedMatRed.dispose();
+    this.sharedMatDesertGold.dispose();
   }
 }
