@@ -1571,21 +1571,39 @@ export class NeonOverdriveGame {
       } else if (this.cutsceneMode === 'boss-intro') {
         const boss = this.enemies.getBoss();
         if (this.activeArc === 'desert') {
-          if (t < 0.35) {
+          if (t < 0.34) {
             this.cineKicker.textContent = 'PERINGATAN // DANGER ZONE';
-            this.cineCaption.textContent = 'KAWAH PASIR BERPUSAR DI DEPAN TRUK...';
-          } else if (t < 0.78) {
-            this.cineKicker.textContent = 'BADAI PETIR & GEMPA PASIR';
-            this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} BANGKIT DARI BAWAH PASIR!`;
+            this.cineCaption.textContent = 'PUSARAN PASIR RAKSASA MUNCUL DI DEPAN TRUK!';
+          } else if (t < 0.74) {
+            this.cineKicker.textContent = 'CLASS-OMEGA TITAN';
+            this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} MELOMPAT DARI BAWAH PASIR!`;
           } else {
-            this.cineKicker.textContent = 'TRUK TEMPUR SIAP TEMPUR';
-            this.cineCaption.textContent = 'TEMBAK SEKARANG!';
+            this.cineKicker.textContent = 'JALAN TERBLOKIR — TRUK BERHENTI';
+            this.cineCaption.textContent = 'HANCURKAN BOSS UNTUK LANJUT!';
           }
           if (boss) {
-            // Smoothly erupt Boss upward out of the swirling sand crater!
-            const rise = THREE.MathUtils.clamp((t - 0.12) / 0.65, 0, 1);
-            const easeRise = 1 - Math.pow(1 - rise, 3);
-            boss.group.position.set(0, THREE.MathUtils.lerp(-7.5, 3.6, easeRise), -29);
+            if (t < 0.34) {
+              // Buried beneath swirling vortex while dust builds
+              boss.group.position.set(0, -8.5, -27);
+              boss.group.rotation.x = 0.0;
+            } else if (t < 0.74) {
+              // Smooth parabolic LEAP out of the swirling sand vortex!
+              const u = (t - 0.34) / 0.40;
+              const arcY = Math.sin(u * Math.PI);
+              const baseY = THREE.MathUtils.lerp(-8.5, 3.0, Math.pow(u, 0.72));
+              boss.group.position.set(0, baseY + arcY * 6.8, -27);
+              boss.group.rotation.x = Math.cos(u * Math.PI) * -0.42;
+            } else {
+              // Slam down firmly onto the canyon road blocking the halted truck!
+              boss.group.position.set(0, 3.0, -27);
+              boss.group.rotation.x = 0.0;
+            }
+          }
+          if (t >= 0.73 && t < 0.76 && this.cutsceneFxTimer <= 0) {
+            this.cutsceneFxTimer = 0.5;
+            this.particles.spawnExplosion(new THREE.Vector3(0, 0.8, -26.5), 0xdca86e, 34, 2.2);
+            this.world.triggerShake(1.1);
+            sound.playExplosion(true);
           }
         } else {
           if (t < 0.28) {

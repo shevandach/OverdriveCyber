@@ -185,6 +185,8 @@ export class WorldScene {
   private desertDustPos: Float32Array;
   private desertDustVel: Float32Array;
   private desertCraterGroup: THREE.Group;
+  private desertBossBlocked = false;
+  private desertSpeedScale = 1.0;
   private valkyrieChassisObj: THREE.Object3D | null = null;
   private desertTruckChassisObj: THREE.Object3D | null = null;
   private valkyrieTurretLeft: THREE.Object3D | null = null;
@@ -1410,6 +1412,7 @@ export class WorldScene {
   public buildStage(stageId: StageId, arcId: ArcId = this.arcId): void {
     this.stageId = stageId;
     this.arcId = arcId;
+    this.desertBossBlocked = arcId === 'desert' && stageId === 3;
     this.applyVehicleForArc();
     this.stageElapsed = 0;
     this.rearChaseActive = false;
@@ -2182,8 +2185,11 @@ export class WorldScene {
 
     // Road flows toward camera when looking forward (+1), and RUSHES AWAY when looking backward (-1)
     // When ship is destroyed, smoothly skid the entire city/road/traffic to a dead stop!
+    // In Arc 3 (Desert), when the Dune-Scorpion boss blocks the road, smoothly halt the truck too!
     const destroySlow = this.shipDestroying ? Math.pow(Math.max(0, 1 - this.shipDestroyTimer / 1.4), 2) : 1.0;
-    const speed = cfg.speed * speedMult * this.rearFlowDir * destroySlow;
+    const targetDesertScale = this.arcId === 'desert' && this.desertBossBlocked ? 0.0 : 1.0;
+    this.desertSpeedScale = THREE.MathUtils.damp(this.desertSpeedScale, targetDesertScale, 4.2, dt);
+    const speed = cfg.speed * speedMult * this.rearFlowDir * destroySlow * this.desertSpeedScale;
 
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
@@ -2489,6 +2495,10 @@ export class WorldScene {
     this.desertDustPoints.geometry.attributes.position.needsUpdate = true;
   }
 
+  public setDesertBossBlocked(blocked: boolean): void {
+    this.desertBossBlocked = blocked;
+  }
+
   public resetCamera(): void {
     this.setMenuMode(false);
     this.desertFullTruck.visible = false;
@@ -2634,6 +2644,8 @@ export class WorldScene {
       }
     } else if (mode === 'trans-3-4') {
       if (this.arcId === 'desert') {
+        // Boss defeated! Resume full speed & launch out of the crater zone!
+        this.desertBossBlocked = false;
         // High 3/4 angled drone chase view speeding out of the crater zone!
         this.valkyrieGroup.visible = false;
         this.desertFullTruck.visible = true;
@@ -2660,44 +2672,67 @@ export class WorldScene {
       this.valkyrieGroup.rotation.x = Math.cos(t * Math.PI) * 0.16;
     } else if (mode === 'boss-intro') {
       if (this.arcId === 'desert') {
-        // Desert Danger Zone: Truck parked before swirling crater while Boss rises slowly from beneath the sand!
+        // Desert Danger Zone: Truck halts before HUGE swirling sand vortex as Boss LEAPS out!
+        this.desertBossBlocked = true;
         this.valkyrieGroup.visible = t > 0.86;
         this.desertFullTruck.visible = t <= 0.86;
-        this.desertCraterGroup.visible = t < 0.88;
-        this.desertFullTruck.position.set(0, Math.sin(elapsed * 10) * 0.03, -13.5);
+        this.desertCraterGroup.visible = t < 0.90;
+        this.desertFullTruck.position.set(0, Math.sin(elapsed * 8) * 0.02, -13.5);
         this.desertFullTruck.rotation.set(0, 0, 0);
-        this.updateDesertDust(dt, this.desertFullTruck.position, 0, 0.65);
+        this.updateDesertDust(dt, this.desertFullTruck.position, 0, t < 0.78 ? 1.1 : 0.45);
 
-        this.desertCraterGroup.position.set(0, 0.14, -29);
-        this.desertCraterGroup.children[0].rotation.z += dt * 4.6;
-        this.desertCraterGroup.children[1].rotation.z -= dt * 3.1;
-        this.desertCraterGroup.children[2].rotation.z += dt * 2.2;
-        this.desertCraterGroup.scale.setScalar(1.25 + Math.sin(elapsed * 6) * 0.08);
+        // Smoothly grow HUGE swirling sand vortex right in front of the halted truck
+        const vortexGrow = t < 0.78 ? Math.min(1, t / 0.32) : Math.max(0, 1 - (t - 0.78) / 0.14);
+        const vortexEase = 1 - Math.pow(1 - vortexGrow, 2.5);
+        this.desertCraterGroup.position.set(0, 0.14, -27);
+        this.desertCraterGroup.children[0].rotation.z += dt * (4.5 + vortexEase * 4.0);
+        this.desertCraterGroup.children[1].rotation.z -= dt * (3.2 + vortexEase * 3.0);
+        this.desertCraterGroup.children[2].rotation.z += dt * (2.2 + vortexEase * 2.5);
+        this.desertCraterGroup.scale.setScalar(0.35 + vortexEase * 1.55);
 
-        if (t < 0.42) {
-          const a = t / 0.42;
+        if (t < 0.34) {
+          // Focus on swirling sand vortex building right ahead of the halted truck
+          const a = t / 0.34;
+          const ae = a * a * (3 - 2 * a);
           this.camera.position.set(
-            THREE.MathUtils.lerp(-6.2, 7.2, a),
-            THREE.MathUtils.lerp(7.6, 5.2, a),
-            THREE.MathUtils.lerp(-5.2, -9.8, a)
+            THREE.MathUtils.lerp(-5.8, 6.2, ae),
+            THREE.MathUtils.lerp(7.8, 5.0, ae),
+            THREE.MathUtils.lerp(-4.5, -8.5, ae)
           );
-          this.camera.lookAt(0, 2.2, -28.5);
-          this.camera.fov = 60;
-        } else if (t < 0.82) {
-          const b = (t - 0.42) / 0.40;
+          this.camera.lookAt(0, 1.8, -27);
+          this.camera.fov = THREE.MathUtils.lerp(62, 58, ae);
+        } else if (t < 0.74) {
+          // Tilt camera smoothly upward to track the colossal Scorpion's LEAP out of the sand!
+          const b = (t - 0.34) / 0.40;
+          const arc = Math.sin(b * Math.PI);
           this.camera.position.set(
-            Math.sin(b * Math.PI) * 3.2,
-            THREE.MathUtils.lerp(5.2, 4.2, b),
-            THREE.MathUtils.lerp(-9.8, -11.5, b)
+            THREE.MathUtils.lerp(6.2, 2.4, b),
+            THREE.MathUtils.lerp(5.0, 3.6, b),
+            THREE.MathUtils.lerp(-8.5, -10.5, b)
           );
-          this.camera.lookAt(0, THREE.MathUtils.lerp(2.5, 4.4, b), -29);
-          this.camera.fov = THREE.MathUtils.lerp(60, 54, b);
+          this.camera.lookAt(0, 2.8 + arc * 5.2, -27);
+          this.camera.fov = 58 + arc * 10;
+        } else if (t < 0.86) {
+          // Hold dramatic low angle as Scorpion slams down blocking the truck
+          const c = (t - 0.74) / 0.12;
+          this.camera.position.set(
+            THREE.MathUtils.lerp(2.4, 0.8, c),
+            THREE.MathUtils.lerp(3.6, 3.2, c),
+            THREE.MathUtils.lerp(-10.5, -9.5, c)
+          );
+          this.camera.lookAt(0, 3.4, -27);
+          this.camera.fov = THREE.MathUtils.lerp(64, 60, c);
         } else {
-          const c = (t - 0.82) / 0.18;
-          const ce = 1 - Math.pow(1 - c, 3);
-          this.camera.position.set(0, THREE.MathUtils.lerp(4.2, 2.3, ce), THREE.MathUtils.lerp(-11.5, 0, ce));
-          this.camera.lookAt(0, THREE.MathUtils.lerp(4.4, 2.3, ce), -28);
-          this.camera.fov = THREE.MathUtils.lerp(54, 65, ce);
+          // Smooth whip-cut back into halted truck cockpit view!
+          const d = (t - 0.86) / 0.14;
+          const de = 1 - Math.pow(1 - d, 3);
+          this.camera.position.set(
+            THREE.MathUtils.lerp(0.8, 0, de),
+            THREE.MathUtils.lerp(3.2, 2.3, de),
+            THREE.MathUtils.lerp(-9.5, 0, de)
+          );
+          this.camera.lookAt(0, THREE.MathUtils.lerp(3.4, 2.3, de), -27);
+          this.camera.fov = THREE.MathUtils.lerp(60, 65, de);
         }
         this.camera.updateProjectionMatrix();
         this.emergencyLight.intensity = 4.0 + Math.sin(elapsed * 18) * 3.5;
