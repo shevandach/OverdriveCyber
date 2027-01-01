@@ -453,6 +453,60 @@ class SoundEngine {
     noise.start(time);
   }
 
+  public playBredetShot(playerId: 1 | 2, electric: boolean): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const jitter = 0.94 + Math.random() * 0.12;
+    const panShift = playerId === 1 ? 1.0 : 0.93;
+
+    // 1. Heavy low-end chest thump (M2 .50 cal recoil kick)
+    const thump = this.ctx.createOscillator();
+    const thumpGain = this.ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime((electric ? 210 : 175) * jitter * panShift, t);
+    thump.frequency.exponentialRampToValueAtTime(44, t + 0.058);
+    thumpGain.gain.setValueAtTime(0.42, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.064);
+    thump.connect(thumpGain);
+    thumpGain.connect(this.sfxGain);
+    thump.start(t);
+    thump.stop(t + 0.068);
+
+    // 2. Explosive gunshot crack burst (tight filtered white noise)
+    const nLen = Math.floor(this.ctx.sampleRate * 0.058);
+    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+    const nData = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      nData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (nLen * 0.34));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = nBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = (electric ? 2450 : 1750) * jitter;
+    bp.Q.value = 1.1;
+    const nGain = this.ctx.createGain();
+    nGain.gain.setValueAtTime(0.55, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.056);
+    noise.connect(bp);
+    bp.connect(nGain);
+    nGain.connect(this.sfxGain);
+    noise.start(t);
+
+    // 3. Sharp metallic bolt clack ("bredet" rattle transient)
+    const clack = this.ctx.createOscillator();
+    const clackGain = this.ctx.createGain();
+    clack.type = 'square';
+    clack.frequency.setValueAtTime(3200 * jitter, t);
+    clack.frequency.exponentialRampToValueAtTime(920, t + 0.022);
+    clackGain.gain.setValueAtTime(0.08, t);
+    clackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+    clack.connect(clackGain);
+    clackGain.connect(this.sfxGain);
+    clack.start(t);
+    clack.stop(t + 0.026);
+  }
+
   public playPlasmaShot(playerId: 1 | 2, electric: boolean): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     if (this.laserBuffer) {

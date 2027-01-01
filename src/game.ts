@@ -1039,7 +1039,11 @@ export class NeonOverdriveGame {
   private firePlayerShot(p: PlayerState): void {
     p.shotsFired++;
     const electric = this.sync.electricTimer > 0;
-    sound.playPlasmaShot(p.id, electric);
+    if (this.activeArc === 'desert') {
+      sound.playBredetShot(p.id, electric);
+    } else {
+      sound.playPlasmaShot(p.id, electric);
+    }
 
     const ndc = new THREE.Vector2(p.x * 2 - 1, -(p.y * 2 - 1));
     this.raycaster.setFromCamera(ndc, this.world.camera);
@@ -1810,7 +1814,8 @@ export class NeonOverdriveGame {
             this.autoTurretCooldown = 0.28;
             const muzzle = this.world.getAutoTurretMuzzlePos();
             this.particles.spawnPlasmaBolt(muzzle, targetPos, 0xffbe0b, true);
-            sound.playPlasmaShot(1, true);
+            if (this.activeArc === 'desert') sound.playBredetShot(1, true);
+            else sound.playPlasmaShot(1, true);
             const res = this.enemies.damageEnemy(target.id, 0.85, false, false);
             if (res.hit) {
               this.p1.score += 65;
