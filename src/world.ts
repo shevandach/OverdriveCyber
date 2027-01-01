@@ -178,6 +178,7 @@ export class WorldScene {
   private menuMuzzleL: THREE.Object3D;
   private menuMuzzleR: THREE.Object3D;
   private menuBossRoot: THREE.Group;
+  private menuBossShadow: THREE.Mesh | null = null;
   private menuBossSegs: THREE.Group[] = [];
   private menuBossLegs: THREE.Object3D[] = [];
   private menuBoltL: THREE.Mesh;
@@ -852,10 +853,14 @@ export class WorldScene {
               if (obj.material.emissiveIntensity > 0.85) obj.material.emissiveIntensity = 0.85;
             }
           });
-          body.scale.setScalar(Math.max(1.0, 1.75 - i * 0.09));
+          body.scale.setScalar(Math.max(0.68, 1.08 - i * 0.05));
           const placeholder = seg.getObjectByName('menuSegHull');
           if (placeholder) placeholder.visible = false;
           seg.add(body);
+        }
+        // Hide old placeholder cone legs once real Feral Taotie GLB segments load
+        for (const oldLeg of this.menuBossLegs) {
+          oldLeg.visible = false;
         }
       },
       undefined,
@@ -968,6 +973,34 @@ export class WorldScene {
     }
     root.add(bossRoot);
 
+    // Responsive dark contact shadow directly under the lobby boss on the wet asphalt
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = 128;
+    shCanvas.height = 128;
+    const sctx = shCanvas.getContext('2d')!;
+    const sgrad = sctx.createRadialGradient(64, 64, 10, 64, 64, 60);
+    sgrad.addColorStop(0, 'rgba(0, 0, 0, 0.95)');
+    sgrad.addColorStop(0.6, 'rgba(0, 0, 0, 0.65)');
+    sgrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = sgrad;
+    sctx.fillRect(0, 0, 128, 128);
+    const shGeo = new THREE.PlaneGeometry(1, 1);
+    shGeo.rotateX(-Math.PI / 2);
+    const bossShadow = new THREE.Mesh(
+      shGeo,
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(shCanvas),
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+    );
+    bossShadow.position.set(2.0, 0.09, -29.0);
+    bossShadow.scale.set(9.8, 1, 20.5);
+    bossShadow.renderOrder = -1;
+    this.menuBossShadow = bossShadow;
+    root.add(bossShadow);
+
     // Perfectly straight unit-length laser bolts (aligned dynamically every frame!)
     const boltGeo = new THREE.CylinderGeometry(0.065, 0.065, 1, 10);
     const boltL = new THREE.Mesh(
@@ -1013,19 +1046,29 @@ export class WorldScene {
       if (chunk.position.z > chunkLen) chunk.position.z -= totalLen;
     }
 
-    // Smooth slithering Centipede Titan boss (tighter sway so lasers stay nearly straight)
+    // Smooth slithering Feral Taotie boss (raised clearance so legs NEVER clip the road!)
+    const bob = Math.sin(elapsed * 1.1) * 0.25;
     this.menuBossRoot.position.set(
       1.6 + Math.sin(elapsed * 0.55) * 0.65,
-      3.8 + Math.sin(elapsed * 1.1) * 0.25,
+      4.55 + bob,
       -22.5
     );
     for (let s = 0; s < this.menuBossSegs.length; s++) {
       const seg = this.menuBossSegs[s];
-      const phase = elapsed * 2.6 - s * 0.55;
-      seg.position.x = Math.sin(phase) * (s === 0 ? 0.55 : 0.95);
-      seg.position.y = Math.cos(elapsed * 2.0 - s * 0.42) * 0.48;
-      seg.rotation.y = Math.cos(phase) * 0.22;
-      seg.rotation.z = -Math.sin(phase) * 0.1;
+      const phase = elapsed * 3.1 - s * 0.58;
+      const legRipple = Math.sin(elapsed * 10.2 - s * 1.15);
+      seg.position.x = Math.sin(phase) * (s === 0 ? 0.55 : 0.95 + s * 0.08);
+      seg.position.y = Math.cos(elapsed * 2.2 - s * 0.45) * 0.34 + legRipple * 0.09;
+      seg.rotation.y = Math.cos(phase) * 0.25;
+      seg.rotation.z = -Math.sin(phase) * 0.14 + legRipple * 0.14;
+      seg.rotation.x = Math.sin(elapsed * 2.2 - s * 0.45) * 0.09;
+    }
+    if (this.menuBossShadow) {
+      const hFactor = THREE.MathUtils.clamp(1 - (this.menuBossRoot.position.y - 3.8) * 0.12, 0.72, 1.0);
+      this.menuBossShadow.position.x = this.menuBossRoot.position.x;
+      this.menuBossShadow.position.z = this.menuBossRoot.position.z - 6.8;
+      this.menuBossShadow.scale.set(9.8 * hFactor, 1, 20.5 * hFactor);
+      (this.menuBossShadow.material as THREE.MeshBasicMaterial).opacity = 0.92 * hFactor;
     }
     for (let l = 0; l < this.menuBossLegs.length; l++) {
       const side = l % 2 === 0 ? -1 : 1;
