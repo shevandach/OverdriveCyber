@@ -19,22 +19,39 @@
       <!-- Damage / Shock / Nitro Screen Overlays -->
       <div id="fx-overlay"></div>
 
-      <!-- Subtle Corner Windshield Crack Overlay (thin & clear center) -->
+      <!-- Progressive Windshield Shatter Overlay (scales with Hull HP, keeps center clear!) -->
       <svg id="crack-overlay" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
-        <!-- Top-left corner hairline crack -->
-        <g fill="none" stroke="rgba(210, 240, 255, 0.72)" stroke-width="1.2" stroke-linecap="round">
+        <!-- Stage 1 (<75% HP): subtle corner hairline cracks -->
+        <g class="crack-l1" fill="none" stroke="rgba(215, 244, 255, 0.78)" stroke-width="1.4" stroke-linecap="round">
           <path d="M0,45 L58,82 L96,74 L140,115" />
           <path d="M58,82 L48,136 L72,175" />
           <path d="M96,74 L112,32" />
-          <!-- Top-right corner hairline crack -->
           <path d="M1000,60 L930,96 L885,84 L852,126" />
           <path d="M930,96 L948,148 L915,182" />
-          <!-- Bottom-left hairline crack -->
           <path d="M0,515 L64,478 L112,494" />
           <path d="M64,478 L52,430" />
-          <!-- Bottom-right hairline crack -->
           <path d="M1000,520 L928,472 L878,488" />
           <path d="M928,472 L944,424" />
+        </g>
+        <!-- Stage 2 (<50% HP): branching spiderweb fractures -->
+        <g class="crack-l2" fill="none" stroke="rgba(230, 248, 255, 0.88)" stroke-width="1.8" stroke-linecap="round">
+          <path d="M140,115 L205,105 L245,148 M140,115 L172,178 L218,195" />
+          <path d="M72,175 L125,212 L152,265 M0,165 L65,205 L125,212" />
+          <path d="M852,126 L795,112 L748,154 M852,126 L825,186 L776,214" />
+          <path d="M915,182 L868,224 L842,278 M1000,192 L935,218 L868,224" />
+          <path d="M112,494 L182,462 L238,492 M112,494 L145,552 L195,600" />
+          <path d="M878,488 L810,456 L755,488 M878,488 L845,548 L792,600" />
+        </g>
+        <!-- Stage 3 (<25% HP): severe outer shatter with crimson tension highlight -->
+        <g class="crack-l3" fill="none" stroke="rgba(255, 220, 232, 0.94)" stroke-width="2.2" stroke-linecap="round">
+          <path d="M205,105 L268,62 M245,148 L305,182 L322,235 M125,212 L198,258" />
+          <path d="M795,112 L732,58 M748,154 L692,192 L678,242 M868,224 L795,268" />
+          <path d="M182,462 L252,418 L285,375 M52,430 L125,382 M0,310 L92,332" />
+          <path d="M810,456 L742,412 L708,368 M944,424 L872,378 M1000,312 L908,336" />
+          <polygon points="0,0 138,0 96,74 58,82 0,45" fill="rgba(200,240,255,0.08)" stroke="none" />
+          <polygon points="1000,0 855,0 885,84 930,96 1000,60" fill="rgba(200,240,255,0.08)" stroke="none" />
+          <polygon points="0,600 195,600 145,552 112,494 0,515" fill="rgba(255,140,165,0.09)" stroke="none" />
+          <polygon points="1000,600 792,600 845,548 878,488 1000,520" fill="rgba(255,140,165,0.09)" stroke="none" />
         </g>
       </svg>
 

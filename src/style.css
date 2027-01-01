@@ -67,7 +67,7 @@ body,
   background: rgba(255, 190, 11, 0.12);
 }
 
-/* Subtle Thin Corner Windshield Cracks */
+/* Progressive Windshield Shatter Overlay (scales with Hull HP) */
 #crack-overlay {
   position: fixed;
   inset: 0;
@@ -76,13 +76,35 @@ body,
   pointer-events: none;
   z-index: 6;
   opacity: 0;
-  transition: opacity 0.9s ease-out;
+  transition: opacity 0.45s ease-out;
+}
+
+#crack-overlay .crack-l1,
+#crack-overlay .crack-l2,
+#crack-overlay .crack-l3 {
+  opacity: 0;
+  transition: opacity 0.28s ease;
 }
 
 #crack-overlay.show {
-  opacity: 0.42;
-  transition: opacity 0.06s ease-in;
+  opacity: 0.72;
+  transition: opacity 0.05s ease-in;
 }
+#crack-overlay.show .crack-l1 {
+  opacity: 1;
+}
+
+#crack-overlay.dmg-1 { opacity: 0.58; }
+#crack-overlay.dmg-1 .crack-l1 { opacity: 1; }
+
+#crack-overlay.dmg-2 { opacity: 0.78; }
+#crack-overlay.dmg-2 .crack-l1,
+#crack-overlay.dmg-2 .crack-l2 { opacity: 1; }
+
+#crack-overlay.dmg-3 { opacity: 0.96; }
+#crack-overlay.dmg-3 .crack-l1,
+#crack-overlay.dmg-3 .crack-l2,
+#crack-overlay.dmg-3 .crack-l3 { opacity: 1; }
 
 #pickup-toast {
   position: fixed;

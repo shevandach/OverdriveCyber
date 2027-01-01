@@ -15,6 +15,8 @@ class SoundEngine {
   private overdriveLoading = false;
   private laserBuffer: AudioBuffer | null = null;
   private laserLoading = false;
+  private hullHitBuffer: AudioBuffer | null = null;
+  private hullHitLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -92,6 +94,7 @@ class SoundEngine {
 
     void this.loadOverdriveAudio();
     void this.loadLaserAudio();
+    void this.loadHullHitAudio();
     void this.loadVoiceLines();
   }
 
@@ -531,8 +534,27 @@ class SoundEngine {
     }
   }
 
+  private async loadHullHitAudio(): Promise<void> {
+    if (this.hullHitBuffer || this.hullHitLoading) return;
+    this.hullHitLoading = true;
+    this.hullHitBuffer = await this.loadVoiceUrl('/audio/hull_hit.wav');
+    this.hullHitLoading = false;
+  }
+
   public playHullHit(): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.hullHitBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.hullHitBuffer;
+      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.92;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
+    void this.loadHullHitAudio();
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();

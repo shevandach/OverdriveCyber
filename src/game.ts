@@ -570,6 +570,7 @@ export class NeonOverdriveGame {
     this.input.setPlayers(this.p1, this.p2);
 
     this.hull = 100;
+    this.syncCrackOverlay();
     this.shield = 0;
     this.miniEmpCharges = 0;
     this.empCharge = 0;
@@ -657,6 +658,12 @@ export class NeonOverdriveGame {
       this.showPickupToast('PANDANGAN KEMBALI NORMAL!', false);
       sound.speakWarning('Systems restored.');
     }
+  }
+
+  private syncCrackOverlay(): void {
+    this.crackOverlay.classList.toggle('dmg-1', this.hull < 75 && this.hull >= 50);
+    this.crackOverlay.classList.toggle('dmg-2', this.hull < 50 && this.hull >= 25);
+    this.crackOverlay.classList.toggle('dmg-3', this.hull < 25);
   }
 
   private clearBlackout(): void {
@@ -957,13 +964,14 @@ export class NeonOverdriveGame {
     this.world.triggerShake(0.45);
     this.hud.flashFx('hit', 220);
     sound.playHullHit();
+    this.syncCrackOverlay();
 
-    // Subtle corner windshield hairline cracks
+    // Instant impact flash on windshield cracks
     this.crackOverlay.classList.add('show');
     if (this.crackTimeout !== null) window.clearTimeout(this.crackTimeout);
     this.crackTimeout = window.setTimeout(() => {
       this.crackOverlay.classList.remove('show');
-    }, 1300);
+    }, 900);
 
     if (this.hull <= 0) {
       this.endGame(false);
@@ -1052,10 +1060,12 @@ export class NeonOverdriveGame {
               if (healed > 100) {
                 const overflow = healed - 100;
                 this.hull = 100;
+    this.syncCrackOverlay();
                 this.shield = Math.min(100, this.shield + overflow);
                 this.showPickupToast(`HULL 100% +${Math.round(overflow)}% SHIELD!`, true);
               } else {
                 this.hull = healed;
+                this.syncCrackOverlay();
                 this.showPickupToast('+20% HULL REPAIRED', false);
               }
               sound.speakWarning('Hull repaired.');
@@ -1404,6 +1414,7 @@ export class NeonOverdriveGame {
           this.world.buildStage(pkt.stageId, pkt.arcId);
         }
         this.hull = pkt.hull;
+        this.syncCrackOverlay();
         this.empCharge = pkt.empCharge;
         if (typeof pkt.miniEmpCharges === 'number') {
           this.miniEmpCharges = pkt.miniEmpCharges;
