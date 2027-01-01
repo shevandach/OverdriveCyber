@@ -1493,8 +1493,8 @@ export class EnemyManager {
       orbMesh: orbGroup,
       sparkyCoils,
       sparkyStage: 0,
-      orbHp: isTwoPlayer ? 28 : 16,
-      orbMaxHp: isTwoPlayer ? 28 : 16,
+      orbHp: isTwoPlayer ? 18 : 11,
+      orbMaxHp: isTwoPlayer ? 18 : 11,
       orbTimer: 0,
       orbMaxTimer: 3.6,
       orbCooldown: 1.4,
@@ -1559,18 +1559,54 @@ export class EnemyManager {
       this.registerProjectileMesh(hitMesh, id);
       obj = g;
     } else {
-      const geo = new THREE.ConeGeometry(0.34, 1.4, 6);
-      geo.rotateX(Math.PI / 2);
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xff003c }));
-      this.registerProjectileMesh(mesh, id);
-      obj = mesh;
+      // Upgraded multi-layer Bio-Venom Plasma Missile (easier to spot & shoot down!)
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a0912, roughness: 0.35, metalness: 0.72 });
+      const glowMat = new THREE.MeshBasicMaterial({ color: 0xff1744, blending: THREE.AdditiveBlending });
+      const venomMat = new THREE.MeshBasicMaterial({ color: 0x2dff6e, blending: THREE.AdditiveBlending });
+
+      const warhead = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.15, 8), bodyMat);
+      warhead.rotation.x = Math.PI / 2;
+      warhead.position.z = 0.35;
+      g.add(warhead);
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), glowMat);
+      core.position.z = -0.18;
+      g.add(core);
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.95, 8), venomMat);
+      tail.rotation.x = -Math.PI / 2;
+      tail.position.z = -0.68;
+      g.add(tail);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.055, 6, 18), glowMat);
+      ring.position.z = -0.05;
+      g.add(ring);
+
+      const finGeo = new THREE.BoxGeometry(0.06, 0.44, 0.52);
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2;
+        const fin = new THREE.Mesh(finGeo, bodyMat);
+        fin.position.set(Math.sin(ang) * 0.36, Math.cos(ang) * 0.36, -0.15);
+        fin.rotation.z = -ang;
+        g.add(fin);
+      }
+
+      // Generous invisible hit sphere for crisp, satisfying interception!
+      const hitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1.05, 8, 8),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      g.add(hitMesh);
+      this.registerProjectileMesh(hitMesh, id);
+      obj = g;
     }
 
     obj.position.copy(origin);
     this.scene.add(obj);
 
     const target = new THREE.Vector3((Math.random() - 0.5) * 1.6, 1.8, -1.5);
-    const speed = kind === 'web' ? 18 : 22;
+    const speed = kind === 'web' ? 16.5 : 15.5;
     const vel = target.sub(origin).normalize().multiplyScalar(speed);
 
     this.projectiles.push({
@@ -1580,7 +1616,7 @@ export class EnemyManager {
       pos: origin.clone(),
       vel,
       damage: kind === 'web' ? 7 : 12,
-      hp: kind === 'web' ? 1 : 2,
+      hp: 1,
     });
   }
 
