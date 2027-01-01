@@ -826,26 +826,14 @@ export class WorldScene {
         const root = gltf.scene;
         root.traverse((obj) => {
           if (obj instanceof THREE.Mesh) {
-            // Ensure dunes & terrain are solid from every angle (no hollow backface gaps)
+            // Hide the thin floating Sand_Dune ribbons from the GLB;
+            // we replace them with solid grounded dunes in Three.js Y-up space!
+            if (obj.name.startsWith('Sand_Dune')) {
+              obj.visible = false;
+              return;
+            }
             if (obj.material instanceof THREE.Material) {
               obj.material.side = THREE.DoubleSide;
-            }
-            // Fix inner edge of Sand_Dune_L / Sand_Dune_R so it slopes UP from road edge (y=0) cleanly!
-            if (obj.name.startsWith('Sand_Dune')) {
-              const side = obj.name.endsWith('_L') ? -1 : 1;
-              const pos = obj.geometry.attributes.position as THREE.BufferAttribute;
-              for (let vi = 0; vi < pos.count; vi++) {
-                const lx = pos.getX(vi);
-                const lz = pos.getZ(vi);
-                // Distance outward from inner road edge (inner = 0, outer = 1)
-                const distOut = side > 0 ? Math.max(0, (lx + 8.0) / 16.0) : Math.max(0, (8.0 - lx) / 16.0);
-                const smooth = distOut * distOut;
-                const ripple = 0.25 * Math.sin(lz * 0.35 + lx * 0.25) * distOut;
-                const hill = smooth * (3.2 + 1.1 * Math.sin(lz * 0.22 + side));
-                pos.setY(vi, hill + ripple - 0.06);
-              }
-              pos.needsUpdate = true;
-              obj.geometry.computeVertexNormals();
             }
           }
         });
@@ -1394,12 +1382,33 @@ export class WorldScene {
 
         // Wide solid desert ground base extending far to horizon (prevents any seam or gap)
         const sandBase = new THREE.Mesh(
-          new THREE.PlaneGeometry(140, chunkLength + 0.4),
-          new THREE.MeshStandardMaterial({ color: 0xb8844c, roughness: 0.96, metalness: 0.0 })
+          new THREE.PlaneGeometry(160, chunkLength + 0.5),
+          new THREE.MeshStandardMaterial({ color: 0xbf8a52, roughness: 0.96, metalness: 0.0 })
         );
         sandBase.rotation.x = -Math.PI / 2;
-        sandBase.position.set(0, -0.05, 0);
+        sandBase.position.set(0, -0.04, 0);
         chunk.add(sandBase);
+
+        // Smooth grounded rolling desert dunes outside the cacti/rocks (no floating gaps!)
+        for (const side of [-1, 1]) {
+          const hillGeo = new THREE.PlaneGeometry(36, chunkLength + 0.4, 8, 8);
+          hillGeo.rotateX(-Math.PI / 2);
+          const pos = hillGeo.attributes.position as THREE.BufferAttribute;
+          for (let vi = 0; vi < pos.count; vi++) {
+            const lx = pos.getX(vi);
+            const lz = pos.getZ(vi);
+            const t = side > 0 ? (lx + 18) / 36 : (18 - lx) / 36;
+            const h = Math.pow(Math.max(0, t), 1.8) * (6.5 + 1.8 * Math.sin(lz * 0.21 + i * 0.9));
+            pos.setY(vi, h);
+          }
+          hillGeo.computeVertexNormals();
+          const hillMesh = new THREE.Mesh(
+            hillGeo,
+            new THREE.MeshStandardMaterial({ color: 0xc9935a, roughness: 0.95, metalness: 0.0 })
+          );
+          hillMesh.position.set(side * 34, -0.05, 0);
+          chunk.add(hillMesh);
+        }
 
         for (const side of [-1, 1]) {
           const h = 10 + ((i * 7 + (side > 0 ? 3 : 1)) % 14);
