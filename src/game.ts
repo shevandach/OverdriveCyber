@@ -40,6 +40,7 @@ export class NeonOverdriveGame {
   private autoTurretTimer = 0;
   private autoTurretCooldown = 0;
   private bossRoarTimer = 9.0;
+  private enemySpawnCounter = 0;
   private powerUpTimer = 6;
   private crackOverlay = document.getElementById('crack-overlay')!;
   private pickupToast = document.getElementById('pickup-toast')!;
@@ -940,6 +941,14 @@ export class NeonOverdriveGame {
     }
   }
 
+  private noteEnemiesSpawned(count: number): void {
+    this.enemySpawnCounter += count;
+    if (this.enemySpawnCounter >= 3) {
+      this.enemySpawnCounter %= 3;
+      sound.playEnemyWave();
+    }
+  }
+
   private showPickupToast(text: string, isEmp: boolean): void {
     this.pickupToast.textContent = text;
     this.pickupToast.classList.toggle('emp', isEmp);
@@ -1181,10 +1190,14 @@ export class NeonOverdriveGame {
       if (this.spawnTimer <= 0 && this.stageTimer < cfg.durationSec - 8) {
         this.spawnTimer = 2.6;
         if (this.enemies.enemies.length < 9) {
-          this.enemies.spawnByteSwarm(3 + Math.floor(Math.random() * 2), this.activeArc);
+          const swarmN = 3 + Math.floor(Math.random() * 2);
+          this.enemies.spawnByteSwarm(swarmN, this.activeArc);
+          let spawned = swarmN;
           if (this.stageTimer > 18 && Math.random() < 0.55) {
             this.enemies.spawnVoltSpider(this.activeArc);
+            spawned += 1;
           }
+          this.noteEnemiesSpawned(spawned);
         }
       }
       if (!this.stage1QteDone && this.stageTimer >= cfg.durationSec - 6) {
@@ -1207,8 +1220,16 @@ export class NeonOverdriveGame {
         this.spawnTimer = 2.4;
         if (this.enemies.enemies.length < 9) {
           this.enemies.spawnMantisRipper(Math.random() < 0.5 ? -1 : 1, this.activeArc);
-          if (Math.random() < 0.65) this.enemies.spawnByteSwarm(3, this.activeArc);
-          if (Math.random() < 0.45) this.enemies.spawnVoltSpider(this.activeArc);
+          let spawned = 1;
+          if (Math.random() < 0.65) {
+            this.enemies.spawnByteSwarm(3, this.activeArc);
+            spawned += 3;
+          }
+          if (Math.random() < 0.45) {
+            this.enemies.spawnVoltSpider(this.activeArc);
+            spawned += 1;
+          }
+          this.noteEnemiesSpawned(spawned);
         }
       }
       if (!this.stage2QteDone && this.stageTimer >= 46) {
@@ -1246,6 +1267,7 @@ export class NeonOverdriveGame {
         this.spawnTimer = 4.2;
         if (this.enemies.enemies.length < 5) {
           this.enemies.spawnByteSwarm(2, this.activeArc);
+          this.noteEnemiesSpawned(2);
         }
       }
       if (!this.stage3QteDone && this.stageTimer >= 42 && !this.stage3ExitQteDone) {
@@ -1282,8 +1304,16 @@ export class NeonOverdriveGame {
         this.spawnTimer = 2.2;
         if (this.enemies.enemies.length < 10) {
           this.enemies.spawnByteSwarm(3, this.activeArc);
-          if (Math.random() < 0.55) this.enemies.spawnVoltSpider(this.activeArc);
-          if (Math.random() < 0.5) this.enemies.spawnMantisRipper(Math.random() < 0.5 ? -1 : 1, this.activeArc);
+          let spawned = 3;
+          if (Math.random() < 0.55) {
+            this.enemies.spawnVoltSpider(this.activeArc);
+            spawned += 1;
+          }
+          if (Math.random() < 0.5) {
+            this.enemies.spawnMantisRipper(Math.random() < 0.5 ? -1 : 1, this.activeArc);
+            spawned += 1;
+          }
+          this.noteEnemiesSpawned(spawned);
         }
       }
 
