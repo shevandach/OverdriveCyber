@@ -2147,8 +2147,8 @@ export class EnemyManager {
           hopArc = 4 * u * (1 - u); // smooth parabola 0 -> 1 -> 0
           hopVel = 1 - 2 * u;       // +1 rising, 0 apex, -1 falling
         }
-        const targetY = 2.65 - crouch + hopArc * 2.45;
-        e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt);
+        const targetY = 3.2 - crouch + hopArc * 2.4;
+        e.group.position.y = Math.max(2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
 
         e.group.lookAt(0, 2.0, 0);
         const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
@@ -2216,7 +2216,7 @@ export class EnemyManager {
         }
 
         const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
-        const targetY = 2.15 + Math.sin(e.age * 2.8 + e.id) * 0.22;
+        const targetY = 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
         const targetZ = -8.5 + zOffset;
         e.group.position.x = THREE.MathUtils.damp(e.group.position.x, targetX, 11, dt);
         e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, 8, dt);
@@ -2470,7 +2470,8 @@ export class EnemyManager {
         // Slow & lock closer to center when charging Bijudama so both players can focus-fire it
         const swayAmp = e.orbActive ? 1.8 : 5.2;
         e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, Math.sin(e.age * 1.4) * swayAmp, dt * 3.5);
-        e.group.position.y = 3.4 + Math.cos(e.age * 1.9) * (e.orbActive ? 0.35 : 1.1);
+        // Keep Feral Taotie legs clearly above the asphalt (legs extend ~2.6 units downward)
+        e.group.position.y = Math.max(3.55, 4.25 + Math.cos(e.age * 1.9) * (e.orbActive ? 0.35 : 0.75));
         e.group.position.z = -20 + Math.sin(e.age * 0.8) * (e.orbActive ? 1.0 : 4);
 
         if (e.segments) {
