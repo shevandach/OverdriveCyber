@@ -179,6 +179,12 @@ export class WorldScene {
   private hiveTower: THREE.Group | null = null;
   private towerTemplate: THREE.Group | null = null;
   private desertRoadTemplate: THREE.Group | null = null;
+  private desertFullTruck: THREE.Group;
+  private desertFullTruckFallback: THREE.Group;
+  private desertDustPoints: THREE.Points;
+  private desertDustPos: Float32Array;
+  private desertDustVel: Float32Array;
+  private desertCraterGroup: THREE.Group;
   private valkyrieChassisObj: THREE.Object3D | null = null;
   private desertTruckChassisObj: THREE.Object3D | null = null;
   private valkyrieTurretLeft: THREE.Object3D | null = null;
@@ -326,6 +332,67 @@ export class WorldScene {
     this.desertInstancing = new DesertInstancing(this.desertSandstonePBR, this.desertCactusPBR);
     this.desertInstancing.setVisible(false);
     this.scene.add(this.desertInstancing.group);
+
+    // Full 6x6 Desert Truck actor for high 3/4 drone stage-transition cutscenes
+    this.desertFullTruck = new THREE.Group();
+    this.desertFullTruck.visible = false;
+    this.desertFullTruckFallback = this.buildDesertTruckFallback();
+    this.desertFullTruck.add(this.desertFullTruckFallback);
+    this.scene.add(this.desertFullTruck);
+
+    // Thick billowing rear-wheel sand dust particles for Desert transitions
+    const dustCount = 90;
+    this.desertDustPos = new Float32Array(dustCount * 3);
+    this.desertDustVel = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      this.desertDustPos[i * 3] = (i % 2 === 0 ? -1.2 : 1.2) + (Math.random() - 0.5) * 0.8;
+      this.desertDustPos[i * 3 + 1] = Math.random() * 1.6;
+      this.desertDustPos[i * 3 + 2] = Math.random() * 8.0;
+      this.desertDustVel[i * 3] = (Math.random() - 0.5) * 1.6;
+      this.desertDustVel[i * 3 + 1] = 1.2 + Math.random() * 2.2;
+      this.desertDustVel[i * 3 + 2] = 6.0 + Math.random() * 7.5;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(this.desertDustPos, 3));
+    this.desertDustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({
+        color: 0xdca86e,
+        size: 1.55,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
+    );
+    this.desertDustPoints.visible = false;
+    this.scene.add(this.desertDustPoints);
+
+    // Swirling Danger Zone sand crater for Desert boss emergence
+    this.desertCraterGroup = new THREE.Group();
+    this.desertCraterGroup.position.set(0, 0.14, -29);
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(3.2 + r * 2.1, 0.42 - r * 0.08, 8, 28),
+        new THREE.MeshBasicMaterial({
+          color: r === 0 ? 0xffb347 : r === 1 ? 0xd9924b : 0xa6632d,
+          transparent: true,
+          opacity: 0.72 - r * 0.16,
+          depthWrite: false,
+        })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = r * 0.16;
+      this.desertCraterGroup.add(ring);
+    }
+    const craterPit = new THREE.Mesh(
+      new THREE.CircleGeometry(3.6, 24),
+      new THREE.MeshBasicMaterial({ color: 0x1a0c04, transparent: true, opacity: 0.88 })
+    );
+    craterPit.rotation.x = -Math.PI / 2;
+    craterPit.position.y = -0.05;
+    this.desertCraterGroup.add(craterPit);
+    this.desertCraterGroup.visible = false;
+    this.scene.add(this.desertCraterGroup);
 
     this.planarReflection = new PlanarReflection(this.asphaltPBR.roughnessMap);
     this.scene.add(this.planarReflection.mesh);
@@ -893,6 +960,22 @@ export class WorldScene {
       },
       undefined,
       () => console.info('desert_truck_turret.glb belum ada di public/models/ (fallback ke Valkyrie-X turret).')
+    );
+
+    loader.load(
+      '/models/desert_truck_full.glb',
+      (gltf) => {
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            obj.material.envMapIntensity = 0.9;
+            obj.material.needsUpdate = true;
+          }
+        });
+        this.desertFullTruckFallback.visible = false;
+        this.desertFullTruck.add(gltf.scene);
+      },
+      undefined,
+      () => console.info('desert_truck_full.glb belum ada di public/models/ (pakai placeholder 6x6 sementara).')
     );
 
     loader.load(
@@ -2320,8 +2403,57 @@ export class WorldScene {
     this.onResize();
   }
 
+  private buildDesertTruckFallback(): THREE.Group {
+    const g = new THREE.Group();
+    const tan = new THREE.MeshStandardMaterial({ color: 0x997f5c, roughness: 0.8 });
+    const olive = new THREE.MeshStandardMaterial({ color: 0x454432, roughness: 0.85 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x1c1b19, roughness: 0.9 });
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.85, 1.8), tan);
+    hood.position.set(0, 1.45, -2.2);
+    g.add(hood);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.65, 1.8), olive);
+    cab.position.set(0, 1.9, -0.55);
+    g.add(cab);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.95, 3.1), tan);
+    bed.position.set(0, 1.45, 1.9);
+    g.add(bed);
+    for (const sx of [-1.2, 1.2]) {
+      for (const wz of [-2.1, 1.05, 2.55]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.44, 14), dark);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(sx, 0.6, wz);
+        g.add(w);
+      }
+    }
+    return g;
+  }
+
+  private updateDesertDust(dt: number, truckPos: THREE.Vector3, truckYaw: number, intensity: number): void {
+    this.desertDustPoints.visible = true;
+    const mat = this.desertDustPoints.material as THREE.PointsMaterial;
+    mat.opacity = 0.72 * intensity;
+    const sinY = Math.sin(truckYaw);
+    const cosY = Math.cos(truckYaw);
+    for (let i = 0; i < this.desertDustPos.length; i += 3) {
+      this.desertDustPos[i] += this.desertDustVel[i] * dt;
+      this.desertDustPos[i + 1] += this.desertDustVel[i + 1] * dt;
+      this.desertDustPos[i + 2] += this.desertDustVel[i + 2] * dt * (0.6 + intensity);
+      if (this.desertDustPos[i + 1] > 3.8 || this.desertDustPos[i + 2] > truckPos.z + 11.5) {
+        const side = (i / 3) % 2 === 0 ? -1.25 : 1.25;
+        const backZ = 2.6 + Math.random() * 1.1;
+        this.desertDustPos[i] = truckPos.x + side * cosY + backZ * sinY + (Math.random() - 0.5) * 0.5;
+        this.desertDustPos[i + 1] = 0.25 + Math.random() * 0.45;
+        this.desertDustPos[i + 2] = truckPos.z - side * sinY + backZ * cosY;
+      }
+    }
+    this.desertDustPoints.geometry.attributes.position.needsUpdate = true;
+  }
+
   public resetCamera(): void {
     this.setMenuMode(false);
+    this.desertFullTruck.visible = false;
+    this.desertDustPoints.visible = false;
+    this.desertCraterGroup.visible = false;
     this.shipDestroying = false;
     this.shipDestroyTimer = 0;
     this.rearChaseActive = false;
@@ -2374,6 +2506,24 @@ export class WorldScene {
       this.valkyrieGroup.visible = t > 0.55;
       this.emergencyLight.intensity = 2.0 + Math.sin(elapsed * 14) * 2.0;
     } else if (mode === 'trans-1-2') {
+      if (this.arcId === 'desert') {
+        // High 3/4 angled drone chase view showing full 6x6 truck speeding & kicking up sand!
+        this.valkyrieGroup.visible = false;
+        this.desertFullTruck.visible = true;
+        this.desertCraterGroup.visible = false;
+        const weave = Math.sin(t * Math.PI * 1.4) * 1.4;
+        this.desertFullTruck.position.set(weave, Math.sin(elapsed * 22) * 0.06, -11.5);
+        this.desertFullTruck.rotation.set(0, -Math.cos(t * Math.PI * 1.4) * 0.09, Math.sin(elapsed * 16) * 0.02);
+        this.updateDesertDust(dt, this.desertFullTruck.position, this.desertFullTruck.rotation.y, 1.0);
+
+        const camX = THREE.MathUtils.lerp(6.4, -5.8, t) + weave * 0.5;
+        const camY = 9.2 + Math.sin(t * Math.PI) * 2.2;
+        this.camera.position.set(camX, camY, 0.2);
+        this.camera.lookAt(weave, 1.6, -14.5);
+        this.camera.fov = 62;
+        this.camera.updateProjectionMatrix();
+        return;
+      }
       // Seamless Nitro Bridge Jump arc from Night Market -> Skyway
       const arc = Math.sin(t * Math.PI); // 0 -> 1 -> 0
       this.valkyrieGroup.visible = true;
@@ -2385,6 +2535,37 @@ export class WorldScene {
       this.valkyrieGroup.position.y = arc * 7.5;
       this.valkyrieGroup.rotation.x = Math.cos(t * Math.PI) * 0.12;
     } else if (mode === 'trans-2-3') {
+      if (this.arcId === 'desert') {
+        // Truck turns off toward the DANGER ZONE and brakes in front of a swirling sand crater!
+        this.valkyrieGroup.visible = false;
+        this.desertFullTruck.visible = true;
+        this.desertCraterGroup.visible = true;
+        const brake = 1 - Math.pow(1 - t, 2.2);
+        const turnX = THREE.MathUtils.lerp(3.2, 0.0, brake);
+        const truckZ = THREE.MathUtils.lerp(-8.0, -13.5, brake);
+        const driftYaw = Math.sin(t * Math.PI) * 0.36;
+        this.desertFullTruck.position.set(turnX, Math.sin(elapsed * 18) * 0.05 * (1 - t * 0.6), truckZ);
+        this.desertFullTruck.rotation.set(0, driftYaw, 0);
+        this.updateDesertDust(dt, this.desertFullTruck.position, driftYaw, 1.15 - t * 0.35);
+
+        this.desertCraterGroup.position.set(0, 0.14, -29);
+        this.desertCraterGroup.children[0].rotation.z += dt * 3.8;
+        this.desertCraterGroup.children[1].rotation.z -= dt * 2.5;
+        this.desertCraterGroup.children[2].rotation.z += dt * 1.9;
+        this.desertCraterGroup.scale.setScalar(0.55 + t * 0.7);
+
+        // High 3/4 drone camera sweeps from behind truck toward the swirling crater ahead
+        this.camera.position.set(
+          THREE.MathUtils.lerp(7.5, -6.2, t),
+          THREE.MathUtils.lerp(9.8, 7.6, t),
+          THREE.MathUtils.lerp(0.8, -5.2, t)
+        );
+        this.camera.lookAt(0, 1.5, THREE.MathUtils.lerp(-16, -27, t));
+        this.camera.fov = 64;
+        this.camera.updateProjectionMatrix();
+        this.emergencyLight.intensity = 2.5 + Math.sin(elapsed * 14) * 2.5;
+        return;
+      }
       // Seamless fog-masked high-speed dive from Skyway into Bio-Reactor Tunnel (zero sudden road pop!)
       const pulse = Math.sin(t * Math.PI);
       const smoothPulse = pulse * pulse;
@@ -2412,6 +2593,22 @@ export class WorldScene {
         this.scene.background = this.scene.fog.color.clone();
       }
     } else if (mode === 'trans-3-4') {
+      if (this.arcId === 'desert') {
+        // High 3/4 angled drone chase view speeding out of the crater zone!
+        this.valkyrieGroup.visible = false;
+        this.desertFullTruck.visible = true;
+        this.desertCraterGroup.visible = false;
+        const weave = Math.sin(t * Math.PI * 1.2) * 1.6;
+        this.desertFullTruck.position.set(weave, Math.sin(elapsed * 24) * 0.06, -12.0);
+        this.desertFullTruck.rotation.set(0, -Math.cos(t * Math.PI * 1.2) * 0.08, 0);
+        this.updateDesertDust(dt, this.desertFullTruck.position, this.desertFullTruck.rotation.y, 1.1);
+
+        this.camera.position.set(THREE.MathUtils.lerp(-6.8, 6.2, t), 9.6, 0.5);
+        this.camera.lookAt(weave, 1.6, -15.5);
+        this.camera.fov = 64;
+        this.camera.updateProjectionMatrix();
+        return;
+      }
       // Seamless upward Nitro ascent from Bio-Reactor -> HIVE-9 Rooftop
       const arc = Math.sin(t * Math.PI);
       this.valkyrieGroup.visible = true;
@@ -2422,6 +2619,50 @@ export class WorldScene {
       this.valkyrieGroup.position.y = arc * 6.5;
       this.valkyrieGroup.rotation.x = Math.cos(t * Math.PI) * 0.16;
     } else if (mode === 'boss-intro') {
+      if (this.arcId === 'desert') {
+        // Desert Danger Zone: Truck parked before swirling crater while Boss rises slowly from beneath the sand!
+        this.valkyrieGroup.visible = t > 0.86;
+        this.desertFullTruck.visible = t <= 0.86;
+        this.desertCraterGroup.visible = t < 0.88;
+        this.desertFullTruck.position.set(0, Math.sin(elapsed * 10) * 0.03, -13.5);
+        this.desertFullTruck.rotation.set(0, 0, 0);
+        this.updateDesertDust(dt, this.desertFullTruck.position, 0, 0.65);
+
+        this.desertCraterGroup.position.set(0, 0.14, -29);
+        this.desertCraterGroup.children[0].rotation.z += dt * 4.6;
+        this.desertCraterGroup.children[1].rotation.z -= dt * 3.1;
+        this.desertCraterGroup.children[2].rotation.z += dt * 2.2;
+        this.desertCraterGroup.scale.setScalar(1.25 + Math.sin(elapsed * 6) * 0.08);
+
+        if (t < 0.42) {
+          const a = t / 0.42;
+          this.camera.position.set(
+            THREE.MathUtils.lerp(-6.2, 7.2, a),
+            THREE.MathUtils.lerp(7.6, 5.2, a),
+            THREE.MathUtils.lerp(-5.2, -9.8, a)
+          );
+          this.camera.lookAt(0, 2.2, -28.5);
+          this.camera.fov = 60;
+        } else if (t < 0.82) {
+          const b = (t - 0.42) / 0.40;
+          this.camera.position.set(
+            Math.sin(b * Math.PI) * 3.2,
+            THREE.MathUtils.lerp(5.2, 4.2, b),
+            THREE.MathUtils.lerp(-9.8, -11.5, b)
+          );
+          this.camera.lookAt(0, THREE.MathUtils.lerp(2.5, 4.4, b), -29);
+          this.camera.fov = THREE.MathUtils.lerp(60, 54, b);
+        } else {
+          const c = (t - 0.82) / 0.18;
+          const ce = 1 - Math.pow(1 - c, 3);
+          this.camera.position.set(0, THREE.MathUtils.lerp(4.2, 2.3, ce), THREE.MathUtils.lerp(-11.5, 0, ce));
+          this.camera.lookAt(0, THREE.MathUtils.lerp(4.4, 2.3, ce), -28);
+          this.camera.fov = THREE.MathUtils.lerp(54, 65, ce);
+        }
+        this.camera.updateProjectionMatrix();
+        this.emergencyLight.intensity = 4.0 + Math.sin(elapsed * 18) * 3.5;
+        return;
+      }
       // Menacing 4-act boss aura reveal cutscene (pulled back so full colossal boss + horns + body read clearly!)
       this.valkyrieGroup.visible = false;
       if (t < 0.28) {

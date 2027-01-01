@@ -1570,18 +1570,37 @@ export class NeonOverdriveGame {
         }
       } else if (this.cutsceneMode === 'boss-intro') {
         const boss = this.enemies.getBoss();
-        if (t < 0.28) {
-          this.cineKicker.textContent = 'SINYAL ANCAMAN TINGKAT OMEGA';
-          this.cineCaption.textContent = 'SESUATU YANG BESAR BANGKIT DI DALAM TEROWONGAN...';
-        } else if (t < 0.58) {
-          this.cineKicker.textContent = 'CLASS-OMEGA LEVIATHAN';
-          this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} — UNIT PEMUSNAH HIVE-9`;
-        } else if (t < 0.82) {
-          this.cineKicker.textContent = 'REAKTOR INTI KRITIS';
-          this.cineCaption.textContent = 'BIDIK INTI MERAH & HANCURKAN RAHANGNYA!';
+        if (this.activeArc === 'desert') {
+          if (t < 0.35) {
+            this.cineKicker.textContent = 'PERINGATAN // DANGER ZONE';
+            this.cineCaption.textContent = 'KAWAH PASIR BERPUSAR DI DEPAN TRUK...';
+          } else if (t < 0.78) {
+            this.cineKicker.textContent = 'BADAI PETIR & GEMPA PASIR';
+            this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} BANGKIT DARI BAWAH PASIR!`;
+          } else {
+            this.cineKicker.textContent = 'TRUK TEMPUR SIAP TEMPUR';
+            this.cineCaption.textContent = 'TEMBAK SEKARANG!';
+          }
+          if (boss) {
+            // Smoothly erupt Boss upward out of the swirling sand crater!
+            const rise = THREE.MathUtils.clamp((t - 0.12) / 0.65, 0, 1);
+            const easeRise = 1 - Math.pow(1 - rise, 3);
+            boss.group.position.set(0, THREE.MathUtils.lerp(-7.5, 3.6, easeRise), -29);
+          }
         } else {
-          this.cineKicker.textContent = 'VALKYRIE-X SIAP TEMPUR';
-          this.cineCaption.textContent = 'TEMBAK SEKARANG!';
+          if (t < 0.28) {
+            this.cineKicker.textContent = 'SINYAL ANCAMAN TINGKAT OMEGA';
+            this.cineCaption.textContent = 'SESUATU YANG BESAR BANGKIT DI DALAM TEROWONGAN...';
+          } else if (t < 0.58) {
+            this.cineKicker.textContent = 'CLASS-OMEGA LEVIATHAN';
+            this.cineCaption.textContent = `${ARCS[this.activeArc].bossName} — UNIT PEMUSNAH HIVE-9`;
+          } else if (t < 0.82) {
+            this.cineKicker.textContent = 'REAKTOR INTI KRITIS';
+            this.cineCaption.textContent = 'BIDIK INTI MERAH & HANCURKAN RAHANGNYA!';
+          } else {
+            this.cineKicker.textContent = 'VALKYRIE-X SIAP TEMPUR';
+            this.cineCaption.textContent = 'TEMBAK SEKARANG!';
+          }
         }
         if (this.cutsceneFxTimer <= 0) {
           this.cutsceneFxTimer = t > 0.58 && t < 0.82 ? 0.24 : 0.42;
