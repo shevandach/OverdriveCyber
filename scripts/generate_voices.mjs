@@ -35,6 +35,16 @@ const LINES = [
   ['vo_mini_emp.wav', 'Mini EMP and auto laser online.'],
   ['vo_victory.wav', 'EMP detonated. HIVE 9 signal terminated.'],
   ['vo_omega_zero.wav', 'Warning. Unknown signal detected beneath the tower. Protocol Omega Zero active.'],
+  ['vo_boss_defeat.wav', 'Target neutralized. Reactor meltdown imminent.'],
+  ['vo_mini_emp_detonate.wav', 'Mini EMP charged. Detonating.'],
+  ['vo_mini_emp_1.wav', 'Mini EMP charge 1 of 3. Auto laser online.'],
+  ['vo_mini_emp_2.wav', 'Mini EMP charge 2 of 3. Auto laser online.'],
+  ['vo_arc2_intro.wav', 'Arc 2: Lembah Hutan Basah sector. Valkyrie X deploying.'],
+  ['vo_arc2_boss.wav', 'Warning. Botanical apex detected. Venom Bloom.'],
+  ['vo_arc3_intro.wav', 'Arc 3: Padang Pasir sector. Valkyrie X deploying.'],
+  ['vo_arc3_boss.wav', 'Warning. Armored predator detected. Dune Scorpion.'],
+  ['vo_arc4_intro.wav', 'Arc 4: Gletser Beku sector. Valkyrie X deploying.'],
+  ['vo_arc4_boss.wav', 'Warning. Airborne apex detected. Frost Owl.'],
 ];
 
 function wrapPcmAsWav(pcm, sampleRate = 24000, channels = 1, bitsPerSample = 16) {
@@ -115,6 +125,12 @@ async function synthLine(filename, text) {
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 for (const [filename, text] of LINES) {
+  const outPath = path.join(OUT_DIR, filename);
+  const existed = fs.existsSync(outPath);
   await synthLine(filename, text);
+  if (!existed) {
+    // Respect Free Tier 3 req/min limit automatically
+    await new Promise((r) => setTimeout(r, 22000));
+  }
 }
 console.log('Done! Now run: npm.cmd run build');
