@@ -150,10 +150,12 @@ export class NeonOverdriveGame {
       },
       onBijudamaStart: () => {
         sound.playQteAlert();
+        sound.startOrbChargeLoop();
         this.showPickupToast('TEMBAK BOLA ENERGI SEKARANG!', true);
         sound.speakWarning('Warning. Energy sphere charging. Focus fire.');
       },
       onBijudamaNeutralized: (pos) => {
+        sound.stopOrbChargeLoop();
         this.particles.spawnExplosion(pos, 0x00f3ff, 34, 2.0);
         sound.playPowerUp();
         this.world.triggerShake(0.4);
@@ -162,6 +164,7 @@ export class NeonOverdriveGame {
         sound.speakWarning('Energy sphere neutralized.');
       },
       onBijudamaFailed: (pos) => {
+        sound.stopOrbChargeLoop();
         this.particles.spawnExplosion(pos, 0xff0055, 42, 2.5);
         this.damageHull(28);
         this.world.triggerShake(0.85);
@@ -674,6 +677,7 @@ export class NeonOverdriveGame {
   }
 
   private returnToMenu(): void {
+    sound.stopOrbChargeLoop();
     this.clearBlackout();
     this.cutsceneMode = 'none';
     this.cutsceneOverlay.classList.add('hidden');
@@ -1300,6 +1304,7 @@ export class NeonOverdriveGame {
   }
 
   private endGame(victory: boolean): void {
+    sound.stopOrbChargeLoop();
     this.clearBlackout();
     this.phase = victory ? 'victory' : 'gameover';
     this.hud.setPhase(this.phase);

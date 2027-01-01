@@ -27,6 +27,9 @@ class SoundEngine {
   private spiderHitLoading = false;
   private bossMissileHitBuffer: AudioBuffer | null = null;
   private bossMissileHitLoading = false;
+  private orbChargeBuffer: AudioBuffer | null = null;
+  private orbChargeLoading = false;
+  private orbChargeSource: AudioBufferSourceNode | null = null;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -110,6 +113,7 @@ class SoundEngine {
     void this.loadSpiderShootAudio();
     void this.loadSpiderHitAudio();
     void this.loadBossMissileHitAudio();
+    void this.loadOrbChargeLoopAudio();
     void this.loadVoiceLines();
   }
 
@@ -231,6 +235,7 @@ class SoundEngine {
     if (this.lobbyAudio) {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
+    if (this.muted) this.stopOrbChargeLoop();
     return this.muted;
   }
 
@@ -589,6 +594,47 @@ class SoundEngine {
     this.bossMissileHitLoading = true;
     this.bossMissileHitBuffer = await this.loadVoiceUrl('/audio/boss_missile_hit.mp3');
     this.bossMissileHitLoading = false;
+  }
+
+  private async loadOrbChargeLoopAudio(): Promise<void> {
+    if (this.orbChargeBuffer || this.orbChargeLoading) return;
+    this.orbChargeLoading = true;
+    this.orbChargeBuffer = await this.loadVoiceUrl('/audio/orb_charge_loop.mp3');
+    this.orbChargeLoading = false;
+  }
+
+  public startOrbChargeLoop(): void {
+    this.stopOrbChargeLoop();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (!this.orbChargeBuffer) {
+      void this.loadOrbChargeLoopAudio().then(() => {
+        if (this.orbChargeBuffer && !this.orbChargeSource && !this.muted && this.ctx && this.sfxGain) {
+          this.startOrbChargeLoop();
+        }
+      });
+      return;
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.orbChargeBuffer;
+    src.loop = true;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.85;
+    src.connect(gain);
+    gain.connect(this.sfxGain);
+    src.start(this.ctx.currentTime);
+    this.orbChargeSource = src;
+  }
+
+  public stopOrbChargeLoop(): void {
+    if (this.orbChargeSource) {
+      try {
+        this.orbChargeSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.orbChargeSource.disconnect();
+      this.orbChargeSource = null;
+    }
   }
 
   public playBossMissileHit(): void {
