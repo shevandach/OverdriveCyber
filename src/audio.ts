@@ -339,11 +339,7 @@ class SoundEngine {
     this.startRainAmbience();
     this.startEngineLoop();
     this.init();
-    if (!this.ctx || this.musicPlaying) return;
-    this.musicPlaying = true;
-    this.step = 0;
-    this.nextNoteTime = this.ctx.currentTime + 0.05;
-    this.scheduler();
+    // In-game synthwave music disabled — replaced by rain ambience & ship engine SFX
   }
 
   public stopMusic(): void {
