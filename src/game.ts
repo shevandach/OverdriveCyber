@@ -205,6 +205,7 @@ export class NeonOverdriveGame {
       if (this.phase === 'title') sound.startLobbyMusic();
     };
     window.addEventListener('pointerdown', unlockLobbyAudio, { once: true });
+    window.addEventListener('touchstart', unlockLobbyAudio, { once: true, passive: true });
     window.addEventListener('keydown', unlockLobbyAudio, { once: true });
     requestAnimationFrame(this.loop);
   }
@@ -318,6 +319,71 @@ export class NeonOverdriveGame {
     const closeGuide = () => guideScreen.classList.add('hidden');
     document.getElementById('btn-open-guide')!.addEventListener('click', openGuide);
     document.getElementById('btn-pause-guide')!.addEventListener('click', openGuide);
+
+    // Settings Modal (Graphics Quality + Audio Sliders)
+    const settingsScreen = document.getElementById('screen-settings')!;
+    const openSettings = () => settingsScreen.classList.remove('hidden');
+    const closeSettings = () => settingsScreen.classList.add('hidden');
+    document.getElementById('btn-open-settings')?.addEventListener('click', openSettings);
+    document.getElementById('btn-pause-settings')?.addEventListener('click', openSettings);
+    document.getElementById('btn-close-settings')?.addEventListener('click', closeSettings);
+    document.getElementById('btn-settings-back')?.addEventListener('click', closeSettings);
+
+    const gfxBtns = Array.from(document.querySelectorAll('.gfx-btn')) as HTMLButtonElement[];
+    const applyGfx = (q: 'high' | 'medium' | 'low') => {
+      this.world.setGraphicsQuality(q);
+      gfxBtns.forEach((b) => b.classList.toggle('active', b.dataset.gfx === q));
+      try {
+        localStorage.setItem('odc_gfx_v1', q);
+      } catch {
+        // ignore storage errors
+      }
+    };
+    gfxBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = (btn.dataset.gfx as 'high' | 'medium' | 'low') || 'high';
+        applyGfx(q);
+      });
+    });
+    try {
+      const savedGfx = localStorage.getItem('odc_gfx_v1') as 'high' | 'medium' | 'low' | null;
+      if (savedGfx === 'low' || savedGfx === 'medium' || savedGfx === 'high') {
+        applyGfx(savedGfx);
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const sliderMaster = document.getElementById('slider-master-vol') as HTMLInputElement | null;
+    const sliderLobby = document.getElementById('slider-lobby-vol') as HTMLInputElement | null;
+    const sliderSfx = document.getElementById('slider-sfx-vol') as HTMLInputElement | null;
+    const valMaster = document.getElementById('val-master-vol');
+    const valLobby = document.getElementById('val-lobby-vol');
+    const valSfx = document.getElementById('val-sfx-vol');
+
+    const initVols = sound.getVolumes();
+    if (sliderMaster && sliderLobby && sliderSfx) {
+      sliderMaster.value = String(Math.round(initVols.master * 100));
+      sliderLobby.value = String(Math.round(initVols.lobby * 100));
+      sliderSfx.value = String(Math.round(initVols.sfx * 100));
+      const syncVolLabels = () => {
+        if (valMaster) valMaster.textContent = `${sliderMaster.value}%`;
+        if (valLobby) valLobby.textContent = `${sliderLobby.value}%`;
+        if (valSfx) valSfx.textContent = `${sliderSfx.value}%`;
+      };
+      const onVolChange = () => {
+        syncVolLabels();
+        sound.setVolumes(
+          Number(sliderMaster.value) / 100,
+          Number(sliderLobby.value) / 100,
+          Number(sliderSfx.value) / 100
+        );
+      };
+      syncVolLabels();
+      sliderMaster.addEventListener('input', onVolChange);
+      sliderLobby.addEventListener('input', onVolChange);
+      sliderSfx.addEventListener('input', onVolChange);
+    }
     document.getElementById('btn-close-guide')!.addEventListener('click', closeGuide);
     document.getElementById('btn-guide-back')!.addEventListener('click', closeGuide);
 

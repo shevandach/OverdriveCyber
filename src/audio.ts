@@ -19,6 +19,23 @@ class SoundEngine {
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private lobbyAudio: HTMLAudioElement | null = null;
+  private masterVolume = 0.7;
+  private lobbyVolume = 0.7;
+  private sfxVolume = 0.65;
+
+  constructor() {
+    try {
+      const saved = localStorage.getItem('odc_audio_v1');
+      if (saved) {
+        const v = JSON.parse(saved) as { master?: number; lobby?: number; sfx?: number };
+        if (typeof v.master === 'number') this.masterVolume = Math.max(0, Math.min(1, v.master));
+        if (typeof v.lobby === 'number') this.lobbyVolume = Math.max(0, Math.min(1, v.lobby));
+        if (typeof v.sfx === 'number') this.sfxVolume = Math.max(0, Math.min(1, v.sfx));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   private readonly voiceMap: Record<string, string> = {
     'Arc 1: Cybercity sector. Valkyrie X deploying.': '/audio/vo_cybercity_intro.wav',
@@ -62,7 +79,7 @@ class SoundEngine {
 
     this.ctx = new AudioCtx();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = 0.7;
+    this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
     this.masterGain.connect(this.ctx.destination);
 
     this.musicGain = this.ctx.createGain();
@@ -70,7 +87,7 @@ class SoundEngine {
     this.musicGain.connect(this.masterGain);
 
     this.sfxGain = this.ctx.createGain();
-    this.sfxGain.gain.value = 0.65;
+    this.sfxGain.gain.value = this.sfxVolume;
     this.sfxGain.connect(this.masterGain);
 
     void this.loadOverdriveAudio();
@@ -161,13 +178,40 @@ class SoundEngine {
     }
   }
 
+  public getVolumes(): { master: number; lobby: number; sfx: number } {
+    return { master: this.masterVolume, lobby: this.lobbyVolume, sfx: this.sfxVolume };
+  }
+
+  public setVolumes(master: number, lobby: number, sfx: number): void {
+    this.masterVolume = Math.max(0, Math.min(1, master));
+    this.lobbyVolume = Math.max(0, Math.min(1, lobby));
+    this.sfxVolume = Math.max(0, Math.min(1, sfx));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.masterVolume, this.ctx.currentTime);
+    }
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
+    }
+    if (this.lobbyAudio) {
+      this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
+    }
+    try {
+      localStorage.setItem(
+        'odc_audio_v1',
+        JSON.stringify({ master: this.masterVolume, lobby: this.lobbyVolume, sfx: this.sfxVolume })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   public toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(this.muted ? 0 : this.masterVolume, this.ctx.currentTime);
     }
     if (this.lobbyAudio) {
-      this.lobbyAudio.volume = this.muted ? 0 : 0.7;
+      this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
     return this.muted;
   }
@@ -179,7 +223,7 @@ class SoundEngine {
       this.lobbyAudio.loop = true;
       this.lobbyAudio.preload = 'auto';
     }
-    this.lobbyAudio.volume = this.muted ? 0 : 0.7;
+    this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     if (this.lobbyAudio.paused) {
       void this.lobbyAudio.play().catch(() => {
         // Browser autoplay policy unlocks audio on first user interaction

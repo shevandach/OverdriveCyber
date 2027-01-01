@@ -266,6 +266,7 @@
           <nav class="p2-menu-list" aria-label="Menu Utama">
             <button id="btn-main-play" class="p2-menu-item is-primary" type="button">PLAY</button>
             <button id="btn-open-guide" class="p2-menu-item" type="button">PANDUAN BERMAIN</button>
+            <button id="btn-open-settings" class="p2-menu-item" type="button">PENGATURAN</button>
             <button id="btn-main-quit" class="p2-menu-item" type="button">QUIT</button>
 
             <div class="p2-menu-footer">
@@ -623,6 +624,45 @@
         </div>
       </div>
 
+      <!-- Settings Modal (Graphics Quality & Audio Volumes) -->
+      <div id="screen-settings" class="modal-screen hidden">
+        <div class="title-card tactical-card compact">
+          <div class="tactical-header">
+            <span class="tactical-kicker">SYSTEM CONFIG</span>
+            <button id="btn-close-settings" class="tactical-close" type="button">✕ Tutup</button>
+          </div>
+          <h2 class="tactical-heading">Pengaturan</h2>
+
+          <div class="settings-section">
+            <div class="settings-label">Kualitas Grafik</div>
+            <div class="gfx-toggle-row">
+              <button class="gfx-btn" data-gfx="low" type="button">Ringan</button>
+              <button class="gfx-btn" data-gfx="medium" type="button">Sedang</button>
+              <button class="gfx-btn active" data-gfx="high" type="button">Tinggi</button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-row">
+              <label for="slider-master-vol">Volume Master <span id="val-master-vol">70%</span></label>
+              <input id="slider-master-vol" class="settings-slider" type="range" min="0" max="100" value="70" />
+            </div>
+            <div class="settings-row">
+              <label for="slider-lobby-vol">Musik Lobby <span id="val-lobby-vol">70%</span></label>
+              <input id="slider-lobby-vol" class="settings-slider" type="range" min="0" max="100" value="70" />
+            </div>
+            <div class="settings-row">
+              <label for="slider-sfx-vol">Efek / SFX <span id="val-sfx-vol">65%</span></label>
+              <input id="slider-sfx-vol" class="settings-slider" type="range" min="0" max="100" value="65" />
+            </div>
+          </div>
+
+          <div class="tactical-footer-actions">
+            <button id="btn-settings-back" class="tactical-btn primary-btn compact-btn" type="button">Selesai</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Pause Screen -->
       <div id="screen-pause" class="modal-screen hidden">
         <div class="title-card tactical-card compact">
@@ -634,6 +674,7 @@
           <div class="tactical-actions vertical">
             <button id="btn-resume" class="tactical-btn primary-btn" type="button">Lanjutkan Misi</button>
             <button id="btn-pause-audio" class="tactical-btn secondary-btn" type="button">🔊 Suara: Aktif</button>
+            <button id="btn-pause-settings" class="tactical-btn ghost-btn" type="button">⚙ Pengaturan</button>
             <button id="btn-pause-guide" class="tactical-btn ghost-btn" type="button">Panduan Bermain</button>
             <button id="btn-restart-pause" class="tactical-btn secondary-btn" type="button">Ulangi dari Stage 1</button>
             <button id="btn-pause-menu" class="tactical-btn ghost-btn" type="button">Kembali ke Menu Utama</button>

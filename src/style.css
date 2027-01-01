@@ -2096,6 +2096,56 @@ body,
   }
 }
 
+/* Settings Modal Controls */
+.settings-section {
+  margin: 12px 0;
+  text-align: left;
+}
+.settings-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9ec5df;
+  margin-bottom: 8px;
+}
+.gfx-toggle-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.gfx-btn {
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(110, 175, 205, 0.35);
+  background: rgba(14, 24, 42, 0.8);
+  color: #cde6f8;
+  font-family: var(--font-menu);
+  font-weight: 700;
+  cursor: pointer;
+}
+.gfx-btn.active {
+  border-color: #00f3ff;
+  background: rgba(0, 243, 255, 0.22);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.3);
+}
+.settings-row {
+  margin-bottom: 10px;
+}
+.settings-row label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #d8ecf8;
+  margin-bottom: 4px;
+}
+.settings-slider {
+  width: 100%;
+  accent-color: #00f3ff;
+  cursor: pointer;
+}
+
 /* Prevent accidental scroll/zoom while dragging to aim on phones */
 html, body, #app, #game-canvas {
   touch-action: none;

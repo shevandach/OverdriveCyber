@@ -1984,6 +1984,27 @@ export class WorldScene {
     }
   }
 
+  public setGraphicsQuality(quality: 'high' | 'medium' | 'low'): void {
+    if (quality === 'high') {
+      this.renderer.shadowMap.enabled = true;
+      this.bloomPass.enabled = true;
+      this.colorGradingPass.uniforms.uDofStrength.value = 0.0022;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+    } else if (quality === 'medium') {
+      this.renderer.shadowMap.enabled = false;
+      this.bloomPass.enabled = true;
+      this.colorGradingPass.uniforms.uDofStrength.value = 0.0012;
+      this.renderer.setPixelRatio(0.85);
+    } else {
+      this.renderer.shadowMap.enabled = false;
+      this.bloomPass.enabled = false;
+      this.colorGradingPass.uniforms.uDofStrength.value = 0.0;
+      this.renderer.setPixelRatio(0.75);
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+    this.onResize();
+  }
+
   public resetCamera(): void {
     this.setMenuMode(false);
     this.shipDestroying = false;
