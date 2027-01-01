@@ -64,7 +64,7 @@ export interface PowerUpEntity {
 }
 
 export interface EnemyCallbacks {
-  onDamageHull: (amount: number, source?: 'swarm') => void;
+  onDamageHull: (amount: number, source?: 'swarm' | 'mantis') => void;
   onSpawnExplosion: (pos: THREE.Vector3, color: number, count?: number, scale?: number) => void;
   onEnemyDestroyed: (enemy: EnemyEntity) => void;
   onBossPhaseChange?: (phase: 1 | 2 | 3) => void;
@@ -2273,7 +2273,7 @@ export class EnemyManager {
         e.attackTimer -= dt;
         if (e.attackTimer <= 0) {
           e.attackTimer = 2.6;
-          if (!shockShieldActive) this.cb.onDamageHull(8);
+          if (!shockShieldActive) this.cb.onDamageHull(8, 'mantis');
         }
       } else if (e.kind === 'centipede-titan' && e.bossStyle === 'venom-bloom') {
         // === VENOM-BLOOM UNIQUE BOSS MECHANIC: Alternate CLOSED SHIELD <-> OPEN BLOOM ===
