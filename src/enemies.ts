@@ -72,6 +72,7 @@ export interface EnemyCallbacks {
   onBijudamaNeutralized?: (pos: THREE.Vector3) => void;
   onBijudamaFailed?: (pos: THREE.Vector3) => void;
   onBlackoutTrigger?: () => void;
+  onSpiderShoot?: () => void;
 }
 
 let nextEntityId = 1;
@@ -2214,6 +2215,7 @@ export class EnemyManager {
         if (e.attackTimer <= 0) {
           e.attackTimer = 2.8;
           this.spawnProjectile('web', e.group.position.clone());
+          this.cb.onSpiderShoot?.();
         }
       } else if (e.kind === 'mantis-ripper') {
         const t = e.attackTimer;

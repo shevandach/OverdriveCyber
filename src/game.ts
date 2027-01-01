@@ -169,6 +169,7 @@ export class NeonOverdriveGame {
         sound.speakWarning('Critical impact.');
       },
       onBlackoutTrigger: () => this.triggerBlackout(),
+      onSpiderShoot: () => sound.playSpiderShoot(),
     });
     this.hud = new HudManager();
 

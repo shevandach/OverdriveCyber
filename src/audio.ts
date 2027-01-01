@@ -21,6 +21,8 @@ class SoundEngine {
   private swarmHitLoading = false;
   private mantisHitBuffer: AudioBuffer | null = null;
   private mantisHitLoading = false;
+  private spiderShootBuffer: AudioBuffer | null = null;
+  private spiderShootLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -101,6 +103,7 @@ class SoundEngine {
     void this.loadHullHitAudio();
     void this.loadSwarmHitAudio();
     void this.loadMantisHitAudio();
+    void this.loadSpiderShootAudio();
     void this.loadVoiceLines();
   }
 
@@ -559,6 +562,29 @@ class SoundEngine {
     this.mantisHitLoading = true;
     this.mantisHitBuffer = await this.loadVoiceUrl('/audio/mantis_hit.mp3');
     this.mantisHitLoading = false;
+  }
+
+  private async loadSpiderShootAudio(): Promise<void> {
+    if (this.spiderShootBuffer || this.spiderShootLoading) return;
+    this.spiderShootLoading = true;
+    this.spiderShootBuffer = await this.loadVoiceUrl('/audio/spider_shoot.mp3');
+    this.spiderShootLoading = false;
+  }
+
+  public playSpiderShoot(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.spiderShootBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.spiderShootBuffer;
+      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.85;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
+    void this.loadSpiderShootAudio();
   }
 
   public playMantisHit(): void {
