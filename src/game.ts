@@ -164,7 +164,7 @@ export class NeonOverdriveGame {
         sound.speakWarning('Energy sphere neutralized.');
       },
       onBijudamaFailed: (pos) => {
-        sound.stopOrbChargeLoop();
+        sound.playOrbExplode();
         this.particles.spawnExplosion(pos, 0xff0055, 42, 2.5);
         this.damageHull(28);
         this.world.triggerShake(0.85);

@@ -30,6 +30,8 @@ class SoundEngine {
   private orbChargeBuffer: AudioBuffer | null = null;
   private orbChargeLoading = false;
   private orbChargeSource: AudioBufferSourceNode | null = null;
+  private orbExplodeBuffer: AudioBuffer | null = null;
+  private orbExplodeLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -114,6 +116,7 @@ class SoundEngine {
     void this.loadSpiderHitAudio();
     void this.loadBossMissileHitAudio();
     void this.loadOrbChargeLoopAudio();
+    void this.loadOrbExplodeAudio();
     void this.loadVoiceLines();
   }
 
@@ -594,6 +597,30 @@ class SoundEngine {
     this.bossMissileHitLoading = true;
     this.bossMissileHitBuffer = await this.loadVoiceUrl('/audio/boss_missile_hit.mp3');
     this.bossMissileHitLoading = false;
+  }
+
+  private async loadOrbExplodeAudio(): Promise<void> {
+    if (this.orbExplodeBuffer || this.orbExplodeLoading) return;
+    this.orbExplodeLoading = true;
+    this.orbExplodeBuffer = await this.loadVoiceUrl('/audio/orb_explode.mp3');
+    this.orbExplodeLoading = false;
+  }
+
+  public playOrbExplode(): void {
+    this.stopOrbChargeLoop();
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.orbExplodeBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.orbExplodeBuffer;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 1.0;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
+    void this.loadOrbExplodeAudio();
+    this.playExplosion(true);
   }
 
   private async loadOrbChargeLoopAudio(): Promise<void> {
