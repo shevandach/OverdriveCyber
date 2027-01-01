@@ -104,6 +104,9 @@ export class EnemyManager {
   private healTemplate: THREE.Group | null = null;
   private empTemplate: THREE.Group | null = null;
   private desertScorpionTemplate: THREE.Group | null = null;
+  private desertOwlTemplate: THREE.Group | null = null;
+  private desertEagleTemplate: THREE.Group | null = null;
+  private desertMeerkatTemplate: THREE.Group | null = null;
   private contactShadowTex: THREE.CanvasTexture;
   private contactShadowGeo: THREE.PlaneGeometry;
   private contactShadows = new Map<number, THREE.Mesh>();
@@ -192,6 +195,9 @@ export class EnemyManager {
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
     loadOne('/models/desert_scorpion.glb', (g) => (this.desertScorpionTemplate = g), 'Desert scorpion');
+    loadOne('/models/desert_owl.glb', (g) => (this.desertOwlTemplate = g), 'Desert owl');
+    loadOne('/models/desert_eagle.glb', (g) => (this.desertEagleTemplate = g), 'Desert eagle');
+    loadOne('/models/desert_meerkat.glb', (g) => (this.desertMeerkatTemplate = g), 'Desert meerkat');
   }
 
   private registerHitMesh(mesh: THREE.Object3D, enemyId: number, isWeakPoint: boolean): void {
@@ -219,7 +225,17 @@ export class EnemyManager {
       const g = new THREE.Group();
       const wings: THREE.Object3D[] = [];
 
-      if (isDesert) {
+      if (isDesert && this.desertOwlTemplate) {
+        // === ARC 3: DESERT OWL (Blender Colab GLB) ===
+        const owl = this.desertOwlTemplate.clone(true);
+        owl.scale.setScalar(0.95);
+        g.add(owl);
+        owl.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            this.registerHitMesh(o, id, o.name.toLowerCase().includes('eye') || o.name.toLowerCase().includes('beak'));
+          }
+        });
+      } else if (isDesert) {
         // === ARC 3: SAND-LOCUST (Natural Bronze-Tan Desert Locust) ===
         const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.72 });
         const glowMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.45 });
@@ -460,7 +476,17 @@ export class EnemyManager {
     const legs: THREE.Object3D[] = [];
     let coreRing: THREE.Object3D | undefined;
 
-    if (isDesert) {
+    if (isDesert && this.desertEagleTemplate) {
+      // === ARC 3: DESERT EAGLE (Blender Colab GLB) ===
+      const eagle = this.desertEagleTemplate.clone(true);
+      eagle.scale.setScalar(1.05);
+      g.add(eagle);
+      eagle.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          this.registerHitMesh(o, id, o.name.toLowerCase().includes('eye') || o.name.toLowerCase().includes('chest'));
+        }
+      });
+    } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
       const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
       const sunMat = new THREE.MeshBasicMaterial({ color: 0xff6b00 });
@@ -679,7 +705,17 @@ export class EnemyManager {
     const g = new THREE.Group();
     const arms: THREE.Object3D[] = [];
 
-    if (isDesert) {
+    if (isDesert && this.desertMeerkatTemplate) {
+      // === ARC 3: DESERT MEERKAT (Blender Colab GLB) ===
+      const mk = this.desertMeerkatTemplate.clone(true);
+      mk.scale.setScalar(1.45);
+      g.add(mk);
+      mk.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          this.registerHitMesh(o, id, o.name.toLowerCase().includes('eye') || o.name.toLowerCase().includes('head'));
+        }
+      });
+    } else if (isDesert) {
       // === ARC 3: MIRAGE-JACKAL (Sleek Brass/Sandstone Flank Hunter with Heat Blades) ===
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.75, roughness: 0.3 });
       const glowMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
