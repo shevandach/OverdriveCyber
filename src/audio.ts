@@ -229,10 +229,10 @@ class SoundEngine {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
     if (this.rainAudio) {
-      this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
+      this.rainAudio.volume = this.muted ? 0 : 0.12 * this.masterVolume;
     }
     if (this.engineAudio) {
-      this.engineAudio.volume = this.muted ? 0 : 0.7 * this.masterVolume;
+      this.engineAudio.volume = this.muted ? 0 : 1.0 * this.masterVolume;
     }
     try {
       localStorage.setItem(
@@ -253,10 +253,10 @@ class SoundEngine {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
     if (this.rainAudio) {
-      this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
+      this.rainAudio.volume = this.muted ? 0 : 0.12 * this.masterVolume;
     }
     if (this.engineAudio) {
-      this.engineAudio.volume = this.muted ? 0 : 0.7 * this.masterVolume;
+      this.engineAudio.volume = this.muted ? 0 : 1.0 * this.masterVolume;
     }
     if (this.muted) this.stopOrbChargeLoop();
     return this.muted;
@@ -298,7 +298,7 @@ class SoundEngine {
       this.rainAudio.loop = true;
       this.rainAudio.preload = 'auto';
     }
-    this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
+    this.rainAudio.volume = this.muted ? 0 : 0.12 * this.masterVolume;
     if (this.rainAudio.paused) {
       void this.rainAudio.play().catch(() => {
         // unlocks on interaction
@@ -319,7 +319,7 @@ class SoundEngine {
       this.engineAudio.loop = true;
       this.engineAudio.preload = 'auto';
     }
-    this.engineAudio.volume = this.muted ? 0 : 0.7 * this.masterVolume;
+    this.engineAudio.volume = this.muted ? 0 : 1.0 * this.masterVolume;
     if (this.engineAudio.paused) {
       void this.engineAudio.play().catch(() => {
         // unlocks on interaction
