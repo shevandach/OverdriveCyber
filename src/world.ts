@@ -179,6 +179,13 @@ export class WorldScene {
   private hiveTower: THREE.Group | null = null;
   private towerTemplate: THREE.Group | null = null;
   private desertRoadTemplate: THREE.Group | null = null;
+  private valkyrieChassisObj: THREE.Object3D | null = null;
+  private desertTruckChassisObj: THREE.Object3D | null = null;
+  private valkyrieTurretLeft: THREE.Object3D | null = null;
+  private valkyrieTurretRight: THREE.Object3D | null = null;
+  private desertTurretLeft: THREE.Object3D | null = null;
+  private desertTurretRight: THREE.Object3D | null = null;
+  private chassisFallbackRef: THREE.Group | null = null;
 
   // Live animated 3D main-menu battle diorama (Valkyrie-X vs Centipede Titan)
   private menuMode = false;
@@ -773,6 +780,7 @@ export class WorldScene {
   }
 
   private loadValkyrieModels(chassisFallback: THREE.Group): void {
+    this.chassisFallbackRef = chassisFallback;
     const loader = new GLTFLoader();
 
     loader.load(
@@ -795,8 +803,9 @@ export class WorldScene {
             }
           }
         });
-        chassisFallback.visible = false;
+        this.valkyrieChassisObj = gltf.scene;
         this.valkyrieGroup.add(gltf.scene);
+        this.applyVehicleForArc();
       },
       undefined,
       (err) => console.warn('Valkyrie chassis GLB load failed, using procedural fallback:', err)
@@ -805,7 +814,7 @@ export class WorldScene {
     loader.load(
       '/models/valkyrie_turret.glb',
       (gltf) => {
-        const applyTurret = (target: THREE.Group, neonHex: number) => {
+        const makeValkyrieTurret = (neonHex: number) => {
           const clone = gltf.scene.clone(true);
           clone.traverse((obj) => {
             if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
@@ -822,14 +831,68 @@ export class WorldScene {
               obj.material = mat;
             }
           });
-          target.clear();
-          target.add(clone);
+          return clone;
         };
-        applyTurret(this.gunLeft, 0x00f3ff);
-        applyTurret(this.gunRight, 0xff00e5);
+        this.valkyrieTurretLeft = makeValkyrieTurret(0x00f3ff);
+        this.valkyrieTurretRight = makeValkyrieTurret(0xff00e5);
+        this.gunLeft.children.forEach((c) => {
+          if (c !== this.desertTurretLeft) c.visible = false;
+        });
+        this.gunRight.children.forEach((c) => {
+          if (c !== this.desertTurretRight) c.visible = false;
+        });
+        this.gunLeft.add(this.valkyrieTurretLeft);
+        this.gunRight.add(this.valkyrieTurretRight);
+        this.applyVehicleForArc();
       },
       undefined,
       (err) => console.warn('Valkyrie turret GLB load failed, using procedural fallback:', err)
+    );
+
+    // Optional Arc 3 (Padang Pasir) replacement vehicle: Armored 6x6 Gun-Truck + M2 .50 Cal
+    loader.load(
+      '/models/desert_truck_chassis.glb',
+      (gltf) => {
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+            obj.receiveShadow = true;
+            obj.material.envMapIntensity = 0.9;
+            obj.material.needsUpdate = true;
+          }
+        });
+        gltf.scene.visible = false;
+        this.desertTruckChassisObj = gltf.scene;
+        this.valkyrieGroup.add(gltf.scene);
+        this.applyVehicleForArc();
+      },
+      undefined,
+      () => console.info('desert_truck_chassis.glb belum ada di public/models/ (fallback ke Valkyrie-X).')
+    );
+
+    loader.load(
+      '/models/desert_truck_turret.glb',
+      (gltf) => {
+        const makeTurret = (mirrorX: boolean) => {
+          const clone = gltf.scene.clone(true);
+          if (mirrorX) clone.scale.x = -1;
+          clone.traverse((obj) => {
+            if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+              obj.material = obj.material.clone();
+              obj.material.envMapIntensity = 0.95;
+              if (mirrorX) obj.material.side = THREE.DoubleSide;
+            }
+          });
+          clone.visible = false;
+          return clone;
+        };
+        this.desertTurretLeft = makeTurret(true);
+        this.desertTurretRight = makeTurret(false);
+        this.gunLeft.add(this.desertTurretLeft);
+        this.gunRight.add(this.desertTurretRight);
+        this.applyVehicleForArc();
+      },
+      undefined,
+      () => console.info('desert_truck_turret.glb belum ada di public/models/ (fallback ke Valkyrie-X turret).')
     );
 
     loader.load(
@@ -1234,9 +1297,30 @@ export class WorldScene {
     this.planarReflection.resize(window.innerWidth, window.innerHeight);
   };
 
+  private applyVehicleForArc(): void {
+    const useDesertTruck = this.arcId === 'desert' && this.desertTruckChassisObj !== null;
+    if (this.desertTruckChassisObj) {
+      this.desertTruckChassisObj.visible = useDesertTruck;
+    }
+    if (this.valkyrieChassisObj) {
+      this.valkyrieChassisObj.visible = !useDesertTruck;
+    }
+    if (this.chassisFallbackRef) {
+      this.chassisFallbackRef.visible = !useDesertTruck && this.valkyrieChassisObj === null;
+    }
+
+    const useDesertTurrets =
+      this.arcId === 'desert' && this.desertTurretLeft !== null && this.desertTurretRight !== null;
+    if (this.desertTurretLeft) this.desertTurretLeft.visible = useDesertTurrets;
+    if (this.desertTurretRight) this.desertTurretRight.visible = useDesertTurrets;
+    if (this.valkyrieTurretLeft) this.valkyrieTurretLeft.visible = !useDesertTurrets;
+    if (this.valkyrieTurretRight) this.valkyrieTurretRight.visible = !useDesertTurrets;
+  }
+
   public buildStage(stageId: StageId, arcId: ArcId = this.arcId): void {
     this.stageId = stageId;
     this.arcId = arcId;
+    this.applyVehicleForArc();
     this.stageElapsed = 0;
     this.rearChaseActive = false;
     this.rearWhipAnim = -1;
