@@ -1388,12 +1388,14 @@ export class EnemyManager {
     this.hitMeshes.push(orbCore);
 
     const orbShell = new THREE.Mesh(
-      new THREE.SphereGeometry(2.65, 16, 16),
+      new THREE.IcosahedronGeometry(2.25, 1),
       new THREE.MeshBasicMaterial({
         color: 0xff0055,
         wireframe: true,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       })
     );
     orbShell.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
@@ -1401,26 +1403,42 @@ export class EnemyManager {
     this.hitMeshes.push(orbShell);
 
     const orbRing = new THREE.Mesh(
-      new THREE.TorusGeometry(3.2, 0.16, 8, 28),
-      new THREE.MeshBasicMaterial({ color: 0xc026d3 })
+      new THREE.TorusGeometry(2.95, 0.12, 8, 32),
+      new THREE.MeshBasicMaterial({ color: 0x2dff6e, blending: THREE.AdditiveBlending })
     );
     orbRing.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
     orbGroup.add(orbRing);
     this.hitMeshes.push(orbRing);
 
-    orbGroup.position.set(0, -0.1, 3.8);
+    const orbRing2 = new THREE.Mesh(
+      new THREE.TorusGeometry(3.35, 0.09, 8, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff0055, blending: THREE.AdditiveBlending })
+    );
+    orbRing2.rotation.x = Math.PI / 2;
+    orbRing2.userData = { enemyId: id, isWeakPoint: true, isOrb: true };
+    orbGroup.add(orbRing2);
+    this.hitMeshes.push(orbRing2);
+
+    orbGroup.position.set(0, 0.1, 4.4);
     orbGroup.scale.setScalar(0.01);
     orbGroup.visible = false;
     g.add(orbGroup);
 
-    // 3 Sequential Sparky-Style Tesla Charge Coils along Centipede Titan's front segments!
+    // 3 Sleek Sequential Discharge Arcs (hidden when idle so zero hoops ruin Feral Taotie silhouette!)
     const sparkyCoils: THREE.Mesh[] = [];
     for (let c = 0; c < 3; c++) {
       const coil = new THREE.Mesh(
-        new THREE.TorusGeometry(2.15 - c * 0.14, 0.24, 8, 24),
-        new THREE.MeshBasicMaterial({ color: 0x1e293b })
+        new THREE.TorusGeometry(1.78 - c * 0.12, 0.05, 6, 22),
+        new THREE.MeshBasicMaterial({
+          color: 0x2dff6e,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
       );
-      coil.position.set(0, 0.2, 2.2 - c * 2.2);
+      coil.position.set(0, 0.25, 2.0 - c * 2.1);
+      coil.visible = false;
       g.add(coil);
       sparkyCoils.push(coil);
     }
@@ -1457,8 +1475,8 @@ export class EnemyManager {
       orbHp: isTwoPlayer ? 28 : 16,
       orbMaxHp: isTwoPlayer ? 28 : 16,
       orbTimer: 0,
-      orbMaxTimer: 6.5,
-      orbCooldown: 1.6,
+      orbMaxTimer: 3.6,
+      orbCooldown: 1.4,
       blackoutCooldown: 0.9,
     };
     this.enemies.push(boss);
@@ -1564,10 +1582,10 @@ export class EnemyManager {
         enemy.orbActive = false;
         enemy.orbMesh.visible = false;
         enemy.sparkyStage = 0;
-        enemy.orbCooldown = 6.2;
+        enemy.orbCooldown = 4.0;
         if (enemy.sparkyCoils) {
           for (const coil of enemy.sparkyCoils) {
-            (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+            coil.visible = false;
           }
         }
         // Stagger bonus damage directly to current boss bar!
@@ -2293,54 +2311,56 @@ export class EnemyManager {
             e.orbCooldown = (e.orbCooldown ?? 2.0) - dt;
             if (e.sparkyCoils) {
               for (const coil of e.sparkyCoils) {
-                (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+                coil.visible = false;
               }
             }
             e.sparkyStage = 0;
             if (e.orbCooldown <= 0 && e.orbMesh) {
               e.orbActive = true;
               e.orbHp = e.orbMaxHp ?? 18;
-              e.orbTimer = e.orbMaxTimer ?? 6.5;
+              e.orbTimer = e.orbMaxTimer ?? 3.6;
               e.orbMesh.visible = true;
               this.cb.onBijudamaStart?.();
             }
           } else if (e.orbMesh) {
             e.orbTimer = (e.orbTimer ?? 0) - dt;
-            const chargeProgress = 1 - Math.max(0, e.orbTimer / (e.orbMaxTimer ?? 6.5));
-            // Sequential Sparky coil ignition: Coil 1 -> Coil 2 -> Coil 3!
+            const chargeProgress = 1 - Math.max(0, e.orbTimer / (e.orbMaxTimer ?? 3.6));
+            // Sequential electric ignition: Coil 1 -> Coil 2 -> Coil 3!
             const stage = chargeProgress >= 0.66 ? 3 : chargeProgress >= 0.33 ? 2 : 1;
             e.sparkyStage = stage;
 
             if (e.sparkyCoils) {
-              const coilColors = [0x00f3ff, 0xfbbf24, 0xff0055];
+              const coilColors = [0x2dff6e, 0xfbbf24, 0xff0055];
               for (let c = 0; c < e.sparkyCoils.length; c++) {
-                const mat = e.sparkyCoils[c].material as THREE.MeshBasicMaterial;
-                if (c < stage) {
-                  // Charged coil pulses brightly with electric energy!
-                  const pulse = Math.sin(e.age * (18 + stage * 8)) > -0.2;
+                const coil = e.sparkyCoils[c];
+                coil.visible = c < stage;
+                if (coil.visible) {
+                  const mat = coil.material as THREE.MeshBasicMaterial;
+                  const pulse = Math.sin(e.age * (24 + stage * 10)) > -0.25;
                   mat.color.setHex(pulse ? coilColors[c] : 0xffffff);
-                  e.sparkyCoils[c].scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
-                } else {
-                  mat.color.setHex(0x1e293b);
-                  e.sparkyCoils[c].scale.setScalar(1.0);
+                  coil.scale.setScalar(1.0 + chargeProgress * 0.25 + Math.sin(e.age * 32 + c) * 0.12);
+                  coil.rotation.z += dt * (4 + stage * 2.5);
                 }
               }
             }
 
-            const s = 0.28 + chargeProgress * 1.32 + Math.sin(e.age * (18 + stage * 10)) * 0.07;
+            const shake = Math.pow(chargeProgress, 2) * 0.22;
+            const s = 0.32 + Math.pow(chargeProgress, 0.85) * 1.48 + Math.sin(e.age * (26 + stage * 12)) * 0.09;
             e.orbMesh.scale.setScalar(s);
-            e.orbMesh.rotation.y += dt * (2.5 + stage * 2.2);
-            e.orbMesh.rotation.x += dt * (1.8 + stage * 1.6);
+            e.orbMesh.position.x = (Math.random() - 0.5) * shake;
+            e.orbMesh.position.y = 0.1 + (Math.random() - 0.5) * shake;
+            e.orbMesh.rotation.y += dt * (4.5 + stage * 3.8);
+            e.orbMesh.rotation.x += dt * (3.2 + stage * 2.4);
 
             if (e.orbTimer <= 0) {
-              // Coil 3/3 maxed -> MASSIVE SPARKY DISCHARGE!
+              // Coil 3/3 maxed -> MASSIVE CRITICAL IMPACT DISCHARGE!
               e.orbActive = false;
               e.orbMesh.visible = false;
               e.sparkyStage = 0;
-              e.orbCooldown = 6.2;
+              e.orbCooldown = 4.0;
               if (e.sparkyCoils) {
                 for (const coil of e.sparkyCoils) {
-                  (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
+                  coil.visible = false;
                 }
               }
               this.cb.onBijudamaFailed?.(e.orbMesh.getWorldPosition(new THREE.Vector3()));
