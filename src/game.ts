@@ -119,7 +119,7 @@ export class NeonOverdriveGame {
     this.world = new WorldScene(canvas);
     this.particles = new ParticleSystem(this.world.scene);
     this.enemies = new EnemyManager(this.world.scene, {
-      onDamageHull: (amt) => this.damageHull(amt),
+      onDamageHull: (amt, source) => this.damageHull(amt, source),
       onSpawnExplosion: (pos, color, count, scale) => {
         this.particles.spawnExplosion(pos, color, count, scale);
         if (this.net.role === 'host' && this.net.connected) {
@@ -944,7 +944,7 @@ export class NeonOverdriveGame {
     }, 1800);
   }
 
-  private damageHull(amount: number): void {
+  private damageHull(amount: number, source?: 'swarm'): void {
     if (this.phase !== 'playing' || this.shockShieldTimer > 0) return;
 
     // Bonus shield absorbs damage before hull HP
@@ -963,7 +963,8 @@ export class NeonOverdriveGame {
     this.hull = Math.max(0, this.hull - amount);
     this.world.triggerShake(0.45);
     this.hud.flashFx('hit', 220);
-    sound.playHullHit();
+    if (source === 'swarm') sound.playSwarmHit();
+    else sound.playHullHit();
     this.syncCrackOverlay();
 
     // Instant impact flash on windshield cracks

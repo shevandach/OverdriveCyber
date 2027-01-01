@@ -64,7 +64,7 @@ export interface PowerUpEntity {
 }
 
 export interface EnemyCallbacks {
-  onDamageHull: (amount: number) => void;
+  onDamageHull: (amount: number, source?: 'swarm') => void;
   onSpawnExplosion: (pos: THREE.Vector3, color: number, count?: number, scale?: number) => void;
   onEnemyDestroyed: (enemy: EnemyEntity) => void;
   onBossPhaseChange?: (phase: 1 | 2 | 3) => void;
@@ -2162,7 +2162,7 @@ export class EnemyManager {
           e.attackTimer -= dt;
           if (e.attackTimer <= 0) {
             e.attackTimer = 1.35;
-            if (!shockShieldActive) this.cb.onDamageHull(4);
+            if (!shockShieldActive) this.cb.onDamageHull(4, 'swarm');
           }
         }
       } else if (e.kind === 'volt-spider') {

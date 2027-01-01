@@ -17,6 +17,8 @@ class SoundEngine {
   private laserLoading = false;
   private hullHitBuffer: AudioBuffer | null = null;
   private hullHitLoading = false;
+  private swarmHitBuffer: AudioBuffer | null = null;
+  private swarmHitLoading = false;
   private voiceBuffers = new Map<string, AudioBuffer>();
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -95,6 +97,7 @@ class SoundEngine {
     void this.loadOverdriveAudio();
     void this.loadLaserAudio();
     void this.loadHullHitAudio();
+    void this.loadSwarmHitAudio();
     void this.loadVoiceLines();
   }
 
@@ -539,6 +542,30 @@ class SoundEngine {
     this.hullHitLoading = true;
     this.hullHitBuffer = await this.loadVoiceUrl('/audio/hull_hit.wav');
     this.hullHitLoading = false;
+  }
+
+  private async loadSwarmHitAudio(): Promise<void> {
+    if (this.swarmHitBuffer || this.swarmHitLoading) return;
+    this.swarmHitLoading = true;
+    this.swarmHitBuffer = await this.loadVoiceUrl('/audio/swarm_hit.mp3');
+    this.swarmHitLoading = false;
+  }
+
+  public playSwarmHit(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.swarmHitBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.swarmHitBuffer;
+      src.playbackRate.value = 0.94 + Math.random() * 0.14;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.95;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      return;
+    }
+    void this.loadSwarmHitAudio();
+    this.playHullHit();
   }
 
   public playHullHit(): void {
