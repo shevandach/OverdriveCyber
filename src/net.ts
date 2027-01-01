@@ -95,19 +95,23 @@ export class NetManager {
   public onPeerConnected?: () => void;
   public onDisconnect?: () => void;
 
-  private generateCode(): string {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let out = '';
-    for (let i = 0; i < 4; i++) {
-      out += chars[Math.floor(Math.random() * chars.length)];
-    }
-    return `NV-${out}`;
+  private normalizeRoomName(raw: string): string {
+    return raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
   }
 
-  private normalizeCode(raw: string): string {
-    const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const core = cleaned.startsWith('NV') && cleaned.length >= 6 ? cleaned.slice(2) : cleaned;
-    return core ? `NV-${core}` : '';
+  private hashRoomKey(name: string, password: string): string {
+    // Deterministic dual-32bit hash (works on both HTTP localhost and HTTPS Vercel)
+    const input = `${name}::${password.trim()}`;
+    let h1 = 0xdeadbeef ^ input.length;
+    let h2 = 0x41c6ce57 ^ input.length;
+    for (let i = 0; i < input.length; i++) {
+      const ch = input.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
   }
 
   private clearConnectTimer(): void {
@@ -117,23 +121,34 @@ export class NetManager {
     }
   }
 
-  public createRoom(): void {
+  public createRoom(rawName: string, password: string): boolean {
+    const cleanName = this.normalizeRoomName(rawName);
+    const cleanPass = password.trim();
+    if (cleanName.length < 2) {
+      this.onStatus?.('Nama room minimal 2 karakter (huruf/angka).', false, true);
+      return false;
+    }
+    if (cleanPass.length < 2) {
+      this.onStatus?.('Password minimal 2 karakter.', false, true);
+      return false;
+    }
+
     this.disconnect();
     this.role = 'host';
-    this.roomCode = this.generateCode();
-    const peerId = `${PEER_PREFIX}${this.roomCode}`;
+    this.roomCode = cleanName;
+    const peerId = `${PEER_PREFIX}priv-${this.hashRoomKey(cleanName, cleanPass)}`;
 
-    this.onStatus?.('Menghubungkan ke server room...', false);
+    this.onStatus?.(`Membuat private room "${cleanName}"...`, false);
 
     try {
       this.peer = new Peer(peerId, PEER_CONFIG);
     } catch {
       this.onStatus?.('Gagal menginisialisasi WebRTC/PeerJS.', false, true);
-      return;
+      return false;
     }
 
     this.peer.on('open', () => {
-      this.onStatus?.(`Room siap! Menunggu Pemain 2 bergabung...`, false);
+      this.onStatus?.(`Private room "${cleanName}" siap! Menunggu teman memasukkan nama & password...`, false);
     });
 
     this.peer.on('connection', (conn) => {
@@ -153,23 +168,29 @@ export class NetManager {
     });
 
     this.peer.on('error', (err) => {
-      this.onStatus?.(`Koneksi error: ${err.type}`, false, true);
+      if (err.type === 'unavailable-id') {
+        this.onStatus?.('Nama room & password ini sedang dipakai Host lain. Ganti nama atau password.', false, true);
+      } else {
+        this.onStatus?.(`Koneksi error: ${err.type}`, false, true);
+      }
     });
+    return true;
   }
 
-  public joinRoom(rawCode: string): void {
-    const normalized = this.normalizeCode(rawCode);
-    if (!normalized || normalized.length < 7) {
-      this.onStatus?.('Masukkan kode room yang valid (contoh: NV-4K2P).', false, true);
+  public joinRoom(rawName: string, password: string): void {
+    const cleanName = this.normalizeRoomName(rawName);
+    const cleanPass = password.trim();
+    if (cleanName.length < 2 || cleanPass.length < 2) {
+      this.onStatus?.('Masukkan Nama Room dan Password yang sama dengan Host.', false, true);
       return;
     }
 
     this.disconnect();
     this.role = 'guest';
-    this.roomCode = normalized;
-    const targetPeerId = `${PEER_PREFIX}${this.roomCode}`;
+    this.roomCode = cleanName;
+    const targetPeerId = `${PEER_PREFIX}priv-${this.hashRoomKey(cleanName, cleanPass)}`;
 
-    this.onStatus?.(`Menghubungkan ke room ${this.roomCode}...`, false);
+    this.onStatus?.(`Menghubungkan ke private room "${cleanName}"...`, false);
 
     try {
       this.peer = new Peer(PEER_CONFIG);
@@ -181,7 +202,7 @@ export class NetManager {
     this.connectTimer = window.setTimeout(() => {
       if (!this.connected) {
         this.onStatus?.(
-          `Timeout ke ${this.roomCode}. Kemungkinan NAT/firewall jaringan host memblokir koneksi — coba tukar posisi host atau samakan jaringan.`,
+          `Timeout ke room "${this.roomCode}". Pastikan Nama Room & Password benar, atau coba tukar posisi Host.`,
           false,
           true
         );
@@ -190,7 +211,7 @@ export class NetManager {
 
     this.peer.on('open', () => {
       if (!this.peer) return;
-      this.onStatus?.(`Server siap. Menghubungkan WebRTC ke ${this.roomCode}...`, false);
+      this.onStatus?.(`Memverifikasi room "${this.roomCode}"...`, false);
       const conn = this.peer.connect(targetPeerId, { reliable: true });
       this.conn = conn;
       this.setupConnection(conn);
@@ -198,7 +219,11 @@ export class NetManager {
 
     this.peer.on('error', (err) => {
       this.clearConnectTimer();
-      this.onStatus?.(`Tidak dapat terhubung ke ${this.roomCode} (${err.type}).`, false, true);
+      if (err.type === 'peer-unavailable') {
+        this.onStatus?.(`Room "${this.roomCode}" tidak ditemukan atau password salah.`, false, true);
+      } else {
+        this.onStatus?.(`Tidak dapat terhubung ke "${this.roomCode}" (${err.type}).`, false, true);
+      }
     });
   }
 

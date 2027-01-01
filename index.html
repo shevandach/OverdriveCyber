@@ -317,8 +317,8 @@
 
               <button id="btn-open-room" class="holo-btn holo-btn-online" type="button">
                 <span class="holo-btn-text">
-                  <span class="btn-main">MULTIPLAYER (Online Room)</span>
-                  <span class="btn-sub">Main berdua di 2 laptop berbeda pakai kode room</span>
+                  <span class="btn-main">MULTIPLAYER (Private Room)</span>
+                  <span class="btn-sub">Main berdua di 2 laptop pakai nama room & password</span>
                 </span>
                 <svg class="holo-chevron" viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="12" cy="12" r="2.2" fill="currentColor" />
@@ -353,23 +353,39 @@
             <span class="tactical-kicker">MULTIPLAYER ONLINE // WEBRTC PEERJS</span>
             <button id="btn-close-room" class="tactical-close" type="button">✕ Tutup</button>
           </div>
-          <h2 class="tactical-heading">Room Multiplayer</h2>
+          <h2 class="tactical-heading">Private Room Multiplayer</h2>
           <p class="tactical-lore">
-            Bermain berdua dari laptop/perangkat berbeda. Satu pemain membuat room sebagai <strong>Host (P1)</strong>,
-            lalu pemain kedua bergabung menggunakan kode room sebagai <strong>Guest (P2)</strong>.
+            Bermain berdua dari perangkat berbeda. <strong>Host (P1)</strong> membuat <strong>Nama Room & Password</strong>,
+            lalu <strong>Guest (P2)</strong> memasukkan nama room & password yang sama untuk bergabung.
           </p>
 
           <div class="guide-grid">
             <div class="guide-box room-box">
-              <h4>Buat Room (Host / Pemain 1)</h4>
-              <p>Buat kode room baru lalu bagikan ke teman Anda.</p>
+              <h4>Buat Private Room (Host / P1)</h4>
+              <p>Tentukan nama room & password lalu kirim ke teman Anda.</p>
+              <input
+                id="input-host-room"
+                class="room-input"
+                type="text"
+                maxlength="24"
+                placeholder="Nama Room (mis. squad1)"
+                autocomplete="off"
+              />
+              <input
+                id="input-host-pass"
+                class="room-input"
+                type="password"
+                maxlength="24"
+                placeholder="Password Room"
+                autocomplete="off"
+              />
               <button id="btn-create-room" class="tactical-btn primary-btn full-btn" type="button">
-                Buat Room Baru
+                Buat Private Room
               </button>
               <div id="room-code-wrap" class="room-code-wrap hidden">
-                <span class="room-code-label">KODE ROOM</span>
+                <span class="room-code-label">PRIVATE ROOM AKTIF</span>
                 <div class="room-code-row">
-                  <strong id="room-code-display">NV-0000</strong>
+                  <strong id="room-code-display">room</strong>
                   <button id="btn-copy-code" class="tactical-close" type="button">Salin</button>
                 </div>
               </div>
@@ -379,14 +395,22 @@
             </div>
 
             <div class="guide-box room-box">
-              <h4>Gabung Room (Guest / Pemain 2)</h4>
-              <p>Masukkan kode room dari Host untuk bergabung.</p>
+              <h4>Gabung Private Room (Guest / P2)</h4>
+              <p>Masukkan nama room & password yang sama dari Host.</p>
               <input
                 id="input-room-code"
                 class="room-input"
                 type="text"
-                maxlength="8"
-                placeholder="Contoh: NV-4K2P"
+                maxlength="24"
+                placeholder="Nama Room Host"
+                autocomplete="off"
+              />
+              <input
+                id="input-join-pass"
+                class="room-input"
+                type="password"
+                maxlength="24"
+                placeholder="Password Room"
                 autocomplete="off"
               />
               <button id="btn-join-room" class="tactical-btn secondary-btn full-btn" type="button">

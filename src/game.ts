@@ -331,7 +331,10 @@ export class NeonOverdriveGame {
     const roomCodeWrap = document.getElementById('room-code-wrap')!;
     const roomCodeDisplay = document.getElementById('room-code-display')!;
     const btnStartOnline = document.getElementById('btn-start-online')!;
+    const inputHostRoom = document.getElementById('input-host-room') as HTMLInputElement;
+    const inputHostPass = document.getElementById('input-host-pass') as HTMLInputElement;
     const inputRoomCode = document.getElementById('input-room-code') as HTMLInputElement;
+    const inputJoinPass = document.getElementById('input-join-pass') as HTMLInputElement;
 
     const openRoom = () => roomScreen.classList.remove('hidden');
     const closeRoom = () => {
@@ -356,21 +359,23 @@ export class NeonOverdriveGame {
     this.net.onPacket = (pkt) => this.handleNetPacket(pkt);
 
     document.getElementById('btn-create-room')!.addEventListener('click', () => {
-      this.net.createRoom();
-      roomCodeDisplay.textContent = this.net.roomCode;
-      roomCodeWrap.classList.remove('hidden');
-      btnStartOnline.classList.add('hidden');
+      const ok = this.net.createRoom(inputHostRoom.value, inputHostPass.value);
+      if (ok) {
+        roomCodeDisplay.textContent = this.net.roomCode;
+        roomCodeWrap.classList.remove('hidden');
+        btnStartOnline.classList.add('hidden');
+      }
     });
 
     document.getElementById('btn-copy-code')!.addEventListener('click', () => {
       if (this.net.roomCode && navigator.clipboard) {
         void navigator.clipboard.writeText(this.net.roomCode);
-        roomStatus.textContent = `Kode ${this.net.roomCode} disalin! Kirim ke teman Anda.`;
+        roomStatus.textContent = `Nama room "${this.net.roomCode}" disalin! Kirim bersama password ke teman Anda.`;
       }
     });
 
     document.getElementById('btn-join-room')!.addEventListener('click', () => {
-      this.net.joinRoom(inputRoomCode.value);
+      this.net.joinRoom(inputRoomCode.value, inputJoinPass.value);
     });
 
     btnStartOnline.addEventListener('click', () => {
