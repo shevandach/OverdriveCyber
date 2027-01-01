@@ -241,9 +241,9 @@ export class EnemyManager {
             const lower = o.name.toLowerCase();
             if (o.material instanceof THREE.MeshStandardMaterial) {
               o.material = o.material.clone();
-              if (!lower.includes('eye')) {
-                o.material.roughness = 0.84 + Math.random() * 0.1;
-                o.material.emissiveIntensity = 0;
+              if (!lower.includes('eye') && !lower.includes('core') && !lower.includes('blade')) {
+                // Let embedded V3 brushed gunmetal/bronze roughness maps shine sharply in desert sun!
+                o.material.envMapIntensity = 1.25;
               }
             }
             this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('beak'));
@@ -520,9 +520,8 @@ export class EnemyManager {
           const lower = o.name.toLowerCase();
           if (o.material instanceof THREE.MeshStandardMaterial) {
             o.material = o.material.clone();
-            if (!lower.includes('eye')) {
-              o.material.roughness = 0.78 + Math.random() * 0.12;
-              o.material.emissiveIntensity = 0;
+            if (!lower.includes('eye') && !lower.includes('core') && !lower.includes('blade')) {
+              o.material.envMapIntensity = 1.25;
             }
           }
           this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('chest'));
@@ -776,9 +775,8 @@ export class EnemyManager {
           const lower = o.name.toLowerCase();
           if (o.material instanceof THREE.MeshStandardMaterial) {
             o.material = o.material.clone();
-            if (!lower.includes('eye')) {
-              o.material.roughness = 0.85 + Math.random() * 0.1;
-              o.material.emissiveIntensity = 0;
+            if (!lower.includes('eye') && !lower.includes('core') && !lower.includes('blade')) {
+              o.material.envMapIntensity = 1.25;
             }
           }
           this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('head'));
