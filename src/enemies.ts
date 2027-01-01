@@ -40,6 +40,8 @@ export interface EnemyEntity {
   orbMaxTimer?: number;
   orbCooldown?: number;
   blackoutCooldown?: number;
+  inkSprayTimer?: number;
+  inkFired?: boolean;
 }
 
 export interface EnemyProjectile {
@@ -1465,8 +1467,8 @@ export class EnemyManager {
     // Note: No dynamic PointLights attached to the boss (prevents WebGL shader recompiles & GPU lag on guests!)
     this.scene.add(g);
 
-    // Bar 1 HP (refills to FULL on Bar 2 and Bar 3!)
-    const maxHp = isTwoPlayer ? 150 : 100;
+    // Bar 1 HP (refills to FULL on Bar 2 and Bar 3! Tanky epic boss bars)
+    const maxHp = isTwoPlayer ? 420 : 280;
     const boss: EnemyEntity = {
       id,
       kind: 'centipede-titan',
@@ -2395,8 +2397,8 @@ export class EnemyManager {
         }
       } else if (e.kind === 'centipede-titan') {
         // === 3 FULL-REFILL HP BARS CYBERCITY CENTIPEDE TITAN ===
-        // Phase 2: Sparky-Style 3-Coil Sequential Energy Charge!
-        if (e.bossPhase === 2) {
+        // Phase 2 & Phase 3: Repeating Critical Impact / Sparky-Style Energy Orb Attacks!
+        if (e.bossPhase === 2 || e.bossPhase === 3) {
           if (!e.orbActive) {
             e.orbCooldown = (e.orbCooldown ?? 2.0) - dt;
             if (e.sparkyCoils) {
@@ -2447,7 +2449,7 @@ export class EnemyManager {
               e.orbActive = false;
               e.orbMesh.visible = false;
               e.sparkyStage = 0;
-              e.orbCooldown = 4.0;
+              e.orbCooldown = e.bossPhase === 3 ? 3.2 : 3.8;
               if (e.sparkyCoils) {
                 for (const coil of e.sparkyCoils) {
                   coil.visible = false;
@@ -2458,21 +2460,58 @@ export class EnemyManager {
           }
         }
 
-        // Phase 3: Periodic HIVE-9 Blackout Static Smoke Attack
+        // Phase 3: Black Venom Ink Spray Attack with realistic coil-back -> lunge -> head-shake animation!
+        let sprayZ = 0;
+        let sprayY = 0;
+        let sprayPitch = 0;
+        let sprayShakeX = 0;
         if (e.bossPhase === 3) {
-          e.blackoutCooldown = (e.blackoutCooldown ?? 10.0) - dt;
-          if (e.blackoutCooldown <= 0) {
-            e.blackoutCooldown = 11.5;
-            this.cb.onBlackoutTrigger?.();
+          if ((e.inkSprayTimer ?? 0) > 0) {
+            e.inkSprayTimer = Math.max(0, (e.inkSprayTimer ?? 0) - dt);
+            const st = 1 - (e.inkSprayTimer / 1.6); // 0 -> 1
+            if (st < 0.35) {
+              // Coil back & rear head high (telegraph)
+              const u = st / 0.35;
+              const ease = u * u * (3 - 2 * u);
+              sprayZ = -3.8 * ease;
+              sprayY = 1.6 * ease;
+              sprayPitch = -0.36 * ease;
+            } else if (st < 0.72) {
+              // Lunge straight forward & shake head violently while spraying black ink!
+              const u = (st - 0.35) / 0.37;
+              const ease = 1 - Math.pow(1 - u, 3);
+              sprayZ = THREE.MathUtils.lerp(-3.8, 7.2, ease);
+              sprayY = THREE.MathUtils.lerp(1.6, -0.3, ease);
+              sprayPitch = THREE.MathUtils.lerp(-0.36, 0.28, ease);
+              sprayShakeX = Math.sin(e.age * 48) * 1.15;
+              if (!e.inkFired && u > 0.25) {
+                e.inkFired = true;
+                this.cb.onBlackoutTrigger?.();
+              }
+            } else {
+              // Smooth recovery back to patrol lane
+              const u = (st - 0.72) / 0.28;
+              const ease = u * u * (3 - 2 * u);
+              sprayZ = THREE.MathUtils.lerp(7.2, 0, ease);
+              sprayY = THREE.MathUtils.lerp(-0.3, 0, ease);
+              sprayPitch = THREE.MathUtils.lerp(0.28, 0, ease);
+            }
+          } else {
+            e.blackoutCooldown = (e.blackoutCooldown ?? 9.0) - dt;
+            if (e.blackoutCooldown <= 0 && !e.orbActive) {
+              e.blackoutCooldown = 11.5;
+              e.inkSprayTimer = 1.6;
+              e.inkFired = false;
+            }
           }
         }
 
         // Slow & lock closer to center when charging Bijudama so both players can focus-fire it
         const swayAmp = e.orbActive ? 1.8 : 5.2;
-        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, Math.sin(e.age * 1.4) * swayAmp, dt * 3.5);
+        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, Math.sin(e.age * 1.4) * swayAmp, dt * 3.5) + sprayShakeX * 0.25;
         // Keep Feral Taotie legs clearly above the asphalt (legs extend ~2.6 units downward)
-        e.group.position.y = Math.max(3.55, 4.25 + Math.cos(e.age * 1.9) * (e.orbActive ? 0.35 : 0.75));
-        e.group.position.z = -20 + Math.sin(e.age * 0.8) * (e.orbActive ? 1.0 : 4);
+        e.group.position.y = Math.max(3.55, 4.25 + Math.cos(e.age * 1.9) * (e.orbActive ? 0.35 : 0.75) + sprayY);
+        e.group.position.z = -20 + Math.sin(e.age * 0.8) * (e.orbActive ? 1.0 : 4) + sprayZ;
 
         if (e.segments) {
           for (let s = 0; s < e.segments.length; s++) {
@@ -2484,10 +2523,10 @@ export class EnemyManager {
               (s === 0 && e.orbActive ? 0.45 : 0) +
               Math.cos(e.age * 2.6 - s * 0.45) * (0.42 + s * 0.05) +
               legRipple * 0.08;
-            seg.rotation.y = Math.cos(phase) * 0.28;
+            seg.rotation.y = Math.cos(phase) * 0.28 + (s === 0 ? sprayShakeX * 0.22 : 0);
             seg.rotation.z = -Math.sin(phase) * 0.15 + legRipple * 0.12;
             seg.rotation.x =
-              (s === 0 && e.orbActive ? -0.22 : 0) +
+              (s === 0 && e.orbActive ? -0.22 : s === 0 ? sprayPitch : 0) +
               Math.sin(e.age * 2.6 - s * 0.45) * 0.1;
           }
         }

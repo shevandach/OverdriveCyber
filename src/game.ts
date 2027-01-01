@@ -536,7 +536,17 @@ export class NeonOverdriveGame {
     this.blackoutKeyLabel.textContent = choice.label;
     this.blackoutBarFill.style.width = '0%';
     this.blackoutOverlay.classList.toggle('sandstorm', this.activeArc === 'desert');
+    const smokeEl = this.blackoutOverlay.querySelector('.blackout-smoke') as HTMLElement | null;
+    if (smokeEl) {
+      smokeEl.style.opacity = '1';
+      smokeEl.style.transform = 'scale(1.03) translateY(0px)';
+    }
     this.blackoutOverlay.classList.remove('hidden');
+    // Burst of glossy dark ink & toxic green droplets flying toward windshield!
+    this.particles.spawnExplosion(new THREE.Vector3(0, 2.2, -5.5), 0x0b1210, 28, 1.8);
+    this.particles.spawnExplosion(new THREE.Vector3(0, 2.4, -6.5), 0x2dff6e, 14, 1.2);
+    this.world.triggerShake(0.6);
+    sound.playBossRoar();
     sound.playQteAlert();
     sound.speakWarning(
       this.activeArc === 'desert'
@@ -562,6 +572,12 @@ export class NeonOverdriveGame {
     const step = this.p2.active ? 7.5 : 11;
     this.blackoutProgress = Math.min(100, this.blackoutProgress + step);
     this.blackoutBarFill.style.width = `${Math.round(this.blackoutProgress)}%`;
+    // Visually wipe black ink droplets down & fade them away with every tap!
+    const smokeEl = this.blackoutOverlay.querySelector('.blackout-smoke') as HTMLElement | null;
+    if (smokeEl) {
+      smokeEl.style.opacity = String(Math.max(0.05, 1 - this.blackoutProgress / 100));
+      smokeEl.style.transform = `scale(${(1.03 - this.blackoutProgress * 0.0005).toFixed(3)}) translateY(${Math.round(this.blackoutProgress * 0.35)}px)`;
+    }
     sound.playHit(true);
     if (this.blackoutProgress >= 100) {
       this.clearBlackout();
@@ -1342,6 +1358,11 @@ export class NeonOverdriveGame {
           this.blackoutProgress = pkt.blackout.progress;
           this.blackoutKeyLabel.textContent = pkt.blackout.key;
           this.blackoutBarFill.style.width = `${Math.round(pkt.blackout.progress)}%`;
+          const smokeEl = this.blackoutOverlay.querySelector('.blackout-smoke') as HTMLElement | null;
+          if (smokeEl) {
+            smokeEl.style.opacity = String(Math.max(0.05, 1 - pkt.blackout.progress / 100));
+            smokeEl.style.transform = `scale(${(1.03 - pkt.blackout.progress * 0.0005).toFixed(3)}) translateY(${Math.round(pkt.blackout.progress * 0.35)}px)`;
+          }
           this.blackoutOverlay.classList.remove('hidden');
         } else if (this.blackoutActive) {
           this.clearBlackout();
