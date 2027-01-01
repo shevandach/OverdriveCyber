@@ -136,15 +136,16 @@ export class EnemyManager {
       roughnessMap: prep('/textures/cyber_armor_roughness.png', false),
       metalnessMap: prep('/textures/cyber_armor_metalness.png', false),
     };
-    // Shared soft radial contact shadow decal for responsive ground shadows under all enemies & bosses
+    // Tight soft-edged ambient occlusion contact shadow decal (natural grounded feel, NO harsh black ovals!)
     const sc = document.createElement('canvas');
     sc.width = 128;
     sc.height = 128;
     const sctx = sc.getContext('2d')!;
-    const grad = sctx.createRadialGradient(64, 64, 10, 64, 64, 60);
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0.95)');
-    grad.addColorStop(0.58, 'rgba(0, 0, 0, 0.68)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    const grad = sctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(38, 22, 10, 0.62)');
+    grad.addColorStop(0.42, 'rgba(42, 24, 12, 0.34)');
+    grad.addColorStop(0.75, 'rgba(48, 28, 14, 0.10)');
+    grad.addColorStop(1, 'rgba(48, 28, 14, 0)');
     sctx.fillStyle = grad;
     sctx.fillRect(0, 0, 128, 128);
     this.contactShadowTex = new THREE.CanvasTexture(sc);
@@ -2061,15 +2062,15 @@ export class EnemyManager {
         this.contactShadows.set(e.id, sh);
       }
       const isBoss = e.kind === 'centipede-titan';
-      const baseW = isBoss ? 9.8 : e.kind === 'volt-spider' ? 5.4 : e.kind === 'mantis-ripper' ? 4.6 : 2.6;
-      const baseL = isBoss ? 17.5 : baseW;
+      const baseW = isBoss ? 8.8 : e.kind === 'volt-spider' ? 3.8 : e.kind === 'mantis-ripper' ? 2.8 : 1.75;
+      const baseL = isBoss ? 15.0 : baseW * 1.08;
       const height = Math.max(0, e.group.position.y - 0.5);
-      // Responsive shadow: stays visibly bold while shrinking & softening slightly on high leaps
-      const hFactor = THREE.MathUtils.clamp(1 - height * 0.055, 0.58, 1.0);
+      // Tight height-attenuated AO shadow (shrinks & softens naturally as birds/meerkats rise)
+      const hFactor = THREE.MathUtils.clamp(1 - height * 0.11, 0.32, 0.95);
       sh.position.x = e.group.position.x;
-      sh.position.z = isBoss ? e.group.position.z - 2.4 : e.group.position.z;
+      sh.position.z = isBoss ? e.group.position.z - 2.0 : e.group.position.z;
       sh.scale.set(baseW * hFactor, 1, baseL * hFactor);
-      (sh.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(0.96 * hFactor, 0.42, 0.96);
+      (sh.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.clamp(0.76 * hFactor, 0.14, 0.72);
     }
     for (const [id, sh] of this.contactShadows.entries()) {
       if (!alive.has(id)) {

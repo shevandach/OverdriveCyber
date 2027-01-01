@@ -923,7 +923,9 @@ export class WorldScene {
         gltf.scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
             obj.receiveShadow = true;
-            obj.material.envMapIntensity = 0.9;
+            // Subtle warm golden-hour sheen on armored hood reflecting desert sunlight
+            obj.material.envMapIntensity = 1.25;
+            obj.material.roughness = Math.min(obj.material.roughness, 0.58);
             obj.material.needsUpdate = true;
           }
         });
@@ -945,7 +947,12 @@ export class WorldScene {
           clone.traverse((obj) => {
             if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
               obj.material = obj.material.clone();
-              obj.material.envMapIntensity = 0.95;
+              // Heat-haze specular sheen on metal M2 .50 cal barrels catching harsh desert sun
+              obj.material.envMapIntensity = 1.45;
+              if (obj.material.name.includes('Barrel') || obj.material.name.includes('Gunmetal')) {
+                obj.material.roughness = 0.28;
+                obj.material.metalness = 0.92;
+              }
               if (mirrorX) obj.material.side = THREE.DoubleSide;
             }
           });
@@ -1624,27 +1631,26 @@ export class WorldScene {
           chunk.add(canopyArch);
         }
       } else if (arcId === 'desert') {
-        // === ARC 3: PADANG PASIR (Blender Colab GLB road + full PBR sand & grounded dunes!) ===
+        // === ARC 3: PADANG PASIR (Organic Noise-Displaced Sandstone Mesas + Natural PBR Dunes!) ===
         const desertSandMat = new THREE.MeshStandardMaterial({
           map: this.desertSandPBR.map,
           normalMap: this.desertSandPBR.normalMap,
-          normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.sandNormalScale, RENDER_CONFIG.desert.pbr.sandNormalScale),
+          normalScale: new THREE.Vector2(0.45, 0.45),
           roughnessMap: this.desertSandPBR.roughnessMap,
           metalnessMap: this.desertSandPBR.metalnessMap,
-          aoMap: this.desertSandPBR.aoMap,
-          roughness: 1.0,
-          metalness: 0.04,
-          envMapIntensity: RENDER_CONFIG.desert.pbr.envIntensity * 0.65,
+          roughness: 0.92,
+          metalness: 0.02,
+          envMapIntensity: 0.55,
         });
         const desertRockMat = new THREE.MeshStandardMaterial({
           map: this.desertSandstonePBR.map,
           normalMap: this.desertSandstonePBR.normalMap,
-          normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.boulderNormalScale, RENDER_CONFIG.desert.pbr.boulderNormalScale),
+          normalScale: new THREE.Vector2(0.65, 0.65),
           roughnessMap: this.desertSandstonePBR.roughnessMap,
           metalnessMap: this.desertSandstonePBR.metalnessMap,
-          aoMap: this.desertSandstonePBR.aoMap,
-          roughness: 1.0,
-          metalness: 0.05,
+          roughness: 0.91,
+          metalness: 0.03,
+          envMapIntensity: 0.42,
         });
 
         if (this.desertRoadTemplate) {
@@ -1658,7 +1664,7 @@ export class WorldScene {
                 this.roadMeshes.push(obj);
               }
               if (obj.material instanceof THREE.MeshStandardMaterial) {
-                obj.material.envMapIntensity = RENDER_CONFIG.desert.pbr.envIntensity * 0.7;
+                obj.material.envMapIntensity = 0.55;
               }
             }
           });
@@ -1674,32 +1680,56 @@ export class WorldScene {
         sandBase.position.set(0, -0.04, 0);
         chunk.add(sandBase);
 
-        // Smooth grounded rolling desert dunes outside the cacti/rocks (no floating gaps!)
+        // Undulating organic sand dunes along both canyon road edges
         for (const side of [-1, 1]) {
-          const hillGeo = new THREE.PlaneGeometry(36, chunkLength + 0.4, 8, 8);
+          const hillGeo = new THREE.PlaneGeometry(38, chunkLength + 0.4, 12, 10);
           hillGeo.rotateX(-Math.PI / 2);
           const pos = hillGeo.attributes.position as THREE.BufferAttribute;
           for (let vi = 0; vi < pos.count; vi++) {
             const lx = pos.getX(vi);
             const lz = pos.getZ(vi);
-            const t = side > 0 ? (lx + 18) / 36 : (18 - lx) / 36;
-            const h = Math.pow(Math.max(0, t), 1.8) * (6.5 + 1.8 * Math.sin(lz * 0.21 + i * 0.9));
-            pos.setY(vi, h);
+            const t = side > 0 ? (lx + 19) / 38 : (19 - lx) / 38;
+            const wave =
+              Math.sin(lz * 0.19 + i * 1.1) * 1.6 +
+              Math.cos(lx * 0.16 + lz * 0.11 + i * 0.7) * 1.2;
+            const h = Math.pow(Math.max(0, t), 1.65) * (6.2 + wave);
+            pos.setY(vi, Math.max(0, h));
           }
           hillGeo.computeVertexNormals();
           const hillMesh = new THREE.Mesh(hillGeo, desertSandMat);
-          hillMesh.position.set(side * 34, -0.05, 0);
+          hillMesh.position.set(side * 33, -0.05, 0);
           chunk.add(hillMesh);
         }
 
+        // Jagged flat-topped layered sandstone canyon mesas (REPLACES sharp striped cones!)
         for (const side of [-1, 1]) {
-          const h = 10 + ((i * 7 + (side > 0 ? 3 : 1)) % 14);
-          const rock = new THREE.Mesh(
-            new THREE.ConeGeometry(5.8, h, 5),
-            desertRockMat
-          );
-          rock.position.set(side * 19.5, h / 2 - 1, -3);
-          chunk.add(rock);
+          const seed = i * 13 + (side > 0 ? 7 : 3);
+          const h = 11 + (seed % 11);
+          const baseR = 7.4 + ((seed * 3) % 4) * 0.8;
+          const mesaGeo = new THREE.CylinderGeometry(baseR * 0.48, baseR, h, 9, 4);
+          const mPos = mesaGeo.attributes.position as THREE.BufferAttribute;
+          for (let vi = 0; vi < mPos.count; vi++) {
+            const vx = mPos.getX(vi);
+            const vy = mPos.getY(vi);
+            const vz = mPos.getZ(vi);
+            const radial = Math.hypot(vx, vz);
+            if (radial > 0.1) {
+              const ang = Math.atan2(vz, vx);
+              // Stepped eroded rock shelves + deterministic jagged displacement
+              const step = Math.sin((vy / h) * Math.PI * 5.0 + seed) * 0.12;
+              const jag =
+                Math.sin(ang * 3 + seed) * 0.18 +
+                Math.cos(ang * 5 - vy * 0.4 + seed) * 0.14;
+              const scaleR = 1.0 + step + jag;
+              mPos.setX(vi, vx * scaleR);
+              mPos.setZ(vi, vz * scaleR);
+            }
+          }
+          mesaGeo.computeVertexNormals();
+          const mesa = new THREE.Mesh(mesaGeo, desertRockMat);
+          mesa.position.set(side * (21.5 + (seed % 3) * 1.8), h / 2 - 1.2, -3);
+          mesa.rotation.y = (seed % 6) * 0.55;
+          chunk.add(mesa);
 
           if (!this.desertRoadTemplate && (stageId === 1 || stageId === 4 || i % 2 === 0)) {
             const panel = new THREE.Mesh(

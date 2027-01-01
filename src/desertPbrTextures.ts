@@ -75,7 +75,7 @@ function heightToNormal(heights: Float32Array, size: number, strength: number): 
   return canvas;
 }
 
-/** 1. Wind-Rippled Desert Sand PBR (fine dunes + sparkling micro-grain sheen) */
+/** 1. Natural Wind-Rippled Desert Sand PBR (soft ochre dunes + subtle micro-grain sheen, NO harsh stripes!) */
 export function generateDesertSandPBR(size = RENDER_CONFIG.desert.pbr.textureSize): PBRMapSet {
   const heights = new Float32Array(size * size);
   const aC = document.createElement('canvas');
@@ -97,32 +97,35 @@ export function generateDesertSandPBR(size = RENDER_CONFIG.desert.pbr.textureSiz
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const v = y / size;
-      const warp = fbm2D(u * 4, v * 4, 4, 17, 3) * 0.45;
-      const ripple = Math.sin((v * 18 + warp) * Math.PI * 2) * 0.5 + 0.5;
+      const macro = fbm2D(u * 4, v * 4, 4, 17, 4);
+      const warp = macro * 0.65;
+      // Very gentle soft wind ripples (low contrast so they look like real Sahara sand!)
+      const ripple = Math.sin((v * 7 + warp) * Math.PI * 2) * 0.5 + 0.5;
       const grain = hash2D(x, y, 503);
-      const sparkle = grain > 0.985 ? 1 : 0;
+      const sparkle = grain > 0.992 ? 1 : 0;
 
-      const h = ripple * 0.72 + grain * 0.28;
+      const h = ripple * 0.32 + macro * 0.52 + grain * 0.16;
       heights[y * size + x] = h;
 
       const idx = (y * size + x) * 4;
-      const shade = 0.84 + ripple * 0.18 + (grain - 0.5) * 0.08 + sparkle * 0.16;
-      aImg.data[idx] = Math.min(255, Math.round(205 * shade));
-      aImg.data[idx + 1] = Math.min(255, Math.round(145 * shade));
-      aImg.data[idx + 2] = Math.min(255, Math.round(86 * shade));
+      const shade = 0.90 + (macro - 0.5) * 0.14 + (ripple - 0.5) * 0.08 + (grain - 0.5) * 0.04 + sparkle * 0.10;
+      // Muted natural golden-ochre sand (never glowing orange!)
+      aImg.data[idx] = Math.min(255, Math.round(198 * shade));
+      aImg.data[idx + 1] = Math.min(255, Math.round(160 * shade));
+      aImg.data[idx + 2] = Math.min(255, Math.round(114 * shade));
       aImg.data[idx + 3] = 255;
 
-      // High roughness with soft sparkling micro-grains
-      const rough = Math.round((sparkle ? 0.25 : 0.84 + (1 - ripple) * 0.1) * 255);
+      // High roughness (0.86-0.96) with delicate micro-sparkle specular highlights
+      const rough = Math.round((sparkle ? 0.30 : 0.87 + (1 - ripple) * 0.08) * 255);
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rough;
       rImg.data[idx + 3] = 255;
 
-      const met = Math.round((sparkle ? 0.35 : 0.02) * 255);
+      const met = Math.round((sparkle ? 0.25 : 0.01) * 255);
       mImg.data[idx] = mImg.data[idx + 1] = mImg.data[idx + 2] = met;
       mImg.data[idx + 3] = 255;
 
-      const ao = Math.round((0.78 + ripple * 0.22) * 255);
-      oImg.data[idx] = oImg.data[idx + 1] = oImg.data[idx + 2] = ao;
+      const ao = Math.round((0.88 + ripple * 0.10 + (macro - 0.5) * 0.04) * 255);
+      oImg.data[idx] = oImg.data[idx + 1] = oImg.data[idx + 2] = Math.min(255, ao);
       oImg.data[idx + 3] = 255;
     }
   }
@@ -133,7 +136,7 @@ export function generateDesertSandPBR(size = RENDER_CONFIG.desert.pbr.textureSiz
 
   return {
     map: configureTex(aC, true),
-    normalMap: configureTex(heightToNormal(heights, size, 2.0), false),
+    normalMap: configureTex(heightToNormal(heights, size, 1.05), false),
     roughnessMap: configureTex(rC, false),
     metalnessMap: configureTex(mC, false),
     aoMap: configureTex(oC, false),
@@ -208,7 +211,7 @@ export function generateDesertTrackPBR(size = RENDER_CONFIG.desert.pbr.textureSi
   };
 }
 
-/** 3. Stratified Weathered Sandstone Boulder PBR */
+/** 3. Stratified Sedimentary Sandstone PBR (muted earthy terracotta + dusty crevices, NO candy stripes!) */
 export function generateSandstonePBR(size = 256): PBRMapSet {
   const heights = new Float32Array(size * size);
   const aC = document.createElement('canvas');
@@ -230,25 +233,33 @@ export function generateSandstonePBR(size = 256): PBRMapSet {
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const v = y / size;
-      const warp = fbm2D(u * 4, v * 4, 4, 41, 3) * 0.18;
-      const strata = Math.sin((v * 14 + warp) * Math.PI * 2) * 0.5 + 0.5;
-      const crack = fbm2D(u * 14, v * 14, 14, 83, 3);
-      const h = strata * 0.55 + crack * 0.45;
+      const warp = fbm2D(u * 4, v * 4, 4, 41, 4) * 0.38;
+      // Soft irregular sedimentary bands (subtle earthy shifts, never high-contrast zebra lines!)
+      const band1 = Math.sin((v * 4.0 + warp) * Math.PI * 2) * 0.5 + 0.5;
+      const band2 = fbm2D(u * 2, v * 10, 10, 67, 3);
+      const crack = fbm2D(u * 12, v * 12, 12, 83, 4);
+      const dust = Math.max(0, 1.0 - crack * 1.45);
+      const h = band1 * 0.28 + band2 * 0.34 + crack * 0.38;
       heights[y * size + x] = h;
 
       const idx = (y * size + x) * 4;
-      const s = 0.72 + strata * 0.32 + (crack - 0.5) * 0.2;
-      aImg.data[idx] = Math.min(255, Math.round(176 * s));
-      aImg.data[idx + 1] = Math.min(255, Math.round(96 * s));
-      aImg.data[idx + 2] = Math.min(255, Math.round(52 * s));
+      const tone = 0.80 + (band1 - 0.5) * 0.14 + (band2 - 0.5) * 0.18 + (crack - 0.5) * 0.12;
+      // Blend earthy terracotta rock with subtle dusty tan settled in crevices
+      const rCol = 166 * tone + dust * 22;
+      const gCol = 114 * tone + dust * 18;
+      const bCol = 78 * tone + dust * 14;
+      aImg.data[idx] = Math.min(255, Math.round(rCol));
+      aImg.data[idx + 1] = Math.min(255, Math.round(gCol));
+      aImg.data[idx + 2] = Math.min(255, Math.round(bCol));
       aImg.data[idx + 3] = 255;
 
-      const rough = Math.round((0.88 + (1 - strata) * 0.09) * 255);
+      // High matte stone roughness (0.85–0.95)
+      const rough = Math.round((0.86 + (1 - band2) * 0.09) * 255);
       rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rough;
       rImg.data[idx + 3] = 255;
-      mImg.data[idx] = mImg.data[idx + 1] = mImg.data[idx + 2] = 6;
+      mImg.data[idx] = mImg.data[idx + 1] = mImg.data[idx + 2] = 4;
       mImg.data[idx + 3] = 255;
-      const ao = Math.round((0.62 + h * 0.38) * 255);
+      const ao = Math.round((0.76 + h * 0.24) * 255);
       oImg.data[idx] = oImg.data[idx + 1] = oImg.data[idx + 2] = ao;
       oImg.data[idx + 3] = 255;
     }
@@ -260,7 +271,7 @@ export function generateSandstonePBR(size = 256): PBRMapSet {
 
   return {
     map: configureTex(aC, true),
-    normalMap: configureTex(heightToNormal(heights, size, 2.5), false),
+    normalMap: configureTex(heightToNormal(heights, size, 1.5), false),
     roughnessMap: configureTex(rC, false),
     metalnessMap: configureTex(mC, false),
     aoMap: configureTex(oC, false),

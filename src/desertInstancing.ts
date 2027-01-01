@@ -65,16 +65,31 @@ export class DesertInstancing {
       })
     );
 
-    // 2. Weathered Saguaro Cacti (fibrous ribbed bark PBR)
-    const cactusGeo = new THREE.CylinderGeometry(0.28, 0.38, 3.6, 8);
-    cactusGeo.translate(0, 1.8, 0);
+    // 2. Organic Tapered Curved Saguaro Cacti (fibrous ribbed bark PBR, NO rigid pipes!)
+    const cactusCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.08, 1.3, 0.04),
+      new THREE.Vector3(-0.04, 2.7, -0.05),
+      new THREE.Vector3(0.02, 3.85, 0),
+    ]);
+    const cactusGeo = new THREE.TubeGeometry(cactusCurve, 10, 0.32, 8, false);
+    const cPos = cactusGeo.attributes.position as THREE.BufferAttribute;
+    for (let vi = 0; vi < cPos.count; vi++) {
+      const py = cPos.getY(vi);
+      const t = Math.min(1, py / 3.85);
+      // Taper base & dome the top naturally
+      const taper = t > 0.85 ? 1 - (t - 0.85) * 3.8 : 1.08 - t * 0.22;
+      cPos.setX(vi, cPos.getX(vi) * Math.max(0.18, taper));
+      cPos.setZ(vi, cPos.getZ(vi) * Math.max(0.18, taper));
+    }
+    cactusGeo.computeVertexNormals();
     const cactusMat = new THREE.MeshStandardMaterial({
       map: cactusPBR.map,
       normalMap: cactusPBR.normalMap,
-      normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.cactusNormalScale, RENDER_CONFIG.desert.pbr.cactusNormalScale),
+      normalScale: new THREE.Vector2(RENDER_CONFIG.desert.pbr.cactusNormalScale * 0.65, RENDER_CONFIG.desert.pbr.cactusNormalScale * 0.65),
       roughnessMap: cactusPBR.roughnessMap,
       aoMap: cactusPBR.aoMap,
-      roughness: 1.0,
+      roughness: 0.94,
       metalness: 0.0,
     });
     this.layers.push(
