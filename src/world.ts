@@ -186,12 +186,14 @@ export class WorldScene {
   private desertDustVel: Float32Array;
   private desertCraterGroup: THREE.Group;
   private desertTornadoGroup: THREE.Group;
+  private desertTornadoTex: THREE.CanvasTexture;
   private desertTornadoDebris: THREE.Mesh[] = [];
   private desertBunkerGroup: THREE.Group;
   private bunkerHatchPivot: THREE.Group;
   private bunkerLightL: THREE.PointLight;
   private bunkerLightR: THREE.PointLight;
   private desertBossBlocked = false;
+  private desertEndingStopped = false;
   private desertSpeedScale = 1.0;
   private valkyrieChassisObj: THREE.Object3D | null = null;
   private desertTruckChassisObj: THREE.Object3D | null = null;
@@ -402,46 +404,88 @@ export class WorldScene {
     this.desertCraterGroup.visible = false;
     this.scene.add(this.desertCraterGroup);
 
-    // Towering swirling Desert Sand Tornado (Stage 4 mid-stage escape sequence)
+    // Towering smooth TEXTURED swirling Desert Sand Tornado (NO rigid torus rings!)
+    const tCanvas = document.createElement('canvas');
+    tCanvas.width = 512;
+    tCanvas.height = 512;
+    const tCtx = tCanvas.getContext('2d')!;
+    tCtx.clearRect(0, 0, 512, 512);
+    for (let s = 0; s < 160; s++) {
+      const yy = Math.random() * 512;
+      const alpha = 0.08 + Math.random() * 0.22;
+      const h = 4 + Math.random() * 26;
+      const tone = Math.random() < 0.5 ? '210, 158, 102' : '156, 106, 62';
+      tCtx.fillStyle = `rgba(${tone}, ${alpha})`;
+      tCtx.fillRect(0, yy, 512, h);
+    }
+    // Soft feathered diagonal dust wisps
+    tCtx.strokeStyle = 'rgba(232, 190, 134, 0.24)';
+    tCtx.lineWidth = 6;
+    for (let w = 0; w < 42; w++) {
+      const y0 = Math.random() * 512;
+      tCtx.beginPath();
+      tCtx.moveTo(-40, y0);
+      tCtx.bezierCurveTo(160, y0 + 28, 340, y0 - 28, 560, y0 + 18);
+      tCtx.stroke();
+    }
+    // Feather top & bottom edges smoothly so funnel blends seamlessly into sky & ground
+    tCtx.globalCompositeOperation = 'destination-in';
+    const vGrad = tCtx.createLinearGradient(0, 0, 0, 512);
+    vGrad.addColorStop(0.0, 'rgba(0,0,0,0)');
+    vGrad.addColorStop(0.18, 'rgba(0,0,0,0.92)');
+    vGrad.addColorStop(0.84, 'rgba(0,0,0,0.95)');
+    vGrad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    tCtx.fillStyle = vGrad;
+    tCtx.fillRect(0, 0, 512, 512);
+    tCtx.globalCompositeOperation = 'source-over';
+    this.desertTornadoTex = new THREE.CanvasTexture(tCanvas);
+    this.desertTornadoTex.wrapS = THREE.RepeatWrapping;
+    this.desertTornadoTex.wrapT = THREE.RepeatWrapping;
+
     this.desertTornadoGroup = new THREE.Group();
-    const funnelGeo = new THREE.ConeGeometry(16, 48, 18, 8, true);
-    funnelGeo.rotateX(Math.PI);
-    const funnelMesh = new THREE.Mesh(
-      funnelGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xc28e54,
-        transparent: true,
-        opacity: 0.46,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    funnelMesh.position.y = 24;
-    this.desertTornadoGroup.add(funnelMesh);
-    for (let ti = 0; ti < 10; ti++) {
-      const tNorm = ti / 9;
-      const rad = 2.6 + Math.pow(tNorm, 1.35) * 15.5;
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(rad, 0.75 + tNorm * 0.85, 7, 22),
+    // 3 nested tapered open-ended swirling funnel layers (inner dense core + mid + wispy outer veil)
+    const layerDefs = [
+      { topR: 12.5, botR: 1.9, h: 48, op: 0.72, col: 0x9e6e3e },
+      { topR: 16.5, botR: 3.1, h: 50, op: 0.50, col: 0xc9965c },
+      { topR: 21.0, botR: 4.6, h: 52, op: 0.30, col: 0xe0b47c },
+    ];
+    for (const def of layerDefs) {
+      const fGeo = new THREE.CylinderGeometry(def.topR, def.botR, def.h, 28, 12, true);
+      const fPos = fGeo.attributes.position as THREE.BufferAttribute;
+      for (let vi = 0; vi < fPos.count; vi++) {
+        const py = fPos.getY(vi);
+        const norm = (py + def.h * 0.5) / def.h;
+        // Organic gentle S-curve bend so the funnel looks alive & menacing!
+        const bendX = Math.sin(norm * Math.PI * 1.4) * 2.2;
+        const bendZ = Math.cos(norm * Math.PI * 1.1) * 1.1;
+        fPos.setX(vi, fPos.getX(vi) + bendX);
+        fPos.setZ(vi, fPos.getZ(vi) + bendZ);
+      }
+      fGeo.computeVertexNormals();
+      const mesh = new THREE.Mesh(
+        fGeo,
         new THREE.MeshBasicMaterial({
-          color: ti % 2 === 0 ? 0xdca86e : 0x9c6c3b,
+          map: this.desertTornadoTex,
+          color: def.col,
           transparent: true,
-          opacity: 0.55 - tNorm * 0.22,
+          opacity: def.op,
+          side: THREE.DoubleSide,
           depthWrite: false,
         })
       );
-      ring.rotation.x = Math.PI / 2 + (Math.random() - 0.5) * 0.14;
-      ring.position.y = 1.8 + tNorm * 42;
-      this.desertTornadoGroup.add(ring);
+      mesh.position.y = def.h * 0.5 - 1.0;
+      this.desertTornadoGroup.add(mesh);
     }
-    const debrisMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.9 });
-    for (let di = 0; di < 18; di++) {
-      const d = new THREE.Mesh(new THREE.DodecahedronGeometry(0.48 + (di % 3) * 0.22, 0), debrisMat);
+
+    // Orbiting jagged rock & sand debris flying upward around the funnel
+    const debrisMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.92 });
+    for (let di = 0; di < 32; di++) {
+      const d = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42 + (di % 3) * 0.24, 0), debrisMat);
       d.userData = {
-        angle: (di / 18) * Math.PI * 2,
-        height: 2 + (di / 18) * 34,
-        radius: 3.5 + (di / 18) * 14,
-        speed: 2.4 + (di % 4) * 0.55,
+        angle: (di / 32) * Math.PI * 2,
+        height: 1.5 + (di / 32) * 40,
+        radius: 3.2 + (di / 32) * 15,
+        speed: 2.6 + (di % 5) * 0.45,
       };
       this.desertTornadoGroup.add(d);
       this.desertTornadoDebris.push(d);
@@ -479,12 +523,12 @@ export class WorldScene {
     });
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
 
-    // Layered jagged sandstone cliffs cradling the circular bunker entrance (NO boxy back wall!)
+    // Layered jagged sandstone cliffs pushed cleanly OUTSIDE the circular collar (ZERO clipping!)
     for (let ci = 0; ci < 7; ci++) {
       const side = ci === 3 ? 0 : ci < 3 ? -1 : 1;
       const offset = Math.abs(ci - 3);
-      const ch = 12 + (ci % 3) * 4.5 + (side === 0 ? 5.5 : 0);
-      const cr = 7.2 + (ci % 2) * 2.4 + (side === 0 ? 3.5 : 0);
+      const ch = 12 + (ci % 3) * 4.5 + (side === 0 ? 6.5 : 0);
+      const cr = 7.0 + (ci % 2) * 2.2 + (side === 0 ? 4.0 : 0);
       const cliffGeo = new THREE.CylinderGeometry(cr * 0.52, cr, ch, 9, 4);
       const cp = cliffGeo.attributes.position as THREE.BufferAttribute;
       for (let vi = 0; vi < cp.count; vi++) {
@@ -493,7 +537,7 @@ export class WorldScene {
         const vz = cp.getZ(vi);
         const ang = Math.atan2(vz, vx);
         const shelf = Math.sin((vy / ch) * Math.PI * 5 + ci) * 0.14;
-        const jag = Math.sin(ang * 3 + ci * 1.7) * 0.18 + Math.cos(ang * 5 - vy * 0.3) * 0.12;
+        const jag = Math.sin(ang * 3 + ci * 1.7) * 0.16 + Math.cos(ang * 5 - vy * 0.3) * 0.10;
         const sc = 1.0 + shelf + jag;
         cp.setX(vi, vx * sc);
         cp.setZ(vi, vz * sc);
@@ -501,18 +545,18 @@ export class WorldScene {
       cliffGeo.computeVertexNormals();
       const cliff = new THREE.Mesh(cliffGeo, bunkerCliffMat);
       cliff.position.set(
-        side * (10.5 + offset * 6.5),
-        ch * 0.45 - 1.5,
-        side === 0 ? -39.5 : -30.5 - offset * 2.5
+        side * (14.2 + offset * 6.8),
+        ch * 0.45 - 1.2,
+        side === 0 ? -44.0 : -32.0 - offset * 2.5
       );
       cliff.rotation.y = ci * 0.7;
       this.desertBunkerGroup.add(cliff);
     }
 
-    // Concrete descending entry ramp leading straight into the circular shaft
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.75, 16.5), bunkerConcreteMat);
-    ramp.position.set(0, -1.35, -23.0);
-    ramp.rotation.x = -0.18;
+    // Flush descending concrete entry ramp (width 7.2 fits cleanly inside circular inner radius!)
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.72, 15.0), bunkerConcreteMat);
+    ramp.position.set(0, -0.78, -21.2);
+    ramp.rotation.x = -0.11;
     this.desertBunkerGroup.add(ramp);
 
     // Angled Circular Bunker Mouth (tilted upward/forward ~38 deg!)
@@ -1598,6 +1642,7 @@ export class WorldScene {
     this.stageId = stageId;
     this.arcId = arcId;
     this.desertBossBlocked = arcId === 'desert' && stageId === 3;
+    this.desertEndingStopped = false;
     this.applyVehicleForArc();
     this.stageElapsed = 0;
     this.rearChaseActive = false;
@@ -2372,8 +2417,10 @@ export class WorldScene {
     // When ship is destroyed, smoothly skid the entire city/road/traffic to a dead stop!
     // In Arc 3 (Desert), when the Dune-Scorpion boss blocks the road, smoothly halt the truck too!
     const destroySlow = this.shipDestroying ? Math.pow(Math.max(0, 1 - this.shipDestroyTimer / 1.4), 2) : 1.0;
-    const targetDesertScale = this.arcId === 'desert' && this.desertBossBlocked ? 0.0 : 1.0;
-    this.desertSpeedScale = THREE.MathUtils.damp(this.desertSpeedScale, targetDesertScale, 4.2, dt);
+    const targetDesertScale = this.arcId === 'desert' && (this.desertBossBlocked || this.desertEndingStopped) ? 0.0 : 1.0;
+    this.desertSpeedScale = this.desertEndingStopped
+      ? 0.0
+      : THREE.MathUtils.damp(this.desertSpeedScale, targetDesertScale, 4.2, dt);
     const speed = cfg.speed * speedMult * this.rearFlowDir * destroySlow * this.desertSpeedScale;
 
     this.scrollZ += speed * dt;
@@ -2620,6 +2667,8 @@ export class WorldScene {
       this.desertTornadoGroup.position.set(Math.sin(elapsed * 0.65) * 5.0, 0, 62 - growEase * 28);
       this.desertTornadoGroup.scale.setScalar(0.42 + growEase * 1.1);
       this.desertTornadoGroup.rotation.y += dt * 1.9;
+      this.desertTornadoTex.offset.x -= dt * 1.15;
+      this.desertTornadoTex.offset.y -= dt * 0.28;
       for (const d of this.desertTornadoDebris) {
         d.userData.angle += dt * d.userData.speed * 1.35;
         const r = d.userData.radius;
@@ -2728,6 +2777,7 @@ export class WorldScene {
     this.desertCraterGroup.visible = false;
     this.desertTornadoGroup.visible = false;
     this.desertBunkerGroup.visible = false;
+    this.desertEndingStopped = false;
     this.bunkerHatchPivot.rotation.x = -1.78;
     this.shipDestroying = false;
     this.shipDestroyTimer = 0;
@@ -2762,6 +2812,9 @@ export class WorldScene {
     elapsed: number
   ): void {
     this.setMenuMode(false);
+    if (mode === 'victory-outro' && this.arcId === 'desert') {
+      this.desertEndingStopped = true;
+    }
     const isTrans = mode.startsWith('trans-');
     // Keep speed surging high during seamless stage transitions
     this.update(dt * (mode === 'victory-outro' ? 0.25 : isTrans ? 2.1 : 0.75), elapsed);
@@ -3058,34 +3111,46 @@ export class WorldScene {
       this.camera.updateProjectionMatrix();
     } else if (mode === 'victory-outro') {
       if (this.arcId === 'desert') {
-        // === ARC 3 EXTREME ENDING (18s): Truck descends circular cliffside bunker, single hatch slams shut, tornado sweeps over & sand fog swallows screen! ===
+        // === ARC 3 EXTREME ENDING (18s): Road COMPLETELY STOPPED, clean entry into cliffside circular hatch, textured tornado sweep! ===
+        this.desertEndingStopped = true;
         this.valkyrieGroup.visible = false;
         this.desertCraterGroup.visible = false;
         this.desertBunkerGroup.visible = true;
         this.desertTornadoGroup.visible = true;
 
-        // 1. Truck descends ramp into angled circular cliffside bunker (0.00 -> 0.30)
-        const driveT = Math.min(1, t / 0.30);
-        const driveEase = driveT * driveT * (3 - 2 * driveT);
-        this.desertFullTruck.visible = driveT < 0.95;
-        this.desertFullTruck.position.set(0, THREE.MathUtils.lerp(0.2, -2.2, driveEase), THREE.MathUtils.lerp(-2.5, -29.8, driveEase));
-        this.desertFullTruck.rotation.set(THREE.MathUtils.lerp(0.0, -0.24, driveEase), 0, 0);
-        this.updateDesertDust(dt, this.desertFullTruck.position, 0, t < 0.35 ? 1.15 : 1.4);
+        // 1. Truck brakes briefly before circular mouth (0.00 -> 0.14), then creeps cleanly down ramp inside (0.14 -> 0.36)
+        if (t < 0.14) {
+          const b = t / 0.14;
+          const be = 1 - Math.pow(1 - b, 2);
+          this.desertFullTruck.visible = true;
+          this.desertFullTruck.position.set(0, 0.2, THREE.MathUtils.lerp(-4.5, -14.5, be));
+          this.desertFullTruck.rotation.set(0, 0, 0);
+        } else {
+          const d = Math.min(1, (t - 0.14) / 0.22);
+          const de = d * d * (3 - 2 * d);
+          // Hide right as truck passes inside the dark circular shaft (ZERO poking through collar or cliffs!)
+          this.desertFullTruck.visible = d < 0.88;
+          this.desertFullTruck.position.set(0, THREE.MathUtils.lerp(0.2, -1.6, de), THREE.MathUtils.lerp(-14.5, -27.8, de));
+          this.desertFullTruck.rotation.set(THREE.MathUtils.lerp(0, -0.14, de), 0, 0);
+        }
+        this.updateDesertDust(dt, this.desertFullTruck.position, 0, t < 0.38 ? 1.1 : 1.45);
 
-        // 2. Single hinged circular steel blast hatch swings DOWN & slams shut (0.28 -> 0.48)
-        const hatchT = THREE.MathUtils.clamp((t - 0.28) / 0.20, 0, 1);
-        const hatchEase = Math.pow(hatchT, 2.2); // heavy accelerating slam!
+        // 2. Single hinged circular steel blast hatch swings DOWN & slams shut (0.36 -> 0.52)
+        const hatchT = THREE.MathUtils.clamp((t - 0.36) / 0.16, 0, 1);
+        const hatchEase = Math.pow(hatchT, 2.2);
         this.bunkerHatchPivot.rotation.x = THREE.MathUtils.lerp(-1.78, 0.0, hatchEase);
 
-        // 3. Monstrous tornado roars forward straight over the sealed bunker & camera (0.42 -> 0.94)
-        const stormT = THREE.MathUtils.clamp((t - 0.40) / 0.54, 0, 1);
+        // 3. Smooth textured tornado sweeps straight overhead (0.44 -> 0.96)
+        const stormT = THREE.MathUtils.clamp((t - 0.44) / 0.52, 0, 1);
         this.desertTornadoGroup.position.set(
-          Math.sin(elapsed * 1.4) * 3.8 * (1 - stormT * 0.5),
+          Math.sin(elapsed * 1.4) * 3.2 * (1 - stormT * 0.5),
           0,
           THREE.MathUtils.lerp(42, -32, stormT)
         );
         this.desertTornadoGroup.scale.setScalar(1.0 + Math.sin(stormT * Math.PI) * 0.85);
-        this.desertTornadoGroup.rotation.y += dt * (2.2 + stormT * 3.8);
+        this.desertTornadoGroup.rotation.y += dt * (2.4 + stormT * 3.8);
+        this.desertTornadoTex.offset.x -= dt * (1.8 + stormT * 2.2);
+        this.desertTornadoTex.offset.y -= dt * 0.42;
         for (const d of this.desertTornadoDebris) {
           d.userData.angle += dt * d.userData.speed * (1.8 + stormT * 2.6);
           const r = d.userData.radius * (1.0 + stormT * 0.35);

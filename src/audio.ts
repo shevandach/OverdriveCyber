@@ -453,6 +453,57 @@ class SoundEngine {
     noise.start(time);
   }
 
+  /** Heavy diesel/V8 desert truck "VROOOM!" rev + turbo spool whistle for stage transitions */
+  public playTruckVroom(durationSec = 2.6): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    const dur = Math.max(0.8, durationSec);
+
+    // Dual detuned diesel V8 engine oscillators sweeping up through a warm lowpass filter
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(190, t);
+    lp.frequency.exponentialRampToValueAtTime(680, t + dur * 0.45);
+    lp.frequency.exponentialRampToValueAtTime(420, t + dur);
+    lp.Q.value = 1.6;
+
+    const engGain = this.ctx.createGain();
+    engGain.gain.setValueAtTime(0.01, t);
+    engGain.gain.linearRampToValueAtTime(0.42, t + 0.22);
+    engGain.gain.setValueAtTime(0.36, t + dur * 0.55);
+    engGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    lp.connect(engGain);
+    engGain.connect(this.sfxGain);
+
+    for (const detune of [0, 9]) {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.detune.value = detune;
+      osc.frequency.setValueAtTime(52, t);
+      osc.frequency.exponentialRampToValueAtTime(142, t + dur * 0.48);
+      osc.frequency.exponentialRampToValueAtTime(98, t + dur * 0.78);
+      osc.frequency.exponentialRampToValueAtTime(124, t + dur);
+      osc.connect(lp);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
+
+    // Turbo spool whistle & air rush
+    const turbo = this.ctx.createOscillator();
+    const turboGain = this.ctx.createGain();
+    turbo.type = 'sine';
+    turbo.frequency.setValueAtTime(760, t);
+    turbo.frequency.exponentialRampToValueAtTime(2250, t + dur * 0.52);
+    turbo.frequency.exponentialRampToValueAtTime(1480, t + dur);
+    turboGain.gain.setValueAtTime(0.001, t);
+    turboGain.gain.linearRampToValueAtTime(0.075, t + dur * 0.35);
+    turboGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    turbo.connect(turboGain);
+    turboGain.connect(this.sfxGain);
+    turbo.start(t);
+    turbo.stop(t + dur + 0.05);
+  }
+
   public playBredetShot(playerId: 1 | 2, electric: boolean): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const t = this.ctx.currentTime;

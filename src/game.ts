@@ -730,21 +730,24 @@ export class NeonOverdriveGame {
       this.cineCaption.textContent = 'MELOMPATI JEMBATAN MENUJU JALAN TOL LAYANG (SKYWAY)...';
       this.enemies.clearAll();
       this.world.triggerNitro();
-      sound.playOverdrive('nitro');
+      if (this.activeArc === 'desert') sound.playTruckVroom(2.8);
+      else sound.playOverdrive('nitro');
       sound.speakWarning('Nitro boost engaged.');
     } else if (mode === 'trans-2-3') {
       this.cineKicker.textContent = 'KECEPATAN PENUH';
       this.cineCaption.textContent = 'MENEMBUS GERBANG TEROWONGAN BIO-REAKTOR...';
       this.enemies.clearAll();
       this.world.triggerNitro();
-      sound.playOverdrive('nitro');
+      if (this.activeArc === 'desert') sound.playTruckVroom(2.8);
+      else sound.playOverdrive('nitro');
       sound.speakWarning('Entering bio reactor tunnel.');
     } else if (mode === 'trans-3-4') {
       this.cineKicker.textContent = 'REAKTOR KRITIS';
       this.cineCaption.textContent = 'MELUNCUR KE PUNCAK MENARA HIVE-9...';
       this.enemies.clearAll();
       this.world.triggerNitro();
-      sound.playOverdrive('nitro');
+      if (this.activeArc === 'desert') sound.playTruckVroom(2.8);
+      else sound.playOverdrive('nitro');
       sound.speakWarning('Reactor critical. Launching to rooftop.');
     } else if (mode === 'boss-intro') {
       const arc = ARCS[this.activeArc];
@@ -1673,10 +1676,10 @@ export class NeonOverdriveGame {
         this.particles.update(dt);
       } else if (this.cutsceneMode === 'victory-outro') {
         if (this.activeArc === 'desert') {
-          if (t < 0.30) {
+          if (t < 0.36) {
             this.cineKicker.textContent = 'BADAI TORNADO MENDEKAT!';
             this.cineCaption.textContent = 'TRUK MENURUNI BUNKER LINGKARAN DI TEBING...';
-          } else if (t < 0.50) {
+          } else if (t < 0.52) {
             if (!this.outroAnomalyTriggered) {
               this.outroAnomalyTriggered = true;
               sound.playExplosion(true);
