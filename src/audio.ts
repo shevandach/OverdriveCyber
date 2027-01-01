@@ -38,6 +38,7 @@ class SoundEngine {
   private voicePromises = new Map<string, Promise<AudioBuffer | null>>();
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private lobbyAudio: HTMLAudioElement | null = null;
+  private rainAudio: HTMLAudioElement | null = null;
   private masterVolume = 0.7;
   private lobbyVolume = 0.7;
   private sfxVolume = 0.65;
@@ -223,6 +224,9 @@ class SoundEngine {
     if (this.lobbyAudio) {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
+    if (this.rainAudio) {
+      this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
+    }
     try {
       localStorage.setItem(
         'odc_audio_v1',
@@ -240,6 +244,9 @@ class SoundEngine {
     }
     if (this.lobbyAudio) {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
+    }
+    if (this.rainAudio) {
+      this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
     }
     if (this.muted) this.stopOrbChargeLoop();
     return this.muted;
@@ -275,8 +282,30 @@ class SoundEngine {
     this.intensity = mode;
   }
 
+  public startRainAmbience(): void {
+    if (!this.rainAudio) {
+      this.rainAudio = new Audio('/audio/rain_ambience.mp3');
+      this.rainAudio.loop = true;
+      this.rainAudio.preload = 'auto';
+    }
+    this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
+    if (this.rainAudio.paused) {
+      void this.rainAudio.play().catch(() => {
+        // unlocks on interaction
+      });
+    }
+  }
+
+  public stopRainAmbience(): void {
+    if (this.rainAudio && !this.rainAudio.paused) {
+      this.rainAudio.pause();
+      this.rainAudio.currentTime = 0;
+    }
+  }
+
   public startMusic(): void {
     this.stopLobbyMusic();
+    this.startRainAmbience();
     this.init();
     if (!this.ctx || this.musicPlaying) return;
     this.musicPlaying = true;
@@ -286,6 +315,7 @@ class SoundEngine {
   }
 
   public stopMusic(): void {
+    this.stopRainAmbience();
     this.musicPlaying = false;
     if (this.timerId !== null) {
       window.clearTimeout(this.timerId);
