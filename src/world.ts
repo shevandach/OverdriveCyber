@@ -823,7 +823,33 @@ export class WorldScene {
     loader.load(
       '/models/desert_road.glb',
       (gltf) => {
-        this.desertRoadTemplate = gltf.scene;
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            // Ensure dunes & terrain are solid from every angle (no hollow backface gaps)
+            if (obj.material instanceof THREE.Material) {
+              obj.material.side = THREE.DoubleSide;
+            }
+            // Fix inner edge of Sand_Dune_L / Sand_Dune_R so it slopes UP from road edge (y=0) cleanly!
+            if (obj.name.startsWith('Sand_Dune')) {
+              const side = obj.name.endsWith('_L') ? -1 : 1;
+              const pos = obj.geometry.attributes.position as THREE.BufferAttribute;
+              for (let vi = 0; vi < pos.count; vi++) {
+                const lx = pos.getX(vi);
+                const lz = pos.getZ(vi);
+                // Distance outward from inner road edge (inner = 0, outer = 1)
+                const distOut = side > 0 ? Math.max(0, (lx + 8.0) / 16.0) : Math.max(0, (8.0 - lx) / 16.0);
+                const smooth = distOut * distOut;
+                const ripple = 0.25 * Math.sin(lz * 0.35 + lx * 0.25) * distOut;
+                const hill = smooth * (3.2 + 1.1 * Math.sin(lz * 0.22 + side));
+                pos.setY(vi, hill + ripple - 0.06);
+              }
+              pos.needsUpdate = true;
+              obj.geometry.computeVertexNormals();
+            }
+          }
+        });
+        this.desertRoadTemplate = root;
         if (this.arcId === 'desert') {
           this.buildStage(this.stageId, 'desert');
         }
@@ -1358,13 +1384,22 @@ export class WorldScene {
           chunk.add(canopyArch);
         }
       } else if (arcId === 'desert') {
-        // === ARC 3: PADANG PASIR (Blender Colab GLB road + cacti/dunes/dead trees/boulders!) ===
+        // === ARC 3: PADANG PASIR (Blender Colab GLB road + solid seamless sand floor!) ===
         if (this.desertRoadTemplate) {
           road.visible = false;
           const glbChunk = this.desertRoadTemplate.clone(true);
           glbChunk.position.set(0, 0.0, 0);
           chunk.add(glbChunk);
         }
+
+        // Wide solid desert ground base extending far to horizon (prevents any seam or gap)
+        const sandBase = new THREE.Mesh(
+          new THREE.PlaneGeometry(140, chunkLength + 0.4),
+          new THREE.MeshStandardMaterial({ color: 0xb8844c, roughness: 0.96, metalness: 0.0 })
+        );
+        sandBase.rotation.x = -Math.PI / 2;
+        sandBase.position.set(0, -0.05, 0);
+        chunk.add(sandBase);
 
         for (const side of [-1, 1]) {
           const h = 10 + ((i * 7 + (side > 0 ? 3 : 1)) % 14);
