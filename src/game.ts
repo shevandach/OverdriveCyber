@@ -945,7 +945,7 @@ export class NeonOverdriveGame {
     }, 1800);
   }
 
-  private damageHull(amount: number, source?: 'swarm' | 'mantis'): void {
+  private damageHull(amount: number, source?: 'swarm' | 'mantis' | 'web'): void {
     if (this.phase !== 'playing' || this.shockShieldTimer > 0) return;
 
     // Bonus shield absorbs damage before hull HP
@@ -966,6 +966,7 @@ export class NeonOverdriveGame {
     this.hud.flashFx('hit', 220);
     if (source === 'swarm') sound.playSwarmHit();
     else if (source === 'mantis') sound.playMantisHit();
+    else if (source === 'web') sound.playSpiderHit();
     else sound.playHullHit();
     this.syncCrackOverlay();
 

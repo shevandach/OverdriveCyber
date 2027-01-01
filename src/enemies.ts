@@ -64,7 +64,7 @@ export interface PowerUpEntity {
 }
 
 export interface EnemyCallbacks {
-  onDamageHull: (amount: number, source?: 'swarm' | 'mantis') => void;
+  onDamageHull: (amount: number, source?: 'swarm' | 'mantis' | 'web') => void;
   onSpawnExplosion: (pos: THREE.Vector3, color: number, count?: number, scale?: number) => void;
   onEnemyDestroyed: (enemy: EnemyEntity) => void;
   onBossPhaseChange?: (phase: 1 | 2 | 3) => void;
@@ -2594,7 +2594,7 @@ export class EnemyManager {
 
       if (p.pos.z >= -1.8) {
         if (!shockShieldActive) {
-          this.cb.onDamageHull(p.damage);
+          this.cb.onDamageHull(p.damage, p.kind === 'web' ? 'web' : undefined);
         }
         this.unregisterObjectMeshes(p.mesh);
         this.scene.remove(p.mesh);
