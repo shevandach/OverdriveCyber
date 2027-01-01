@@ -1306,6 +1306,7 @@ export class NeonOverdriveGame {
 
   private endGame(victory: boolean): void {
     sound.stopOrbChargeLoop();
+    if (!victory) sound.stopEngineLoop();
     this.clearBlackout();
     this.phase = victory ? 'victory' : 'gameover';
     this.hud.setPhase(this.phase);

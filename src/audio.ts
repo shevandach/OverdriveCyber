@@ -39,6 +39,7 @@ class SoundEngine {
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private lobbyAudio: HTMLAudioElement | null = null;
   private rainAudio: HTMLAudioElement | null = null;
+  private engineAudio: HTMLAudioElement | null = null;
   private masterVolume = 0.7;
   private lobbyVolume = 0.7;
   private sfxVolume = 0.65;
@@ -227,6 +228,9 @@ class SoundEngine {
     if (this.rainAudio) {
       this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
     }
+    if (this.engineAudio) {
+      this.engineAudio.volume = this.muted ? 0 : 0.7 * this.masterVolume;
+    }
     try {
       localStorage.setItem(
         'odc_audio_v1',
@@ -247,6 +251,9 @@ class SoundEngine {
     }
     if (this.rainAudio) {
       this.rainAudio.volume = this.muted ? 0 : 0.3 * this.masterVolume;
+    }
+    if (this.engineAudio) {
+      this.engineAudio.volume = this.muted ? 0 : 0.7 * this.masterVolume;
     }
     if (this.muted) this.stopOrbChargeLoop();
     return this.muted;
@@ -303,9 +310,31 @@ class SoundEngine {
     }
   }
 
+  public startEngineLoop(): void {
+    if (!this.engineAudio) {
+      this.engineAudio = new Audio('/audio/ship_engine.mp3');
+      this.engineAudio.loop = true;
+      this.engineAudio.preload = 'auto';
+    }
+    this.engineAudio.volume = this.muted ? 0 : 0.7 * this.masterVolume;
+    if (this.engineAudio.paused) {
+      void this.engineAudio.play().catch(() => {
+        // unlocks on interaction
+      });
+    }
+  }
+
+  public stopEngineLoop(): void {
+    if (this.engineAudio && !this.engineAudio.paused) {
+      this.engineAudio.pause();
+      this.engineAudio.currentTime = 0;
+    }
+  }
+
   public startMusic(): void {
     this.stopLobbyMusic();
     this.startRainAmbience();
+    this.startEngineLoop();
     this.init();
     if (!this.ctx || this.musicPlaying) return;
     this.musicPlaying = true;
@@ -316,6 +345,7 @@ class SoundEngine {
 
   public stopMusic(): void {
     this.stopRainAmbience();
+    this.stopEngineLoop();
     this.musicPlaying = false;
     if (this.timerId !== null) {
       window.clearTimeout(this.timerId);
