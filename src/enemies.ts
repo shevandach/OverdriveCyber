@@ -2087,7 +2087,7 @@ export class EnemyManager {
       if (e.netTargetPos) {
         e.group.position.lerp(e.netTargetPos, smooth);
       }
-      if (e.wings) {
+      if (e.wings && e.wings.length >= 2) {
         const flap = Math.sin(e.age * 42) * 0.68;
         e.wings[0].rotation.z = flap;
         e.wings[1].rotation.z = -flap;
@@ -2170,7 +2170,7 @@ export class EnemyManager {
 
       if (e.kind === 'byte-swarm') {
         // High-speed wing buzz animation
-        if (e.wings) {
+        if (e.wings && e.wings.length >= 2) {
           const flap = Math.sin(e.age * 42) * 0.68;
           e.wings[0].rotation.z = flap;
           e.wings[1].rotation.z = -flap;
@@ -2455,7 +2455,7 @@ export class EnemyManager {
         e.group.position.y = THREE.MathUtils.lerp(6.4, 2.9, e.petalOpen) + Math.sin(e.age * 3.2) * 0.4;
         e.group.position.z = THREE.MathUtils.lerp(-26, -14.5, e.petalOpen);
 
-        if (e.wings) {
+        if (e.wings && e.wings.length >= 2) {
           const flap = Math.sin(e.age * (diving ? 12 : 6.5)) * (diving ? 0.25 : 0.62);
           e.wings[0].rotation.z = flap;
           e.wings[1].rotation.z = -flap;
