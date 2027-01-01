@@ -384,11 +384,30 @@ export class NeonOverdriveGame {
       }
     });
 
+    // Big touch QTE trigger button (works for solo, host P1, and online guest P2)
+    const btnQteTouch = document.getElementById('btn-qte-touch');
+    if (btnQteTouch) {
+      const fireQteTap = (ev: Event) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (this.net.role === 'guest') {
+          this.guestLocalQte = true;
+          window.setTimeout(() => {
+            this.guestLocalQte = false;
+          }, 180);
+        } else {
+          this.p1.qtePressed = true;
+        }
+      };
+      btnQteTouch.addEventListener('pointerdown', fireQteTap);
+    }
+
     // Track Guest local mouse / touch / firing / QTE independently for ultra-low latency
     let guestTouchId: number | null = null;
     const setGuestAim = (e: PointerEvent) => {
+      const touchOffsetY = e.pointerType === 'touch' ? 0.065 : 0;
       this.guestLocalX = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
-      this.guestLocalY = Math.min(1, Math.max(0, e.clientY / window.innerHeight));
+      this.guestLocalY = Math.min(1, Math.max(0, e.clientY / window.innerHeight - touchOffsetY));
     };
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch' && guestTouchId !== null && e.pointerId !== guestTouchId) return;

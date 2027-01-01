@@ -32,8 +32,10 @@ export class InputManager {
   }
 
   private setAimFromEvent(e: PointerEvent): void {
+    // Slight upward offset on touch so the player's thumb doesn't cover the target
+    const touchOffsetY = e.pointerType === 'touch' ? 0.065 : 0;
     this.p1.x = Math.min(1, Math.max(0, e.clientX / window.innerWidth));
-    this.p1.y = Math.min(1, Math.max(0, e.clientY / window.innerHeight));
+    this.p1.y = Math.min(1, Math.max(0, e.clientY / window.innerHeight - touchOffsetY));
   }
 
   private bindEvents(): void {

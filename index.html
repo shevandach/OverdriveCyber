@@ -2,7 +2,7 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Neon Overdrive: Cyber Swarm</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=1" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -37,6 +37,15 @@
           <path d="M928,472 L944,424" />
         </g>
       </svg>
+
+      <!-- Mobile Landscape Lock Overlay (shown only on portrait touch devices) -->
+      <div id="rotate-overlay" aria-hidden="true">
+        <div class="rotate-card">
+          <div class="rotate-icon">↻</div>
+          <div class="rotate-title">PUTAR HP KE LANDSCAPE</div>
+          <div class="rotate-sub">Overdrive Cyber dimainkan dalam posisi mendatar agar arena &amp; bidikan terlihat penuh.</div>
+        </div>
+      </div>
 
       <!-- Subtle Power-Up Pickup Toast -->
       <div id="pickup-toast" class="hidden"></div>
@@ -204,6 +213,7 @@
             <div class="qte-timer-bg">
               <div id="qte-timer-fill" style="width: 100%"></div>
             </div>
+            <button id="btn-qte-touch" class="qte-touch-btn" type="button">TAP QTE!</button>
           </div>
         </div>
 

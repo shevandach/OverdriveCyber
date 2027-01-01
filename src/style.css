@@ -1846,6 +1846,115 @@ body,
   }
 }
 
+/* Mobile Landscape Lock Overlay */
+#rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(5, 8, 18, 0.96);
+  backdrop-filter: blur(8px);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.rotate-card {
+  max-width: 320px;
+  padding: 28px 22px;
+  border-radius: 14px;
+  background: rgba(14, 24, 42, 0.92);
+  border: 1.5px solid rgba(0, 243, 255, 0.5);
+  box-shadow: 0 0 36px rgba(0, 243, 255, 0.22);
+}
+
+.rotate-icon {
+  font-size: 48px;
+  color: #00f3ff;
+  margin-bottom: 12px;
+  animation: rotateHint 1.8s ease-in-out infinite;
+}
+
+@keyframes rotateHint {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(90deg); }
+}
+
+.rotate-title {
+  font-family: var(--font-display, 'Orbitron', sans-serif);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  margin-bottom: 8px;
+}
+
+.rotate-sub {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #9ec5df;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate-overlay {
+    display: flex;
+  }
+}
+
+/* Touch QTE button */
+.qte-touch-btn {
+  display: none;
+  margin: 14px auto 0;
+  padding: 14px 34px;
+  border-radius: 10px;
+  border: 2px solid #00f3ff;
+  background: linear-gradient(135deg, rgba(0, 243, 255, 0.28), rgba(255, 190, 11, 0.32));
+  color: #fff;
+  font-family: var(--font-display, 'Orbitron', sans-serif);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  box-shadow: 0 0 24px rgba(0, 243, 255, 0.4);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.qte-touch-btn:active {
+  transform: scale(0.95);
+}
+
+@media (pointer: coarse), (max-height: 520px) {
+  .qte-touch-btn {
+    display: inline-block;
+  }
+  #qte-overlay .qte-status-row {
+    display: none;
+  }
+}
+
+/* Compact HUD & safe-area margins for mobile landscape */
+@media (max-height: 520px) and (orientation: landscape) {
+  #hud {
+    padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .qte-alert-box {
+    padding: 12px 18px;
+    transform: scale(0.9);
+  }
+  .bo-key-btn {
+    width: 84px;
+    height: 84px;
+    font-size: 36px;
+  }
+}
+
+/* Prevent accidental scroll/zoom while dragging to aim on phones */
+html, body, #app, #game-canvas {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
 .arc-card {
   display: flex;
   flex-direction: column;
