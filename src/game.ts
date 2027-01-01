@@ -1324,10 +1324,10 @@ export class NeonOverdriveGame {
           'TEKAN OVERDRIVE BERSAMA UNTUK MEMUTUS HIVE-9!',
           'emp',
           5.0,
-          () => this.startCutscene('victory-outro', 12.0),
+          () => this.startCutscene('victory-outro', this.activeArc === 'desert' ? 18.0 : 12.0),
           () => {
             this.damageHull(20);
-            if (this.hull > 0) this.startCutscene('victory-outro', 12.0);
+            if (this.hull > 0) this.startCutscene('victory-outro', this.activeArc === 'desert' ? 18.0 : 12.0);
           }
         );
       }
@@ -1669,18 +1669,21 @@ export class NeonOverdriveGame {
         this.particles.update(dt);
       } else if (this.cutsceneMode === 'victory-outro') {
         if (this.activeArc === 'desert') {
-          if (t < 0.45) {
+          if (t < 0.30) {
             this.cineKicker.textContent = 'BADAI TORNADO MENDEKAT!';
-            this.cineCaption.textContent = 'TRUK MASUK KE BUNKER BAWAH TANAH...';
-          } else if (t < 0.78) {
+            this.cineCaption.textContent = 'TRUK MENURUNI BUNKER LINGKARAN DI TEBING...';
+          } else if (t < 0.50) {
             if (!this.outroAnomalyTriggered) {
               this.outroAnomalyTriggered = true;
-              sound.playExplosion(false);
-              this.world.triggerShake(0.65);
-              sound.speakWarning('Shelter reached. Sealing blast doors.');
+              sound.playExplosion(true);
+              this.world.triggerShake(1.1);
+              sound.speakWarning('Hatch sealed. Tornado impact imminent.');
             }
-            this.cineKicker.textContent = 'PERLINDUNGAN AKTIF';
-            this.cineCaption.textContent = 'PINTU BESI BUNKER TERTUTUP OTOMATIS!';
+            this.cineKicker.textContent = 'PALKA BAJA TERKUNCI';
+            this.cineCaption.textContent = 'PINTU BUNKER MEMBANTING TERTUTUP RAPAT!';
+          } else if (t < 0.86) {
+            this.cineKicker.textContent = 'HANTAMAN TORNADO!';
+            this.cineCaption.textContent = 'BADAI PASIR RAKSASA MENYAPU ATAS BUNKER...';
           } else if (!this.outroCliffTriggered) {
             this.outroCliffTriggered = true;
             this.cineKicker.textContent = 'MISI SELESAI';
@@ -1688,12 +1691,12 @@ export class NeonOverdriveGame {
             this.cliffhangerCard.classList.remove('hidden');
           }
           if (this.cutsceneFxTimer <= 0) {
-            this.cutsceneFxTimer = 0.55;
+            this.cutsceneFxTimer = t > 0.45 ? 0.25 : 0.55;
             this.particles.spawnExplosion(
-              new THREE.Vector3((Math.random() - 0.5) * 18, 2 + Math.random() * 6, -24),
+              new THREE.Vector3((Math.random() - 0.5) * 22, 2 + Math.random() * 10, -24 + (Math.random() - 0.5) * 8),
               0xdca86e,
-              14,
-              1.6
+              t > 0.45 ? 24 : 14,
+              t > 0.45 ? 2.1 : 1.6
             );
           }
         } else if (t < 0.38) {
