@@ -808,8 +808,8 @@ export class EnemyManager {
       // === ARC 3: AGNAKTOR SAND-LEVIATHAN (node 0 already scales raw mesh to 15.05 units -> 0.30 = ~4.5 units!) ===
       isAgnaktor = true;
       const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
-      agn.scale.setScalar(0.30);
-      agn.position.set(0, -0.45, 0);
+      agn.scale.setScalar(0.62);
+      agn.position.set(0, -1.15, 0);
       // Rotate -90° so snout faces straight toward player's car (+Z)
       agn.rotation.y = -Math.PI / 2;
       agn.traverse((o) => {
@@ -2492,7 +2492,7 @@ export class EnemyManager {
             const ease = 1 - Math.pow(1 - u, 3);
             e.group.position.x = THREE.MathUtils.damp(e.group.position.x, e.flankSide * 4.5, 9, dt);
             e.group.position.z = THREE.MathUtils.lerp(-13.5, -8.5, ease);
-            e.group.position.y = THREE.MathUtils.lerp(-0.35, 1.9, ease) + Math.sin(u * Math.PI) * 1.45;
+            e.group.position.y = THREE.MathUtils.lerp(-0.35, 0.95, ease) + Math.sin(u * Math.PI) * 1.15;
             e.group.lookAt(0, 2, -1);
             e.group.rotation.x += THREE.MathUtils.lerp(-0.55, 0, ease);
           }
@@ -2538,10 +2538,12 @@ export class EnemyManager {
         const isGroundMeerkat = e.bioVariant === 'desert';
         const runStride = Math.sin(e.age * 13.5 + e.id);
         const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
-        // Grounded Meerkat sprints on the sand (y ~ 1.48 + energetic running bounce), NOT flying!
-        const targetY = isGroundMeerkat
-          ? 1.52 + Math.abs(runStride) * 0.34
-          : 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
+        // Grounded Agnaktor stalks firmly on the sand (y ~ 0.95), NOT bouncing/floating like the old meerkat!
+        const targetY = e.isAgnaktor
+          ? 0.95
+          : isGroundMeerkat
+            ? 1.52 + Math.abs(runStride) * 0.34
+            : 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
         const targetZ = -8.5 + zOffset;
         e.group.position.x = THREE.MathUtils.damp(e.group.position.x, targetX, 11, dt);
         e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, isGroundMeerkat ? 14 : 8, dt);
