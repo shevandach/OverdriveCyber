@@ -54,6 +54,8 @@ export interface EnemyEntity {
     club?: THREE.Object3D;
   };
   wyvernUniforms?: { uTime: { value: number }; uIntensity: { value: number } };
+  mixer?: THREE.AnimationMixer;
+  isAgnaktor?: boolean;
 }
 
 export interface EnemyProjectile {
@@ -119,6 +121,7 @@ export class EnemyManager {
   private desertOwlTemplate: THREE.Group | null = null;
   private desertEagleTemplate: THREE.Group | null = null;
   private desertMeerkatTemplate: THREE.Group | null = null;
+  private desertAgnaktorAnims: THREE.AnimationClip[] = [];
   private contactShadowTex: THREE.CanvasTexture;
   private contactShadowGeo: THREE.PlaneGeometry;
   private contactShadows = new Map<number, THREE.Mesh>();
@@ -210,7 +213,15 @@ export class EnemyManager {
     loadOne('/models/desert_wyvern.glb', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
     loadOne('/models/desert_cephalos.glb', (g) => (this.desertOwlTemplate = g), 'Desert cephalos', true);
     loadOne('/models/desert_eagle.glb', (g) => (this.desertEagleTemplate = g), 'Desert eagle');
-    loadOne('/models/desert_meerkat.glb', (g) => (this.desertMeerkatTemplate = g), 'Desert meerkat');
+    loader.load(
+      '/models/desert_agnaktor.glb',
+      (gltf) => {
+        this.desertMeerkatTemplate = this.tuneLoadedModel(gltf.scene, true);
+        this.desertAgnaktorAnims = gltf.animations || [];
+      },
+      undefined,
+      (err) => console.warn('Desert agnaktor GLB load failed, using procedural fallback:', err)
+    );
   }
 
   private registerHitMesh(mesh: THREE.Object3D, enemyId: number, isWeakPoint: boolean): void {
@@ -760,35 +771,39 @@ export class EnemyManager {
     const g = new THREE.Group();
     const arms: THREE.Object3D[] = [];
 
+    let mixer: THREE.AnimationMixer | undefined;
+    let isAgnaktor = false;
     if (isDesert && this.desertMeerkatTemplate) {
-      // === ARC 3: DESERT MEERKAT (Blender Colab GLB — Ground Runner with leg/arm pivots + fur roughness!) ===
-      const mk = this.desertMeerkatTemplate.clone(true);
-      mk.scale.setScalar(1.45);
-      const armL = new THREE.Group();
-      const armR = new THREE.Group();
-      const toArmL: THREE.Object3D[] = [];
-      const toArmR: THREE.Object3D[] = [];
-      mk.traverse((o) => {
+      // === ARC 3: AGNAKTOR SAND-LEVIATHAN (Rigged GLB + idle AnimationMixer + burrow eruption entry!) ===
+      isAgnaktor = true;
+      const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
+      const box = new THREE.Box3().setFromObject(agn);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const scale = 6.2 / maxDim;
+      agn.scale.setScalar(scale);
+      agn.position.set(-center.x * scale, -box.min.y * scale - 0.8, -center.z * scale);
+      agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
-          const lower = o.name.toLowerCase();
+          o.castShadow = true;
+          o.receiveShadow = true;
           if (o.material instanceof THREE.MeshStandardMaterial) {
-            o.material = o.material.clone();
-            if (!lower.includes('eye') && !lower.includes('core') && !lower.includes('blade')) {
-              o.material.envMapIntensity = 1.25;
-            }
+            o.material.envMapIntensity = 1.2;
+            o.material.needsUpdate = true;
           }
-          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('head'));
-          if (lower.includes('leg') || lower.includes('foot') || lower.includes('arm') || lower.includes('paw')) {
-            if (lower.includes('_-1')) toArmL.push(o);
-            else if (lower.includes('_1')) toArmR.push(o);
-          }
+          this.registerHitMesh(o, id, false);
         }
       });
-      for (const m of toArmL) armL.add(m);
-      for (const m of toArmR) armR.add(m);
-      mk.add(armL, armR);
-      arms.push(armL, armR);
-      g.add(mk);
+      if (this.desertAgnaktorAnims.length > 0) {
+        mixer = new THREE.AnimationMixer(agn);
+        const clip = this.desertAgnaktorAnims[0];
+        const act = mixer.clipAction(clip);
+        act.play();
+      }
+      g.add(agn);
     } else if (isDesert) {
       // === ARC 3: MIRAGE-JACKAL (Sleek Brass/Sandstone Flank Hunter with Heat Blades) ===
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.75, roughness: 0.3 });
@@ -994,7 +1009,9 @@ export class EnemyManager {
       }
     }
 
-    const startPos = new THREE.Vector3(side * 4.8, 2.0, -24);
+    const startPos = isAgnaktor
+      ? new THREE.Vector3(side * 4.8, -2.8, -54)
+      : new THREE.Vector3(side * 4.8, 2.0, -24);
     g.position.copy(startPos);
     this.scene.add(g);
 
@@ -1014,6 +1031,8 @@ export class EnemyManager {
       hitFlash: 0,
       arms,
       bioVariant: arcId === 'cybercity' ? 'none' : arcId,
+      mixer,
+      isAgnaktor,
     });
   }
 
@@ -2212,6 +2231,7 @@ export class EnemyManager {
     const smooth = 1 - Math.exp(-16 * dt);
     for (const e of this.enemies) {
       e.age += dt;
+      if (e.mixer) e.mixer.update(dt);
       if (e.netTargetPos) {
         e.group.position.lerp(e.netTargetPos, smooth);
       }
@@ -2400,6 +2420,28 @@ export class EnemyManager {
           this.cb.onSpiderShoot?.();
         }
       } else if (e.kind === 'mantis-ripper') {
+        if (e.mixer) e.mixer.update(dt);
+        if (e.isAgnaktor && e.age < 2.25) {
+          // Dramatic sand-burrow swim from horizon (0..1.4s) -> explosive sand eruption (1.4..2.25s)!
+          if (e.age < 1.4) {
+            const u = e.age / 1.4;
+            const swimZ = THREE.MathUtils.lerp(-54, -13.5, u * u * (3 - 2 * u));
+            const swimX = e.flankSide * 4.6 + Math.sin(e.age * 7.5 + e.id) * 1.4;
+            const swimY = -1.65 + Math.sin(e.age * 16) * 0.32;
+            e.group.position.set(swimX, swimY, swimZ);
+            e.group.lookAt(swimX + Math.cos(e.age * 7.5) * 0.8, 0.2, swimZ + 5);
+            e.group.rotation.z = Math.sin(e.age * 14) * 0.22;
+          } else {
+            const u = (e.age - 1.4) / 0.85;
+            const ease = 1 - Math.pow(1 - u, 3);
+            e.group.position.x = THREE.MathUtils.damp(e.group.position.x, e.flankSide * 4.5, 9, dt);
+            e.group.position.z = THREE.MathUtils.lerp(-13.5, -8.5, ease);
+            e.group.position.y = THREE.MathUtils.lerp(-1.65, 1.85, ease) + Math.sin(u * Math.PI) * 1.35;
+            e.group.lookAt(0, 2, -1);
+            e.group.rotation.x += THREE.MathUtils.lerp(-0.55, 0, ease);
+          }
+          continue;
+        }
         const t = e.attackTimer;
         // 3-phase smooth predatory combat cycle: stalk -> wind-up -> whip-slash lunge -> recover
         let lungeOffset = 0;
