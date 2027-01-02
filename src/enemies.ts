@@ -211,10 +211,10 @@ export class EnemyManager {
     loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg', true);
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
-    loadOne('/models/desert_wyvern.glb', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
-    loadOne('/models/desert_cephalos.glb', (g) => (this.desertOwlTemplate = g), 'Desert cephalos', true);
+    loadOne('/models/desert_wyvern.glb?v=2', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
+    loadOne('/models/desert_cephalos.glb?v=2', (g) => (this.desertOwlTemplate = g), 'Desert cephalos', true);
     loader.load(
-      '/models/desert_eagle.glb',
+      '/models/desert_eagle.glb?v=2',
       (gltf) => {
         this.desertEagleTemplate = this.tuneLoadedModel(gltf.scene, true);
         this.desertEagleAnims = gltf.animations || [];
@@ -223,7 +223,7 @@ export class EnemyManager {
       (err) => console.warn('Desert eagle/wyvern GLB load failed, using procedural fallback:', err)
     );
     loader.load(
-      '/models/desert_agnaktor.glb',
+      '/models/desert_agnaktor.glb?v=2',
       (gltf) => {
         this.desertMeerkatTemplate = this.tuneLoadedModel(gltf.scene, true);
         this.desertAgnaktorAnims = gltf.animations || [];
@@ -533,9 +533,10 @@ export class EnemyManager {
       box.getSize(size);
       box.getCenter(center);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = Math.max(0.0005, Math.min(5.0, 6.8 / maxDim));
+      const scale = Math.max(0.0005, Math.min(5.0, 4.2 / maxDim));
       wyv.scale.setScalar(scale);
-      wyv.position.set(-center.x * scale, -box.min.y * scale - 1.2, -center.z * scale);
+      wyv.position.set(-center.x * scale, -box.min.y * scale - 0.8, -center.z * scale);
+      wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.frustumCulled = false;
@@ -790,9 +791,11 @@ export class EnemyManager {
       box.getSize(size);
       box.getCenter(center);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = Math.max(0.0004, Math.min(5.0, 6.8 / maxDim));
+      const scale = Math.max(0.0003, Math.min(5.0, 3.8 / maxDim));
       agn.scale.setScalar(scale);
       agn.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+      // Agnaktor length axis is along X (-4155..+2808), rotate -90° so snout faces straight toward player's car (+Z)
+      agn.rotation.y = -Math.PI / 2;
       agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           // Never frustum-cull SkinnedMesh whose animated/scaled bounds can confuse Three.js!
