@@ -567,7 +567,12 @@ export class EnemyManager {
     if (isDesert && (this.desertMonsterEagleTemplate || this.desertOwlTemplate)) {
       // === ARC 3 SECOND FLYING ENEMY: MONSTER DESERT EAGLE (falls back to desert_owl.glb until GLB is placed) ===
       const bird = (useMonsterEagle ? this.desertMonsterEagleTemplate! : this.desertOwlTemplate!).clone(true);
-      bird.scale.setScalar(useMonsterEagle ? 1.05 : 1.1);
+      if (useMonsterEagle) {
+        // Leaner, sleeker silhouette while keeping fierce broad wingspan
+        bird.scale.set(0.84, 0.8, 0.72);
+      } else {
+        bird.scale.setScalar(1.1);
+      }
       const wingL = new THREE.Group();
       const wingR = new THREE.Group();
       wingL.position.set(-0.46, 0.16, 0.0);
