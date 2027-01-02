@@ -3349,10 +3349,10 @@ export class WorldScene {
   }
 
   private buildDesertMapChunks(root: THREE.Group): void {
-    // Keep 100% of desert_map.glb completely intact (NO slicing into small buckets, NO triangle deletion, NO overlap!)
-    // Tile 4 long alternating mirror-Z sections (~825 units total) so the road feels huge and seamless!
+    // Rotate -60 deg (-PI/3) so the Battlefield 1 desert village strip runs straight along Z,
+    // aligning the exact dirt road between the two rows of white adobe houses directly under the truck!
     root.updateMatrixWorld(true);
-    const minZ = -25.2, maxZ = 29.1;
+    const minZ = -23.5, maxZ = 23.8;
     const centerZ = (minZ + maxZ) * 0.5;
     const scale = 3.8;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
@@ -3363,9 +3363,9 @@ export class WorldScene {
       const srcGeo = obj.geometry as THREE.BufferGeometry;
       const geo = srcGeo.clone();
       geo.applyMatrix4(obj.matrixWorld);
-      // Center X=-7.0 (flattest straight corridor std=0.34 flanked evenly by settlement L=1035, R=919!)
-      // Lower Y by -0.65 so its median sand ground sits cleanly at worldY ~ 0.0
-      geo.translate(7.0, -0.65, -centerZ);
+      geo.rotateY(-Math.PI / 3);
+      // Center the dirt road between left & right house rows at worldX=0, sand surface at worldY ~ 0
+      geo.translate(1.8, -0.62, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
