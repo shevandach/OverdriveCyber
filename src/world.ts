@@ -2455,14 +2455,13 @@ export class WorldScene {
       this.desertMapGroup.visible = true;
       this.desertInstancing.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
-      // Smooth single-pass progression across the Battlefield 1 map (NO jarring loop snap!)
-      const minMapZ = -this.desertMapSpanZ * 0.15;
-      const maxMapZ = this.desertMapSpanZ * 0.55;
-      if (this.desertMapGroup.position.z < maxMapZ) {
-        // Gentle cruise speed so a full stage explores the map end-to-end smoothly
-        this.desertMapGroup.position.z = Math.min(maxMapZ, this.desertMapGroup.position.z + speed * dt * 0.28);
-      } else {
-        this.desertMapGroup.position.z = Math.max(minMapZ, this.desertMapGroup.position.z);
+      // Seamless alternating mirror-Z loop: wraps across 2 * desertMapSpanZ so front/back edges match 100%!
+      const loopLen = this.desertMapSpanZ * 2.0;
+      this.desertMapGroup.position.z += speed * dt;
+      if (this.desertMapGroup.position.z > this.desertMapSpanZ) {
+        this.desertMapGroup.position.z -= loopLen;
+      } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ) {
+        this.desertMapGroup.position.z += loopLen;
       }
       // Minecraft-style chunk culling: wide render distance so flanks stay full, frustum skips behind-camera chunks
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
@@ -3308,16 +3307,14 @@ export class WorldScene {
 
   private buildDesertMapChunks(root: THREE.Group): void {
     // Note: Sketchfab_model node already has the Z-up -> Y-up matrix baked in!
-    // Use the ACTUAL Battlefield 1 map as ONE continuous non-looping terrain,
-    // aligned cleanly so buildings/ruins sit close on left & right of the sand road.
+    // Own clean flat sand road down the middle + Battlefield 1 map mirrored seamlessly on LEFT & RIGHT,
+    // tiled along Z with alternating mirror-Z flips so every loop seam matches edge-to-edge with ZERO breaks!
     root.updateMatrixWorld(true);
     const grid = 4;
     const minX = -33, maxX = 28, minZ = -26, maxZ = 30;
-    const scale = 4.2;
-    // Align X=20.0 (truly empty natural sand road, zero obstacles >0.4 in X[18..24]) directly under player X=0
-    // Keep 100% of the map's original triangles & objects intact (NO triangle deletion!)
-    const roadOffsetX = -20.0 * scale;
-    const roadOffsetY = 0.50 * scale;
+    const centerZ = (minZ + maxZ) * 0.5;
+    const scale = 2.8;
+    const laneHalfWidth = 9.0;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
@@ -3352,10 +3349,9 @@ export class WorldScene {
         vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld);
         vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld);
 
-        const cx = ((vA.x + vB.x + vC.x) / 3) * scale + roadOffsetX;
+        const cx = (vA.x + vB.x + vC.x) / 3;
         const cz = (vA.z + vB.z + vC.z) / 3;
-
-        const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx / scale - roadOffsetX / scale - minX) / (maxX - minX)) * grid)));
+        const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx - minX) / (maxX - minX)) * grid)));
         const gz = Math.max(0, Math.min(grid - 1, Math.floor(((cz - minZ) / (maxZ - minZ)) * grid)));
         const key = `${gx}_${gz}_${obj.uuid}`;
 
@@ -3365,10 +3361,11 @@ export class WorldScene {
           buckets.set(key, entry);
         }
         const b = entry.b;
+        // Center Z around 0 so mirror-Z flips join seamlessly at exact edges!
         b.pos.push(
-          vA.x * scale + roadOffsetX, vA.y * scale + roadOffsetY, vA.z * scale,
-          vB.x * scale + roadOffsetX, vB.y * scale + roadOffsetY, vB.z * scale,
-          vC.x * scale + roadOffsetX, vC.y * scale + roadOffsetY, vC.z * scale
+          vA.x * scale, vA.y * scale - 0.55, (vA.z - centerZ) * scale,
+          vB.x * scale, vB.y * scale - 0.55, (vB.z - centerZ) * scale,
+          vC.x * scale, vC.y * scale - 0.55, (vC.z - centerZ) * scale
         );
         if (normAttr) {
           nA.fromBufferAttribute(normAttr, i0).applyMatrix3(nMat).normalize();
@@ -3389,7 +3386,7 @@ export class WorldScene {
     this.desertMapGroup.clear();
     this.desertMapChunks = [];
 
-    // Continuous matching sand floor under the central lane so skipped obstacle footprints never show void
+    // Wide seamless sand road down the middle (covers far beyond edges so zero sky gap!)
     const roadMat = new THREE.MeshStandardMaterial({
       map: this.desertTrackPBR.map,
       normalMap: this.desertTrackPBR.normalMap,
@@ -3399,38 +3396,57 @@ export class WorldScene {
       envMapIntensity: 0.42,
     });
     const centerRoad = new THREE.Mesh(
-      new THREE.PlaneGeometry(320, this.desertMapSpanZ * 3.0),
+      new THREE.PlaneGeometry(400, this.desertMapSpanZ * 5.0),
       roadMat
     );
     centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -0.08, -this.desertMapSpanZ * 0.25);
+    centerRoad.position.set(0, -0.06, -this.desertMapSpanZ * 0.5);
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
-    for (const { b, mat } of buckets.values()) {
-      if (b.pos.length === 0) continue;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
-      else g.computeVertexNormals();
-      if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      g.computeBoundingSphere();
+    // 3 alternating Z tiles [normal, mirroredZ, normal] for exact edge-to-edge seamless looping on BOTH sides!
+    const halfRightEdge = maxX * scale;
+    const sides = [
+      { mirrorX: 1, offsetX: -(laneHalfWidth + halfRightEdge) },
+      { mirrorX: -1, offsetX: laneHalfWidth + halfRightEdge },
+    ];
+    const zTiles = [
+      { z: 0, mirrorZ: 1 },
+      { z: -this.desertMapSpanZ, mirrorZ: -1 },
+      { z: -this.desertMapSpanZ * 2, mirrorZ: 1 },
+    ];
 
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
-      this.desertMapGroup.add(mesh);
-      if (g.boundingSphere) {
-        this.desertMapChunks.push({
-          mesh,
-          center: g.boundingSphere.center.clone(),
-          radius: g.boundingSphere.radius,
-        });
+    for (const tile of zTiles) {
+      for (const side of sides) {
+        for (const { b, mat } of buckets.values()) {
+          if (b.pos.length === 0) continue;
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+          if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+          else g.computeVertexNormals();
+          if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+          if (side.mirrorX < 0 || tile.mirrorZ < 0) {
+            g.scale(side.mirrorX, 1, tile.mirrorZ);
+          }
+          g.translate(side.offsetX, 0, tile.z);
+          g.computeBoundingSphere();
+
+          const mesh = new THREE.Mesh(g, mat);
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
+          this.desertMapGroup.add(mesh);
+          if (g.boundingSphere) {
+            this.desertMapChunks.push({
+              mesh,
+              center: g.boundingSphere.center.clone(),
+              radius: g.boundingSphere.radius,
+            });
+          }
+        }
       }
     }
 
-    // Start near the back edge and glide smoothly forward across the entire desert map (no loop snap!)
-    this.desertMapGroup.position.set(0, 0, -this.desertMapSpanZ * 0.12);
+    this.desertMapGroup.position.set(0, 0, 0);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
