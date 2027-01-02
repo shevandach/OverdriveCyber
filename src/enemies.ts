@@ -518,11 +518,11 @@ export class EnemyManager {
         }
       }
 
-      const startPos = new THREE.Vector3(
-        (Math.random() - 0.5) * 11,
-        2.5 + Math.random() * 5,
-        -48 - Math.random() * 20
-      );
+      // Spawn desert flying Wyvern much closer & lower so players clearly see & shoot it before it latches!
+      const isWyv = isDesert && Boolean(wyvRoot);
+      const startPos = isWyv
+        ? new THREE.Vector3((Math.random() - 0.5) * 9, 2.0 + Math.random() * 2.2, -26 - Math.random() * 10)
+        : new THREE.Vector3((Math.random() - 0.5) * 11, 2.5 + Math.random() * 5, -48 - Math.random() * 20);
       g.position.copy(startPos);
       this.scene.add(g);
 
@@ -2426,8 +2426,8 @@ export class EnemyManager {
           }
         }
         if (!e.latched) {
-          const weave = Math.sin(e.age * 4.6);
-          e.group.position.z += 15 * dt;
+          const weave = Math.sin(e.age * (e.wyvRoot ? 2.8 : 4.6));
+          e.group.position.z += (e.wyvRoot ? 9.5 : 15) * dt;
           e.group.position.x = THREE.MathUtils.clamp(e.group.position.x + weave * 3.2 * dt, -6.0, 6.0);
           e.group.position.y = THREE.MathUtils.lerp(e.group.position.y, e.latchOffset.y, dt * 2.6);
           e.group.rotation.z = THREE.MathUtils.damp(e.group.rotation.z, -weave * 0.28, 10, dt);
@@ -2531,24 +2531,25 @@ export class EnemyManager {
       } else if (e.kind === 'mantis-ripper') {
         if (e.mixer) e.mixer.update(dt);
         if (e.isAgnaktor && e.age < 2.25) {
-          // Dramatic sand-burrow swim from horizon (0..1.4s) -> explosive sand eruption (1.4..2.25s)!
+          // Dramatic sand-burrow swim from horizon (0..1.4s) -> smooth eruption & grounded settle (1.4..2.25s)!
           if (e.age < 1.4) {
             const u = e.age / 1.4;
-            const swimZ = THREE.MathUtils.lerp(-50, -13.5, u * u * (3 - 2 * u));
-            const swimX = e.flankSide * 4.6 + Math.sin(e.age * 7.5 + e.id) * 1.4;
-            // Keep dorsal ridge/head visibly slicing above the sand road!
-            const swimY = 0.25 + Math.sin(e.age * 16) * 0.28;
+            const swimZ = THREE.MathUtils.lerp(-46, -13.0, u * u * (3 - 2 * u));
+            const swimX = e.flankSide * 4.6 + Math.sin(e.age * 5.2 + e.id) * 1.1;
+            // Keep body deeply submerged so only the dorsal crest/snout slices the sand!
+            const swimY = -0.82 + Math.sin(e.age * 11) * 0.16;
             e.group.position.set(swimX, swimY, swimZ);
-            e.group.lookAt(swimX + Math.cos(e.age * 7.5) * 0.8, 0.9, swimZ + 5);
-            e.group.rotation.z = Math.sin(e.age * 14) * 0.22;
+            e.group.lookAt(swimX + Math.cos(e.age * 5.2) * 0.6, 0.25, swimZ + 5);
+            e.group.rotation.z = Math.sin(e.age * 9) * 0.12;
           } else {
             const u = (e.age - 1.4) / 0.85;
             const ease = 1 - Math.pow(1 - u, 3);
+            const hop = Math.sin(u * Math.PI) * Math.exp(-u * 1.6) * 1.15;
             e.group.position.x = THREE.MathUtils.damp(e.group.position.x, e.flankSide * 4.5, 9, dt);
-            e.group.position.z = THREE.MathUtils.lerp(-13.5, -8.5, ease);
-            e.group.position.y = THREE.MathUtils.lerp(0.25, 1.35, ease) + Math.sin(u * Math.PI) * 1.35;
-            e.group.lookAt(0, 2, -1);
-            e.group.rotation.x += THREE.MathUtils.lerp(-0.55, 0, ease);
+            e.group.position.z = THREE.MathUtils.lerp(-13.0, -8.5, ease);
+            e.group.position.y = THREE.MathUtils.lerp(-0.82, 0.36, ease) + hop;
+            e.group.lookAt(0, 1.4, -1);
+            e.group.rotation.x += THREE.MathUtils.lerp(-0.38, 0, ease);
           }
           continue;
         }
@@ -2592,9 +2593,9 @@ export class EnemyManager {
         const isGroundMeerkat = e.bioVariant === 'desert';
         const runStride = Math.sin(e.age * 13.5 + e.id);
         const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
-        // Grounded Agnaktor stands cleanly on the sand (y ~ 1.35), NOT sunk below the road!
+        // Grounded Agnaktor feet sit solidly on the sand road (y ~ 0.36, zero floating!)
         const targetY = e.isAgnaktor
-          ? 1.35
+          ? 0.36
           : isGroundMeerkat
             ? 1.52 + Math.abs(runStride) * 0.34
             : 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
@@ -2603,11 +2604,12 @@ export class EnemyManager {
         e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, isGroundMeerkat ? 14 : 8, dt);
         e.group.position.z = THREE.MathUtils.damp(e.group.position.z, targetZ, 7, dt);
 
-        e.group.lookAt(0, isGroundMeerkat ? 1.55 : 2, -1);
-        e.group.rotation.x += pitchOffset + (isGroundMeerkat ? 0.14 + Math.sin(e.age * 13.5 + e.id) * 0.08 : 0);
+        e.group.lookAt(0, e.isAgnaktor ? 1.35 : isGroundMeerkat ? 1.55 : 2, -1);
+        const agnBreath = e.isAgnaktor ? Math.sin(e.age * 2.8 + e.id) * 0.035 : 0;
+        e.group.rotation.x += pitchOffset + (e.isAgnaktor ? agnBreath : isGroundMeerkat ? 0.14 + Math.sin(e.age * 13.5 + e.id) * 0.08 : 0);
         e.group.rotation.z +=
-          -e.flankSide * (lungeOffset * 0.06) +
-          (isGroundMeerkat ? runStride * 0.12 : Math.sin(e.age * 2.2) * 0.04);
+          -e.flankSide * (lungeOffset * 0.05) +
+          (e.isAgnaktor ? Math.sin(e.age * 1.8 + e.id) * 0.03 : isGroundMeerkat ? runStride * 0.12 : Math.sin(e.age * 2.2) * 0.04);
         e.group.scale.setScalar(1);
 
         if (e.arms && e.arms.length >= 2) {
