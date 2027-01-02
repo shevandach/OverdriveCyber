@@ -527,9 +527,9 @@ export class EnemyManager {
     if (isDesert && this.desertEagleTemplate) {
       // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & exact visual hitbox sync!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      wyv.scale.setScalar(1.5);
-      // Cancel node 13 (wivern__02_10) built-in translation [0, 3.289, -0.289] * 1.5 so visual aligns 1:1 with hitbox!
-      wyv.position.set(0, -4.93, 0.43);
+      wyv.scale.setScalar(1.2);
+      // Cancel node 13 built-in translation [0, 3.289, -0.289] * 1.2 + slight drop into crosshair sweet spot
+      wyv.position.set(0, -4.55, 0.35);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
@@ -2368,7 +2368,8 @@ export class EnemyManager {
         }
       } else if (e.kind === 'volt-spider') {
         if (e.mixer) e.mixer.update(dt);
-        const targetZ = -16;
+        const isFlyingWyvern = Boolean(e.mixer);
+        const targetZ = isFlyingWyvern ? -10.5 : -16;
         const targetX = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 1.35 + e.id) * 2.35, -5.4, 5.4);
         const prevX = e.group.position.x;
         e.group.position.z = THREE.MathUtils.lerp(e.group.position.z, targetZ, dt * 1.8);
@@ -2387,11 +2388,10 @@ export class EnemyManager {
           hopArc = 4 * u * (1 - u); // smooth parabola 0 -> 1 -> 0
           hopVel = 1 - 2 * u;       // +1 rising, 0 apex, -1 falling
         }
-        const isFlyingWyvern = Boolean(e.mixer);
         const targetY = isFlyingWyvern
-          ? 2.25 + Math.sin(e.age * 2.2 + e.id) * 0.35
+          ? 1.75 + Math.sin(e.age * 2.2 + e.id) * 0.25
           : 3.2 - crouch + hopArc * 2.4;
-        e.group.position.y = Math.max(isFlyingWyvern ? 1.85 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
+        e.group.position.y = Math.max(isFlyingWyvern ? 1.45 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
 
         e.group.lookAt(0, 2.0, 0);
         const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
