@@ -527,7 +527,7 @@ export class EnemyManager {
     if (isDesert && this.desertEagleTemplate) {
       // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & centered flying pivot!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      wyv.scale.setScalar(1.2);
+      wyv.scale.setScalar(1.5);
       wyv.position.set(0, -1.0, 0);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
@@ -2380,9 +2380,9 @@ export class EnemyManager {
         }
         const isFlyingWyvern = Boolean(e.mixer);
         const targetY = isFlyingWyvern
-          ? 5.6 + Math.sin(e.age * 2.2 + e.id) * 0.55
+          ? 3.9 + Math.sin(e.age * 2.2 + e.id) * 0.45
           : 3.2 - crouch + hopArc * 2.4;
-        e.group.position.y = Math.max(isFlyingWyvern ? 5.0 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
+        e.group.position.y = Math.max(isFlyingWyvern ? 3.4 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
 
         e.group.lookAt(0, 2.0, 0);
         const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
