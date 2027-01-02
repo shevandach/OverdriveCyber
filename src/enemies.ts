@@ -525,12 +525,10 @@ export class EnemyManager {
 
     let mixer: THREE.AnimationMixer | undefined;
     if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: FLYING WYVERN (Protofactor GLB — exact raw-extent scale, ignores buggy SkinnedMesh Box3!) ===
+      // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & centered flying pivot!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      // Raw GLB bounds: X[-23.6..15.4], Y[92.7..102.2], Z[-43.9..-0.6] (~43 units)
-      const scale = 0.032;
-      wyv.scale.setScalar(scale);
-      wyv.position.set(0, -97.0 * scale, 22.0 * scale);
+      wyv.scale.setScalar(0.095);
+      wyv.position.set(0, -1.2, 0);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
