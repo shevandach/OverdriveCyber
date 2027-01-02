@@ -525,17 +525,12 @@ export class EnemyManager {
 
     let mixer: THREE.AnimationMixer | undefined;
     if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: FLYING WYVERN (Protofactor GLB with 34 real animations — flyStationaryLoop!) ===
+      // === ARC 3: FLYING WYVERN (Protofactor GLB — exact raw-extent scale, ignores buggy SkinnedMesh Box3!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      const box = new THREE.Box3().setFromObject(wyv);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = Math.max(0.0005, Math.min(5.0, 2.4 / maxDim));
+      // Raw GLB bounds: X[-23.6..15.4], Y[92.7..102.2], Z[-43.9..-0.6] (~43 units)
+      const scale = 0.032;
       wyv.scale.setScalar(scale);
-      wyv.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+      wyv.position.set(0, -97.0 * scale, 22.0 * scale);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
@@ -782,19 +777,14 @@ export class EnemyManager {
     let mixer: THREE.AnimationMixer | undefined;
     let isAgnaktor = false;
     if (isDesert && this.desertMeerkatTemplate) {
-      // === ARC 3: AGNAKTOR SAND-LEVIATHAN (Rigged GLB + idle AnimationMixer + burrow eruption entry!) ===
+      // === ARC 3: AGNAKTOR SAND-LEVIATHAN (exact raw-extent scale, ignores buggy SkinnedMesh Box3!) ===
       isAgnaktor = true;
       const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
-      const box = new THREE.Box3().setFromObject(agn);
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = Math.max(0.0003, Math.min(5.0, 2.4 / maxDim));
+      // Raw GLB bounds: X[-4155..2808] (~6964 units long along X)
+      const scale = 0.00032;
       agn.scale.setScalar(scale);
-      agn.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-      // Agnaktor length axis is along X (-4155..+2808), rotate -90° so snout faces straight toward player's car (+Z)
+      agn.position.set(0, 545 * scale, 673 * scale);
+      // Rotate -90° so snout faces straight toward player's car (+Z)
       agn.rotation.y = -Math.PI / 2;
       agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
@@ -2392,9 +2382,9 @@ export class EnemyManager {
         }
         const isFlyingWyvern = Boolean(e.mixer);
         const targetY = isFlyingWyvern
-          ? 4.65 + Math.sin(e.age * 2.2 + e.id) * 0.65
+          ? 5.6 + Math.sin(e.age * 2.2 + e.id) * 0.55
           : 3.2 - crouch + hopArc * 2.4;
-        e.group.position.y = Math.max(isFlyingWyvern ? 4.0 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
+        e.group.position.y = Math.max(isFlyingWyvern ? 5.0 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
 
         e.group.lookAt(0, 2.0, 0);
         const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
