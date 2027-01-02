@@ -293,7 +293,7 @@ export class EnemyManager {
         }
         g.add(wyv);
         const hitProxy = new THREE.Mesh(
-          new THREE.SphereGeometry(1.15, 8, 8),
+          new THREE.SphereGeometry(2.65, 10, 10),
           new THREE.MeshBasicMaterial({ visible: false })
         );
         if (wyvPelvis) (wyvPelvis as THREE.Object3D).add(hitProxy);
