@@ -292,12 +292,13 @@ export class EnemyManager {
           mixer.clipAction(clip).play();
         }
         g.add(wyv);
+        // Attach hitbox directly to root group g (NOT inside scaled FBX bones!)
+        // True world-space radius 2.15 (4.3 units wide) centered right on the auto-centered Wyvern!
         const hitProxy = new THREE.Mesh(
-          new THREE.SphereGeometry(2.65, 10, 10),
+          new THREE.SphereGeometry(2.15, 10, 10),
           new THREE.MeshBasicMaterial({ visible: false })
         );
-        if (wyvPelvis) (wyvPelvis as THREE.Object3D).add(hitProxy);
-        else g.add(hitProxy);
+        g.add(hitProxy);
         this.registerHitMesh(hitProxy, id, false);
       } else if (isDesert) {
         // === ARC 3: SAND-LOCUST (Natural Bronze-Tan Desert Locust) ===
