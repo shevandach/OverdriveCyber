@@ -264,7 +264,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(0x050814);
     this.scene.fog = new THREE.FogExp2(0x060918, 0.0095);
 
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 340);
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 520);
     this.camera.position.set(0, 2.3, 0);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -2466,7 +2466,7 @@ export class WorldScene {
       // Minecraft-style chunk culling: wide render distance so flanks stay full, frustum skips behind-camera chunks
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 360 * 360;
+      const maxDistSq = 480 * 480;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -2475,7 +2475,7 @@ export class WorldScene {
         const dz = this.cullWorldPos.z - this.camera.position.z;
         const inRange = dx * dx + dy * dy + dz * dz <= maxDistSq;
         if (inRange) {
-          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.15);
+          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.35);
           ch.mesh.visible = this.cullFrustum.intersectsSphere(this.cullSphere);
         } else {
           ch.mesh.visible = false;
@@ -3311,10 +3311,12 @@ export class WorldScene {
     // tiled along Z with alternating mirror-Z flips so every loop seam matches edge-to-edge with ZERO breaks!
     root.updateMatrixWorld(true);
     const grid = 4;
-    const minX = -33, maxX = 28, minZ = -26, maxZ = 30;
+    // Exact bounds from the actual mesh triangles so mirrored Z seams join with 0.000 gap!
+    const minX = -32.5, maxX = 27.0, minZ = -25.2, maxZ = 29.1;
     const centerZ = (minZ + maxZ) * 0.5;
     const scale = 2.8;
-    const laneHalfWidth = 9.0;
+    const buildingEdgeX = 15.5; // Real buildings start around X=15.5 (X[18..27] is empty sand rim)
+    const laneHalfWidth = 6.0;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
@@ -3404,11 +3406,11 @@ export class WorldScene {
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
-    // 3 alternating Z tiles [normal, mirroredZ, normal] for exact edge-to-edge seamless looping on BOTH sides!
-    const halfRightEdge = maxX * scale;
+    // Pull real buildings/ruins close on BOTH sides of the sand road (empty outer rim blends beneath road!)
+    const halfEdge = buildingEdgeX * scale;
     const sides = [
-      { mirrorX: 1, offsetX: -(laneHalfWidth + halfRightEdge) },
-      { mirrorX: -1, offsetX: laneHalfWidth + halfRightEdge },
+      { mirrorX: 1, offsetX: -(laneHalfWidth + halfEdge) },
+      { mirrorX: -1, offsetX: laneHalfWidth + halfEdge },
     ];
     const zTiles = [
       { z: 0, mirrorZ: 1 },
