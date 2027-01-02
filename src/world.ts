@@ -275,7 +275,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(0x050814);
     this.scene.fog = new THREE.FogExp2(0x060918, 0.0095);
 
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 520);
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 680);
     this.camera.position.set(0, 2.3, 0);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -2482,7 +2482,7 @@ export class WorldScene {
       this.camera.updateMatrixWorld();
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 540 * 540;
+      const maxDistSq = 660 * 660;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -3359,7 +3359,8 @@ export class WorldScene {
     root.updateMatrixWorld(true);
     const minZ = -23.5, maxZ = 23.8;
     const centerZ = (minZ + maxZ) * 0.5;
-    const scale = 3.8;
+    // Scale 7.5x (~2x bigger than before) so white adobe houses realistically tower over the truck!
+    const scale = 7.5;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     const baseMeshes: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -3399,24 +3400,22 @@ export class WorldScene {
       roadMat
     );
     baseFloor.rotation.x = -Math.PI / 2;
-    baseFloor.position.set(0, -6.0, -this.desertMapSpanZ * 1.5);
+    baseFloor.position.set(0, -12.0, -this.desertMapSpanZ * 1.5);
     baseFloor.receiveShadow = true;
     this.desertMapGroup.add(baseFloor);
 
-    // 6 alternating mirror-Z tiles = massive seamless ~1,080-unit long desert loop!
+    // 4 alternating mirror-Z tiles at 7.5x = massive ~1,420-unit long desert village loop!
     const zTiles = [
       { z: 0, mirrorZ: 1 },
       { z: -this.desertMapSpanZ, mirrorZ: -1 },
       { z: -this.desertMapSpanZ * 2, mirrorZ: 1 },
       { z: -this.desertMapSpanZ * 3, mirrorZ: -1 },
-      { z: -this.desertMapSpanZ * 4, mirrorZ: 1 },
-      { z: -this.desertMapSpanZ * 5, mirrorZ: -1 },
     ];
 
     const res = this.desertGridRes;
-    this.desertGridMinX = -48;
-    this.desertGridMaxX = 48;
-    this.desertGridMinZ = -this.desertMapSpanZ * 5.2;
+    this.desertGridMinX = -72;
+    this.desertGridMaxX = 72;
+    this.desertGridMinZ = -this.desertMapSpanZ * 3.4;
     this.desertGridMaxZ = this.desertMapSpanZ * 0.6;
     const gridData = new Float32Array(res * res).fill(-10);
 
