@@ -182,6 +182,16 @@ export class WorldScene {
   private desertMapGroup: THREE.Group;
   private desertMapChunks: { mesh: THREE.Mesh; center: THREE.Vector3; radius: number }[] = [];
   private desertMapSpanZ = 160;
+  private desertHeightSamples: { x: number; z: number; y: number }[] = [];
+  private desertGroundY = 0;
+  private desertGroundPitch = 0;
+  private desertGroundRoll = 0;
+  private desertHeightGrid: Float32Array | null = null;
+  private desertGridMinX = -120;
+  private desertGridMaxX = 120;
+  private desertGridMinZ = -100;
+  private desertGridMaxZ = 100;
+  private desertGridRes = 64;
   private cullFrustum = new THREE.Frustum();
   private cullProjMat = new THREE.Matrix4();
   private cullSphere = new THREE.Sphere();
@@ -2665,33 +2675,40 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Realistic hill/dune-climbing animation with gentle camera clearance (grounded, never too high!)
+    // REAL O(1) terrain-following heightmap: truck climbs UP hills and descends DOWN smoothly, NEVER clipping inside!
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
-    let hoodClearY = 0;
-    if (this.arcId === 'desert' && this.desertSpeedScale > 0.08 && !this.desertEndingStopped) {
-      const p1 = (this.scrollZ * 0.042) % (Math.PI * 2);
-      const p2 = (this.scrollZ * 0.11 + 1.7) % (Math.PI * 2);
-      const hill = Math.pow(Math.max(0, Math.sin(p1)), 3); // broad natural dune/hill climb
-      const rock = Math.pow(Math.max(0, Math.sin(p2)), 6) * 0.45; // smaller rock crest
-      bumpY = (hill * 0.45 + rock * 0.22) * this.desertSpeedScale;
-      // Pitch UP on climb (cos > 0), pitch DOWN on descent (cos < 0)
-      bumpPitch = (Math.cos(p1) * hill * 0.042 + Math.cos(p2) * rock * 0.025) * this.desertSpeedScale;
-      bumpRoll = Math.sin(this.scrollZ * 0.075) * (hill * 0.5 + rock) * 0.032 * this.desertSpeedScale;
-      // Gentle lift just enough to keep the road visible over the hood
-      hoodClearY = Math.max(0, bumpPitch) * 3.8 + bumpY * 0.18;
+    if (this.arcId === 'desert' && !this.desertEndingStopped) {
+      const targetGroundY = this.sampleDesertGroundY(railX, -this.desertMapGroup.position.z);
+      const aheadY = this.sampleDesertGroundY(railX, -this.desertMapGroup.position.z - 6.0);
+      const leftY = this.sampleDesertGroundY(railX - 2.0, -this.desertMapGroup.position.z);
+      const rightY = this.sampleDesertGroundY(railX + 2.0, -this.desertMapGroup.position.z);
+      const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 6.0), -0.32, 0.36);
+      const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 4.0), -0.18, 0.18);
+      this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 7.5, dt);
+      this.desertGroundPitch = THREE.MathUtils.damp(this.desertGroundPitch, wantPitch, 6.5, dt);
+      this.desertGroundRoll = THREE.MathUtils.damp(this.desertGroundRoll, wantRoll, 6.5, dt);
+      bumpY = this.desertGroundY;
+      bumpPitch = this.desertGroundPitch;
+      bumpRoll = this.desertGroundRoll;
+    } else {
+      this.desertGroundY = 0;
+      this.desertGroundPitch = 0;
+      this.desertGroundRoll = 0;
     }
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
     const camX = railX + this.smoothAimSwayX * 0.65;
-    const camY = 2.3 + railY + bobY + bumpY + hoodClearY + rearPull * 0.35;
+    // Extra clearance when climbing steep slopes so the camera rides smoothly above the hill & hood
+    const climbLift = Math.max(0, bumpPitch) * 3.2;
+    const camY = 2.3 + railY + bobY + bumpY + climbLift + rearPull * 0.35;
     const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
       railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
-      2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.35,
+      2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.85,
       focusZ
     );
     // Real 90° -> -90° whip-pan yaw swing past the cockpit & buildings!
@@ -3411,8 +3428,9 @@ export class WorldScene {
 
     this.desertMapGroup.clear();
     this.desertMapChunks = [];
+    this.desertHeightSamples = [];
 
-    // Wide seamless sand road down the middle (covers far beyond edges so zero sky gap!)
+    // Wide seamless sand floor sitting BELOW the lowest vertex of desert_map.glb so no hill is ever sliced!
     const roadMat = new THREE.MeshStandardMaterial({
       map: this.desertTrackPBR.map,
       normalMap: this.desertTrackPBR.normalMap,
@@ -3426,7 +3444,7 @@ export class WorldScene {
       roadMat
     );
     centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -3.5, -this.desertMapSpanZ * 0.5);
+    centerRoad.position.set(0, -3.8, -this.desertMapSpanZ * 0.5);
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
@@ -3441,6 +3459,14 @@ export class WorldScene {
       { z: -this.desertMapSpanZ + 0.5, mirrorZ: -1 },
       { z: -this.desertMapSpanZ * 2 + 1.0, mirrorZ: 1 },
     ];
+
+    // Bake a fast 64x64 O(1) heightmap covering the central corridor [-32..+32] for real hill-climbing!
+    const res = this.desertGridRes;
+    this.desertGridMinX = -32;
+    this.desertGridMaxX = 32;
+    this.desertGridMinZ = -this.desertMapSpanZ * 2.2;
+    this.desertGridMaxZ = this.desertMapSpanZ * 0.6;
+    const gridData = new Float32Array(res * res).fill(-10);
 
     for (const tile of zTiles) {
       for (const side of sides) {
@@ -3457,6 +3483,20 @@ export class WorldScene {
           g.translate(side.offsetX, 0, tile.z);
           g.computeBoundingSphere();
 
+          // Stamp central-lane terrain vertices into the O(1) heightmap
+          const pa = g.attributes.position as THREE.BufferAttribute;
+          for (let vi = 0; vi < pa.count; vi += 3) {
+            const vx = pa.getX(vi);
+            if (vx < this.desertGridMinX || vx > this.desertGridMaxX) continue;
+            const vz = pa.getZ(vi);
+            if (vz < this.desertGridMinZ || vz > this.desertGridMaxZ) continue;
+            const vy = pa.getY(vi);
+            const ix = Math.min(res - 1, Math.max(0, Math.floor(((vx - this.desertGridMinX) / (this.desertGridMaxX - this.desertGridMinX)) * res)));
+            const iz = Math.min(res - 1, Math.max(0, Math.floor(((vz - this.desertGridMinZ) / (this.desertGridMaxZ - this.desertGridMinZ)) * res)));
+            const cell = iz * res + ix;
+            if (vy > gridData[cell]) gridData[cell] = vy;
+          }
+
           const mesh = new THREE.Mesh(g, mat);
           mesh.receiveShadow = true;
           mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
@@ -3471,6 +3511,7 @@ export class WorldScene {
         }
       }
     }
+    this.desertHeightGrid = gridData;
 
     this.desertMapGroup.position.set(0, 0, 0);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
@@ -3480,6 +3521,24 @@ export class WorldScene {
       this.planarReflection.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
     }
+  }
+
+  private sampleDesertGroundY(wx: number, wz: number): number {
+    if (!this.desertHeightGrid) return 0;
+    const res = this.desertGridRes;
+    const fx = ((wx - this.desertGridMinX) / (this.desertGridMaxX - this.desertGridMinX)) * (res - 1);
+    const fz = ((wz - this.desertGridMinZ) / (this.desertGridMaxZ - this.desertGridMinZ)) * (res - 1);
+    if (fx < 0 || fx >= res - 1 || fz < 0 || fz >= res - 1) return 0;
+    const x0 = Math.floor(fx), z0 = Math.floor(fz);
+    const tx = fx - x0, tz = fz - z0;
+    const g = this.desertHeightGrid;
+    const h00 = Math.max(0, g[z0 * res + x0]);
+    const h10 = Math.max(0, g[z0 * res + x0 + 1]);
+    const h01 = Math.max(0, g[(z0 + 1) * res + x0]);
+    const h11 = Math.max(0, g[(z0 + 1) * res + x0 + 1]);
+    const top = h00 * (1 - tx) + h10 * tx;
+    const bot = h01 * (1 - tx) + h11 * tx;
+    return top * (1 - tz) + bot * tz;
   }
 
   public render(): void {
