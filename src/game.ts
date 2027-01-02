@@ -145,6 +145,9 @@ export class NeonOverdriveGame {
           this.showPickupToast('DARAH FULL LAGI! FASE 2: SPARKY COIL MODE!', true);
           sound.speakWarning('Warning. Boss regenerated. Phase two sparky coils activated.');
         } else if (phase === 3) {
+          if (this.activeArc === 'desert') {
+            sound.playBossRoar('/audio/desert_boss_lastbar.wav');
+          }
           this.showPickupToast('DARAH FULL LAGI! FASE 3: OVERDRIVE FINAL!', true);
           sound.speakWarning('Warning. Final phase overdrive. Signal blackout detected.');
         }
