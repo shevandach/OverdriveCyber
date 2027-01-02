@@ -177,6 +177,9 @@ export class NeonOverdriveGame {
       },
       onBlackoutTrigger: () => this.triggerBlackout(),
       onSpiderShoot: () => sound.playSpiderShoot(),
+      onBossShoot: () => {
+        if (this.activeArc === 'desert') sound.playBossRoar('/audio/desert_boss_attack.wav');
+      },
     });
     this.hud = new HudManager();
 

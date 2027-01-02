@@ -161,6 +161,7 @@ class SoundEngine {
         '/audio/desert_boss_intro.wav',
         '/audio/desert_orb_charge.wav',
         '/audio/desert_boss_lastbar.wav',
+        '/audio/desert_boss_attack.wav',
       ])
     );
     for (const url of uniqueUrls) {

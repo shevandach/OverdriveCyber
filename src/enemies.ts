@@ -94,6 +94,7 @@ export interface EnemyCallbacks {
   onBijudamaFailed?: (pos: THREE.Vector3) => void;
   onBlackoutTrigger?: () => void;
   onSpiderShoot?: () => void;
+  onBossShoot?: () => void;
 }
 
 let nextEntityId = 1;
@@ -2826,6 +2827,7 @@ export class EnemyManager {
             e.attackTimer = e.bossPhase === 3 ? 1.75 : 2.3;
             this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(-2.4, 0.4, 1.8)));
             this.spawnProjectile('missile', e.group.position.clone().add(new THREE.Vector3(2.4, 0.4, 1.8)));
+            this.cb.onBossShoot?.();
           }
         }
       } else if (e.kind === 'centipede-titan' && e.bossStyle === 'frost-owl') {
