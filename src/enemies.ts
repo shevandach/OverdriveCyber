@@ -783,15 +783,18 @@ export class EnemyManager {
       box.getSize(size);
       box.getCenter(center);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = 6.2 / maxDim;
+      const scale = Math.max(0.0004, Math.min(5.0, 6.8 / maxDim));
       agn.scale.setScalar(scale);
-      agn.position.set(-center.x * scale, -box.min.y * scale - 0.8, -center.z * scale);
+      agn.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
       agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
+          // Never frustum-cull SkinnedMesh whose animated/scaled bounds can confuse Three.js!
+          o.frustumCulled = false;
           o.castShadow = true;
           o.receiveShadow = true;
           if (o.material instanceof THREE.MeshStandardMaterial) {
-            o.material.envMapIntensity = 1.2;
+            o.material.envMapIntensity = 1.25;
+            o.material.side = THREE.DoubleSide;
             o.material.needsUpdate = true;
           }
           this.registerHitMesh(o, id, false);
@@ -2425,18 +2428,19 @@ export class EnemyManager {
           // Dramatic sand-burrow swim from horizon (0..1.4s) -> explosive sand eruption (1.4..2.25s)!
           if (e.age < 1.4) {
             const u = e.age / 1.4;
-            const swimZ = THREE.MathUtils.lerp(-54, -13.5, u * u * (3 - 2 * u));
+            const swimZ = THREE.MathUtils.lerp(-50, -13.5, u * u * (3 - 2 * u));
             const swimX = e.flankSide * 4.6 + Math.sin(e.age * 7.5 + e.id) * 1.4;
-            const swimY = -1.65 + Math.sin(e.age * 16) * 0.32;
+            // Keep dorsal ridge/head visibly slicing above the sand road!
+            const swimY = -0.35 + Math.sin(e.age * 16) * 0.28;
             e.group.position.set(swimX, swimY, swimZ);
-            e.group.lookAt(swimX + Math.cos(e.age * 7.5) * 0.8, 0.2, swimZ + 5);
+            e.group.lookAt(swimX + Math.cos(e.age * 7.5) * 0.8, 0.6, swimZ + 5);
             e.group.rotation.z = Math.sin(e.age * 14) * 0.22;
           } else {
             const u = (e.age - 1.4) / 0.85;
             const ease = 1 - Math.pow(1 - u, 3);
             e.group.position.x = THREE.MathUtils.damp(e.group.position.x, e.flankSide * 4.5, 9, dt);
             e.group.position.z = THREE.MathUtils.lerp(-13.5, -8.5, ease);
-            e.group.position.y = THREE.MathUtils.lerp(-1.65, 1.85, ease) + Math.sin(u * Math.PI) * 1.35;
+            e.group.position.y = THREE.MathUtils.lerp(-0.35, 1.9, ease) + Math.sin(u * Math.PI) * 1.45;
             e.group.lookAt(0, 2, -1);
             e.group.rotation.x += THREE.MathUtils.lerp(-0.55, 0, ease);
           }
