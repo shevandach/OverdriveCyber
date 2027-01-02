@@ -1735,8 +1735,11 @@ export class WorldScene {
     }
     this.scene.environment = isCyber ? this.cyberEnvMap : isDesert ? this.desertEnvMap : null;
     this.instancing.setVisible(isCyber && stageId !== 3);
-    this.desertInstancing.setVisible(isDesert);
+    this.desertInstancing.setVisible(isDesert && this.desertMapChunks.length === 0);
     this.desertMapGroup.visible = isDesert && this.desertMapChunks.length > 0;
+    for (const ch of this.trackChunks) {
+      ch.visible = !(isDesert && this.desertMapChunks.length > 0);
+    }
     this.volumetric.setVisible(isCyber || (isDesert && RENDER_CONFIG.desert.volumetric.enabled));
     if (isDesert) {
       this.volumetric.setDesertMode(true);
@@ -2450,6 +2453,8 @@ export class WorldScene {
     this.desertInstancing.update(speed, dt);
     if (this.arcId === 'desert' && this.desertMapChunks.length > 0) {
       this.desertMapGroup.visible = true;
+      this.desertInstancing.setVisible(false);
+      for (const ch of this.trackChunks) ch.visible = false;
       this.desertMapGroup.position.z += speed * dt;
       if (this.desertMapGroup.position.z > this.desertMapSpanZ * 0.5) {
         this.desertMapGroup.position.z -= this.desertMapSpanZ * 0.5;
@@ -3299,19 +3304,20 @@ export class WorldScene {
   }
 
   private buildDesertMapChunks(root: THREE.Group): void {
-    // Rotate Z-up Battlefield 1 map flat onto X/Z plane & split triangles into a 4x4 chunk grid
+    // Note: Sketchfab_model node already has the Z-up -> Y-up matrix baked in!
+    // Do NOT apply another rotationX(-PI/2) or the map stands upright like a wall.
     root.updateMatrixWorld(true);
     const grid = 4;
-    const minX = -34, maxX = 29, minZ = -26, maxZ = 30;
-    const scale = 3.2;
+    const minX = -33, maxX = 28, minZ = -26, maxZ = 30;
+    const scale = 2.6;
+    const laneHalfWidth = 12.0; // Clear driving corridor [-12..+12] so car never clips objects!
     this.desertMapSpanZ = (maxZ - minZ) * scale;
-    const rot = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
     const buckets = new Map<string, { b: Bucket; mat: THREE.Material }>();
     const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
     const nA = new THREE.Vector3(), nB = new THREE.Vector3(), nC = new THREE.Vector3();
-    const nMat = new THREE.Matrix3().getNormalMatrix(rot);
+    const nMat = new THREE.Matrix3();
 
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -3327,6 +3333,7 @@ export class WorldScene {
         mat.envMapIntensity = 0.55;
         mat.roughness = Math.max(mat.roughness, 0.85);
       }
+      nMat.getNormalMatrix(obj.matrixWorld);
 
       const triCount = index ? index.count / 3 : posAttr.count / 3;
       for (let t = 0; t < triCount; t++) {
@@ -3334,9 +3341,9 @@ export class WorldScene {
         const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
         const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
 
-        vA.fromBufferAttribute(posAttr, i0).applyMatrix4(obj.matrixWorld).applyMatrix4(rot);
-        vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld).applyMatrix4(rot);
-        vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld).applyMatrix4(rot);
+        vA.fromBufferAttribute(posAttr, i0).applyMatrix4(obj.matrixWorld);
+        vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld);
+        vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld);
 
         const cx = (vA.x + vB.x + vC.x) / 3;
         const cz = (vA.z + vB.z + vC.z) / 3;
@@ -3351,9 +3358,9 @@ export class WorldScene {
         }
         const b = entry.b;
         b.pos.push(
-          vA.x * scale, vA.y * scale - 1.5, vA.z * scale,
-          vB.x * scale, vB.y * scale - 1.5, vB.z * scale,
-          vC.x * scale, vC.y * scale - 1.5, vC.z * scale
+          vA.x * scale, vA.y * scale - 0.55, vA.z * scale,
+          vB.x * scale, vB.y * scale - 0.55, vB.z * scale,
+          vC.x * scale, vC.y * scale - 0.55, vC.z * scale
         );
         if (normAttr) {
           nA.fromBufferAttribute(normAttr, i0).applyMatrix3(nMat).normalize();
@@ -3373,29 +3380,67 @@ export class WorldScene {
 
     this.desertMapGroup.clear();
     this.desertMapChunks = [];
-    for (const { b, mat } of buckets.values()) {
-      if (b.pos.length === 0) continue;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
-      else g.computeVertexNormals();
-      if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      g.computeBoundingSphere();
 
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
-      this.desertMapGroup.add(mesh);
-      if (g.boundingSphere) {
-        this.desertMapChunks.push({
-          mesh,
-          center: g.boundingSphere.center.clone(),
-          radius: g.boundingSphere.radius,
-        });
+    // Flat sand road strip down the clear central lane so there is zero gap between the left & right map flanks
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: this.desertTrackPBR.map,
+      normalMap: this.desertTrackPBR.normalMap,
+      roughnessMap: this.desertTrackPBR.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.45,
+    });
+    const centerRoad = new THREE.Mesh(
+      new THREE.PlaneGeometry(laneHalfWidth * 2.5, this.desertMapSpanZ * 3.0),
+      roadMat
+    );
+    centerRoad.rotation.x = -Math.PI / 2;
+    centerRoad.position.set(0, -0.02, -45);
+    centerRoad.receiveShadow = true;
+    this.desertMapGroup.add(centerRoad);
+
+    // Place the Battlefield 1 terrain on BOTH sides of the road (left & mirrored right) with zero clipping!
+    const halfRightEdge = maxX * scale;
+    const sides = [
+      { mirror: 1, offsetX: -(laneHalfWidth + halfRightEdge) },
+      { mirror: -1, offsetX: laneHalfWidth + halfRightEdge },
+    ];
+
+    for (const side of sides) {
+      for (const { b, mat } of buckets.values()) {
+        if (b.pos.length === 0) continue;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+        if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+        else g.computeVertexNormals();
+        if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+        if (side.mirror < 0) {
+          g.scale(-1, 1, 1);
+        }
+        g.translate(side.offsetX, 0, 0);
+        g.computeBoundingSphere();
+
+        const mesh = new THREE.Mesh(g, mat);
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
+        this.desertMapGroup.add(mesh);
+        if (g.boundingSphere) {
+          this.desertMapChunks.push({
+            mesh,
+            center: g.boundingSphere.center.clone(),
+            radius: g.boundingSphere.radius,
+          });
+        }
       }
     }
+
     this.desertMapGroup.position.set(0, 0, -45);
-    this.desertMapGroup.visible = this.arcId === 'desert' && this.desertMapChunks.length > 0;
+    const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
+    this.desertMapGroup.visible = showNewMap;
+    if (showNewMap) {
+      this.desertInstancing.setVisible(false);
+      for (const ch of this.trackChunks) ch.visible = false;
+    }
   }
 
   public render(): void {
