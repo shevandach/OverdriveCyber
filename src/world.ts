@@ -179,6 +179,8 @@ export class WorldScene {
   private hiveTower: THREE.Group | null = null;
   private towerTemplate: THREE.Group | null = null;
   private desertRoadTemplate: THREE.Group | null = null;
+  private desertMesaTemplate: THREE.Group | null = null;
+  private desertCliffTemplate: THREE.Group | null = null;
   private desertMapGroup: THREE.Group;
   private desertMapChunks: { mesh: THREE.Mesh; center: THREE.Vector3; radius: number }[] = [];
   private desertMapSpanZ = 160;
@@ -1278,6 +1280,77 @@ export class WorldScene {
     );
 
     // Original Desert canyon road restored per user request (desert_map.glb disabled).
+    // Load real desert prop GLBs (saguaro cactus, mesa, cliff) to replace procedural blocks!
+    const normalizeProp = (root: THREE.Group, targetHeight: number): THREE.Group => {
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const scale = targetHeight / Math.max(size.y, 0.001);
+      root.scale.setScalar(scale);
+      root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+      root.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.receiveShadow = true;
+          o.castShadow = true;
+          if (o.material instanceof THREE.MeshStandardMaterial) {
+            o.material.envMapIntensity = 0.72;
+            o.material.needsUpdate = true;
+          }
+        }
+      });
+      const wrapper = new THREE.Group();
+      wrapper.add(root);
+      return wrapper;
+    };
+
+    loader.load(
+      '/models/desert_cactus.glb',
+      (gltf) => {
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            const g = (obj.geometry as THREE.BufferGeometry).clone();
+            g.applyMatrix4(obj.matrixWorld);
+            g.computeBoundingBox();
+            if (g.boundingBox) {
+              const sz = new THREE.Vector3();
+              g.boundingBox.getSize(sz);
+              const s = 4.2 / Math.max(sz.y, 0.001);
+              g.translate(0, -g.boundingBox.min.y, 0);
+              g.scale(s, s, s);
+            }
+            const m = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
+            if (m instanceof THREE.MeshStandardMaterial) m.envMapIntensity = 0.65;
+            this.desertInstancing.setCactusModel(g, m);
+          }
+        });
+      },
+      undefined,
+      (err) => console.warn('Desert cactus GLB load failed:', err)
+    );
+
+    loader.load(
+      '/models/desert_mesa.glb',
+      (gltf) => {
+        this.desertMesaTemplate = normalizeProp(gltf.scene, 19.0);
+        if (this.arcId === 'desert') this.buildStage(this.stageId, 'desert');
+      },
+      undefined,
+      (err) => console.warn('Desert mesa GLB load failed:', err)
+    );
+
+    loader.load(
+      '/models/desert_cliff.glb',
+      (gltf) => {
+        this.desertCliffTemplate = normalizeProp(gltf.scene, 12.5);
+        if (this.arcId === 'desert') this.buildStage(this.stageId, 'desert');
+      },
+      undefined,
+      (err) => console.warn('Desert cliff GLB load failed:', err)
+    );
 
     // Swap live menu diorama boss meshes with Colab Blender GLBs once loaded
     loader.load(
@@ -1973,35 +2046,52 @@ export class WorldScene {
           chunk.add(hillMesh);
         }
 
-        // Jagged flat-topped layered sandstone canyon mesas (REPLACES sharp striped cones!)
+        // Real GLB desert mesas & cliffs along canyon edges (fallback to procedural cylinder mesas until loaded)
         for (const side of [-1, 1]) {
           const seed = i * 13 + (side > 0 ? 7 : 3);
-          const h = 11 + (seed % 11);
-          const baseR = 7.4 + ((seed * 3) % 4) * 0.8;
-          const mesaGeo = new THREE.CylinderGeometry(baseR * 0.48, baseR, h, 9, 4);
-          const mPos = mesaGeo.attributes.position as THREE.BufferAttribute;
-          for (let vi = 0; vi < mPos.count; vi++) {
-            const vx = mPos.getX(vi);
-            const vy = mPos.getY(vi);
-            const vz = mPos.getZ(vi);
-            const radial = Math.hypot(vx, vz);
-            if (radial > 0.1) {
-              const ang = Math.atan2(vz, vx);
-              // Stepped eroded rock shelves + deterministic jagged displacement
-              const step = Math.sin((vy / h) * Math.PI * 5.0 + seed) * 0.12;
-              const jag =
-                Math.sin(ang * 3 + seed) * 0.18 +
-                Math.cos(ang * 5 - vy * 0.4 + seed) * 0.14;
-              const scaleR = 1.0 + step + jag;
-              mPos.setX(vi, vx * scaleR);
-              mPos.setZ(vi, vz * scaleR);
+          const useMesa = this.desertMesaTemplate && (i % 2 === 0 || !this.desertCliffTemplate);
+          const useCliff = this.desertCliffTemplate && !useMesa;
+          if (useMesa && this.desertMesaTemplate) {
+            const mesa = this.desertMesaTemplate.clone(true);
+            const s = 0.78 + (seed % 5) * 0.14;
+            mesa.scale.set(s, s * (0.88 + (seed % 3) * 0.16), s);
+            mesa.position.set(side * (23.0 + (seed % 4) * 2.2), -1.0, -3);
+            mesa.rotation.y = (seed % 8) * 0.78;
+            chunk.add(mesa);
+          } else if (useCliff && this.desertCliffTemplate) {
+            const cliff = this.desertCliffTemplate.clone(true);
+            const s = 0.72 + (seed % 4) * 0.15;
+            cliff.scale.set(s, s * (0.82 + (seed % 3) * 0.14), s);
+            cliff.position.set(side * (18.5 + (seed % 3) * 2.4), -0.8, -2);
+            cliff.rotation.y = (seed % 8) * 0.78;
+            chunk.add(cliff);
+          } else {
+            const h = 11 + (seed % 11);
+            const baseR = 7.4 + ((seed * 3) % 4) * 0.8;
+            const mesaGeo = new THREE.CylinderGeometry(baseR * 0.48, baseR, h, 9, 4);
+            const mPos = mesaGeo.attributes.position as THREE.BufferAttribute;
+            for (let vi = 0; vi < mPos.count; vi++) {
+              const vx = mPos.getX(vi);
+              const vy = mPos.getY(vi);
+              const vz = mPos.getZ(vi);
+              const radial = Math.hypot(vx, vz);
+              if (radial > 0.1) {
+                const ang = Math.atan2(vz, vx);
+                const step = Math.sin((vy / h) * Math.PI * 5.0 + seed) * 0.12;
+                const jag =
+                  Math.sin(ang * 3 + seed) * 0.18 +
+                  Math.cos(ang * 5 - vy * 0.4 + seed) * 0.14;
+                const scaleR = 1.0 + step + jag;
+                mPos.setX(vi, vx * scaleR);
+                mPos.setZ(vi, vz * scaleR);
+              }
             }
+            mesaGeo.computeVertexNormals();
+            const mesa = new THREE.Mesh(mesaGeo, desertRockMat);
+            mesa.position.set(side * (21.5 + (seed % 3) * 1.8), h / 2 - 1.2, -3);
+            mesa.rotation.y = (seed % 6) * 0.55;
+            chunk.add(mesa);
           }
-          mesaGeo.computeVertexNormals();
-          const mesa = new THREE.Mesh(mesaGeo, desertRockMat);
-          mesa.position.set(side * (21.5 + (seed % 3) * 1.8), h / 2 - 1.2, -3);
-          mesa.rotation.y = (seed % 6) * 0.55;
-          chunk.add(mesa);
 
           if (!this.desertRoadTemplate && (stageId === 1 || stageId === 4 || i % 2 === 0)) {
             const panel = new THREE.Mesh(

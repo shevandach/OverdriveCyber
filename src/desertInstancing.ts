@@ -185,6 +185,22 @@ export class DesertInstancing {
     mesh.setMatrixAt(index, this.dummy.matrix);
   }
 
+  public setCactusModel(geometry: THREE.BufferGeometry, material: THREE.Material): void {
+    const cactusLayer = this.layers[1];
+    if (!cactusLayer) return;
+    const oldMesh = cactusLayer.mesh;
+    const nextMesh = new THREE.InstancedMesh(geometry, material, cactusLayer.items.length);
+    nextMesh.frustumCulled = false;
+    nextMesh.receiveShadow = true;
+    for (let i = 0; i < cactusLayer.items.length; i++) {
+      this.applyMatrix(nextMesh, i, cactusLayer.items[i]);
+    }
+    nextMesh.instanceMatrix.needsUpdate = true;
+    this.group.remove(oldMesh);
+    this.group.add(nextMesh);
+    cactusLayer.mesh = nextMesh;
+  }
+
   public setVisible(visible: boolean): void {
     this.group.visible = visible;
   }
