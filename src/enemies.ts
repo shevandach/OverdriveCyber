@@ -53,6 +53,7 @@ export interface EnemyEntity {
     tail2?: THREE.Object3D;
     club?: THREE.Object3D;
   };
+  wyvernUniforms?: { uTime: { value: number }; uIntensity: { value: number } };
 }
 
 export interface EnemyProjectile {
@@ -1101,8 +1102,9 @@ export class EnemyManager {
       this.enemies.push(bloomBoss);
       return bloomBoss;
     } else if (arcId === 'desert') {
-      // === ARC 3 BOSS: DIABLOS DESERT WYVERN (Real sculpted high-detail GLB with Box3 auto-fit!) ===
+      // === ARC 3 BOSS: DIABLOS DESERT WYVERN (Real sculpted high-detail GLB + Vertex Shader animation!) ===
       let wyvernBones: EnemyEntity['wyvernBones'] = undefined;
+      let wyvernUniforms: EnemyEntity['wyvernUniforms'] = undefined;
       if (this.desertScorpionTemplate) {
         const model = cloneSkinned(this.desertScorpionTemplate) as THREE.Group;
         const box = new THREE.Box3().setFromObject(model);
@@ -1115,6 +1117,9 @@ export class EnemyManager {
         model.scale.setScalar(scale);
         model.position.set(-center.x * scale, -box.min.y * scale - 2.6, -center.z * scale);
         wyvernBones = {};
+        wyvernUniforms = { uTime: { value: 0 }, uIntensity: { value: 1.0 } };
+        const patchedMats = new Set<THREE.Material>();
+
         model.traverse((obj) => {
           if (obj.name === 'Wing_L_Bone') wyvernBones!.wingL = obj;
           if (obj.name === 'Wing_R_Bone') wyvernBones!.wingR = obj;
@@ -1128,10 +1133,42 @@ export class EnemyManager {
           if (obj instanceof THREE.Mesh) {
             obj.castShadow = true;
             obj.receiveShadow = true;
-            const mat = obj.material as THREE.MeshStandardMaterial | undefined;
-            if (mat) {
+            const origMat = obj.material as THREE.MeshStandardMaterial | undefined;
+            if (origMat) {
+              const mat = origMat.clone();
               mat.envMapIntensity = 1.25;
+              if (!patchedMats.has(mat)) {
+                patchedMats.add(mat);
+                const sharedUniforms = wyvernUniforms!;
+                mat.customProgramCacheKey = () => 'diablos_vertex_anim_v1';
+                mat.onBeforeCompile = (shader) => {
+                  shader.uniforms.uTime = sharedUniforms.uTime;
+                  shader.uniforms.uIntensity = sharedUniforms.uIntensity;
+                  shader.vertexShader =
+                    `uniform float uTime;\nuniform float uIntensity;\n` +
+                    shader.vertexShader.replace(
+                      '#include <begin_vertex>',
+                      `#include <begin_vertex>
+                      // Diablos raw local space is Z-up: X=wingspan (-4.1..4.1), Y=tail..head (-3.2..3.6), Z=height (0..2.6)
+                      float wingMask = smoothstep(0.95, 3.85, abs(transformed.x));
+                      float flap = sin(uTime * 3.4 - abs(transformed.x) * 0.25);
+                      transformed.z += flap * wingMask * 0.68 * uIntensity;
+                      transformed.y += cos(uTime * 3.4) * wingMask * 0.14 * uIntensity;
+
+                      float tailMask = smoothstep(-0.85, -3.05, transformed.y);
+                      transformed.x += sin(uTime * 2.6 + transformed.y * 0.85) * tailMask * 0.36 * uIntensity;
+
+                      float headMask = smoothstep(1.25, 3.25, transformed.y);
+                      transformed.z += sin(uTime * 2.2) * headMask * 0.14 * uIntensity;
+
+                      float torsoMask = (1.0 - wingMask) * (1.0 - tailMask) * (1.0 - headMask) * smoothstep(0.35, 1.4, transformed.z);
+                      float breath = 1.0 + sin(uTime * 2.3) * 0.028 * uIntensity;
+                      transformed.xy *= mix(1.0, breath, torsoMask);`
+                    );
+                };
+              }
               mat.needsUpdate = true;
+              obj.material = mat;
             }
             this.registerHitMesh(obj, id, false);
           }
@@ -1236,6 +1273,7 @@ export class EnemyManager {
         kind: 'centipede-titan',
         bossStyle: 'dune-scorpion',
         wyvernBones,
+        wyvernUniforms,
         group: g,
         hp: maxHp,
         maxHp,
@@ -2550,6 +2588,16 @@ export class EnemyManager {
           const snap = Math.sin(e.age * 7) * 0.25;
           e.arms[0].rotation.y = snap;
           e.arms[1].rotation.y = -snap;
+        }
+        if (e.wyvernUniforms) {
+          // Drive real-time vertex-shader wing flap, tail sway, head nod & breathing!
+          const speedMult = e.orbActive ? 1.65 : e.bossPhase === 3 ? 1.35 : 1.0;
+          e.wyvernUniforms.uTime.value += dt * speedMult;
+          e.wyvernUniforms.uIntensity.value = THREE.MathUtils.lerp(
+            e.wyvernUniforms.uIntensity.value,
+            e.orbActive ? 1.55 : e.bossPhase === 3 ? 1.25 : 1.0,
+            dt * 3.0
+          );
         }
         if (e.wyvernBones) {
           // Real 10-bone LBS animations: powerful wing flaps, roaring jaw, sweeping club tail!
