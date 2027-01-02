@@ -2680,40 +2680,28 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // REAL O(1) terrain-following + dramatic house-avoidance steering!
-    // Shifts desertMapGroup.position.x (NOT camera!) so the truck stays 100% locked to camera while turning cleanly around houses!
+    // Follow the EXACT 2-bright-tire-track spline extracted from desert_map_tex.jpg!
+    // Shifts desertMapGroup.position.x (NOT camera!) so the truck stays 100% locked to the camera & painted tire tracks!
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
     let desertFollowYaw = 0;
     if (this.arcId === 'desert' && !this.desertEndingStopped) {
       const localZ = -this.desertMapGroup.position.z;
-      const mapLocalX = -this.desertMapGroup.position.x;
-      const lookAhead = 22.0;
-      const hCenterAhead = this.sampleDesertGroundY(mapLocalX, localZ - lookAhead);
-      const aheadLeftY = this.sampleDesertGroundY(mapLocalX - 10.0, localZ - lookAhead);
-      const aheadRightY = this.sampleDesertGroundY(mapLocalX + 10.0, localZ - lookAhead);
-      const diff = aheadRightY - aheadLeftY;
-
-      // Steer strongly toward the open lower side; if a house looms straight ahead, dodge it hard!
-      let wantMapShiftX = this.desertSteerX * 0.98;
-      if (hCenterAhead > 3.2 || Math.abs(diff) > 1.0) {
-        const pushDir = diff >= 0 ? -1 : 1; // negative = steer left (map shifts +X), positive = steer right (map shifts -X)
-        wantMapShiftX = THREE.MathUtils.clamp(this.desertSteerX + pushDir * 14.0, -34, 34);
-      }
-      const prevSteer = this.desertSteerX;
-      this.desertSteerX = THREE.MathUtils.damp(this.desertSteerX, wantMapShiftX, 2.8, dt);
+      const trackNowX = this.sampleDesertTrackX(localZ);
+      const trackAheadX = this.sampleDesertTrackX(localZ - 18.0);
+      this.desertSteerX = THREE.MathUtils.damp(this.desertSteerX, trackNowX, 6.0, dt);
       this.desertMapGroup.position.x = -this.desertSteerX;
 
-      const steerVel = (this.desertSteerX - prevSteer) / Math.max(dt, 0.001);
-      const wantYaw = THREE.MathUtils.clamp(-steerVel * 0.032 + diff * 0.055, -0.28, 0.28);
-      this.desertSteerYaw = THREE.MathUtils.damp(this.desertSteerYaw, wantYaw, 4.5, dt);
+      // Exact tangent yaw matching the painted curve of the 2 bright tire-track lines!
+      const wantYaw = THREE.MathUtils.clamp(Math.atan2(-(trackAheadX - trackNowX), 18.0), -0.34, 0.34);
+      this.desertSteerYaw = THREE.MathUtils.damp(this.desertSteerYaw, wantYaw, 5.5, dt);
       desertFollowYaw = this.desertSteerYaw;
 
-      const targetGroundY = this.sampleDesertGroundY(-this.desertMapGroup.position.x, localZ);
-      const aheadY = this.sampleDesertGroundY(-this.desertMapGroup.position.x, localZ - 9.0);
-      const leftY = this.sampleDesertGroundY(-this.desertMapGroup.position.x - 3.0, localZ);
-      const rightY = this.sampleDesertGroundY(-this.desertMapGroup.position.x + 3.0, localZ);
+      const targetGroundY = this.sampleDesertGroundY(this.desertSteerX, localZ);
+      const aheadY = this.sampleDesertGroundY(this.desertSteerX, localZ - 9.0);
+      const leftY = this.sampleDesertGroundY(this.desertSteerX - 3.0, localZ);
+      const rightY = this.sampleDesertGroundY(this.desertSteerX + 3.0, localZ);
       const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 9.0), -0.32, 0.36);
       const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 6.0), -0.22, 0.22);
       this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 6.5, dt);
@@ -3493,6 +3481,39 @@ export class WorldScene {
       this.planarReflection.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
     }
+  }
+
+  // Exact 2-bright-tire-track centerline extracted from desert_map_tex.jpg (unscaled, rotateY(+PI/3), translateX=0.6)
+  private static readonly DESERT_TRACK_WP: [number, number][] = [
+    [-20.18, -0.6], [-16.53, -0.3], [-12.88, -1.0], [-9.23, -1.7],
+    [-5.58, -1.1],  [-1.93, -0.4],  [1.72, 0.3],    [5.38, -0.3],
+    [9.02, -0.5],   [12.68, -0.1],  [16.32, -0.6],  [19.97, -1.3],
+  ];
+
+  private sampleDesertTrackX(worldLocalZ: number): number {
+    const span = this.desertMapSpanZ;
+    if (span <= 1) return 0;
+    const scale = 12.0;
+    const half = span * 0.5;
+    // Fold seamlessly across alternating [normal, mirror-Z] tiles so the spline never jumps at seams!
+    const tileIdx = Math.floor((worldLocalZ + half) / span);
+    let inTile = worldLocalZ - tileIdx * span;
+    if (Math.abs(tileIdx) % 2 === 1) inTile = -inTile;
+    const zUnscaled = inTile / scale;
+
+    const wps = WorldScene.DESERT_TRACK_WP;
+    if (zUnscaled <= wps[0][0]) return wps[0][1] * scale;
+    if (zUnscaled >= wps[wps.length - 1][0]) return wps[wps.length - 1][1] * scale;
+    for (let i = 0; i < wps.length - 1; i++) {
+      const [z0, x0] = wps[i];
+      const [z1, x1] = wps[i + 1];
+      if (zUnscaled >= z0 && zUnscaled <= z1) {
+        const t = (zUnscaled - z0) / (z1 - z0);
+        const smooth = t * t * (3 - 2 * t); // smoothstep interpolation
+        return (x0 + (x1 - x0) * smooth) * scale;
+      }
+    }
+    return 0;
   }
 
   private sampleDesertGroundY(wx: number, wz: number): number {
