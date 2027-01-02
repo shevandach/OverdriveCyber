@@ -963,7 +963,7 @@ export class NeonOverdriveGame {
   }
 
   private damageHull(amount: number, source?: 'swarm' | 'mantis' | 'web' | 'missile'): void {
-    if (this.phase !== 'playing' || this.shockShieldTimer > 0) return;
+    if (this.phase !== 'playing' || this.shockShieldTimer > 0 || this.world.isLookingBack()) return;
 
     // Bonus shield absorbs damage before hull HP
     if (this.shield > 0) {

@@ -2316,6 +2316,10 @@ export class WorldScene {
     }
   }
 
+  public isLookingBack(): boolean {
+    return this.rearFlowDir < 0 || this.rearWhipAnim >= 0 || this.rearChaseActive;
+  }
+
   public triggerShake(amount: number): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, amount);
   }
@@ -2661,30 +2665,33 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Realistic rock-climbing suspension bounce when driving over desert bumps/rocks
+    // Realistic hill/dune-climbing animation with camera clearance so the truck hood NEVER blocks the view!
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
+    let hoodClearY = 0;
     if (this.arcId === 'desert' && this.desertSpeedScale > 0.08 && !this.desertEndingStopped) {
-      const p1 = (this.scrollZ * 0.055) % (Math.PI * 2);
-      const p2 = (this.scrollZ * 0.13 + 1.7) % (Math.PI * 2);
-      const rock1 = Math.pow(Math.max(0, Math.sin(p1)), 6); // crisp rock crest
-      const rock2 = Math.pow(Math.max(0, Math.sin(p2)), 8) * 0.55;
-      bumpY = (rock1 * 0.42 + rock2 * 0.24) * this.desertSpeedScale;
+      const p1 = (this.scrollZ * 0.042) % (Math.PI * 2);
+      const p2 = (this.scrollZ * 0.11 + 1.7) % (Math.PI * 2);
+      const hill = Math.pow(Math.max(0, Math.sin(p1)), 3); // broad natural dune/hill climb
+      const rock = Math.pow(Math.max(0, Math.sin(p2)), 6) * 0.45; // smaller rock crest
+      bumpY = (hill * 1.15 + rock * 0.38) * this.desertSpeedScale;
       // Pitch UP on climb (cos > 0), pitch DOWN on descent (cos < 0)
-      bumpPitch = (Math.cos(p1) * rock1 * 0.058 + Math.cos(p2) * rock2 * 0.036) * this.desertSpeedScale;
-      bumpRoll = Math.sin(this.scrollZ * 0.09) * (rock1 + rock2) * 0.042 * this.desertSpeedScale;
+      bumpPitch = (Math.cos(p1) * hill * 0.068 + Math.cos(p2) * rock * 0.04) * this.desertSpeedScale;
+      bumpRoll = Math.sin(this.scrollZ * 0.075) * (hill * 0.6 + rock) * 0.048 * this.desertSpeedScale;
+      // Lift camera smoothly above the hood whenever climbing upward
+      hoodClearY = Math.max(0, bumpPitch) * 10.5 + bumpY * 0.38;
     }
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
     const camX = railX + this.smoothAimSwayX * 0.65;
-    const camY = 2.3 + railY + bobY + bumpY + rearPull * 0.35;
+    const camY = 2.3 + railY + bobY + bumpY + hoodClearY + rearPull * 0.35;
     const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
       railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
-      2.3 + railY * 0.4 + avgAimY * 1.6,
+      2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.55,
       focusZ
     );
     // Real 90° -> -90° whip-pan yaw swing past the cockpit & buildings!
