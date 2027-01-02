@@ -824,8 +824,8 @@ export class EnemyManager {
       const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
       agn.scale.setScalar(0.62);
       agn.position.set(0, 0.0, 0);
-      // Rotate -90° so snout faces straight toward player's car (+Z)
-      agn.rotation.y = -Math.PI / 2;
+      // Rotate +90 deg so Agnaktor's HEAD faces straight toward player's car (+Z), not its tail!
+      agn.rotation.y = Math.PI / 2;
       agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.frustumCulled = false;
