@@ -1752,7 +1752,7 @@ export class WorldScene {
       this.planarReflection.setParams(RENDER_CONFIG.planarReflection);
       this.planarReflection.setRoughnessMap(activeAsphalt.roughnessMap);
       this.planarReflection.setVisible(true);
-    } else if (isDesert && RENDER_CONFIG.desert.mirageReflection.enabled) {
+    } else if (isDesert && this.desertMapChunks.length === 0 && RENDER_CONFIG.desert.mirageReflection.enabled) {
       this.planarReflection.setParams(RENDER_CONFIG.desert.mirageReflection);
       this.planarReflection.setRoughnessMap(this.desertTrackPBR.roughnessMap);
       this.planarReflection.setVisible(true);
@@ -2665,7 +2665,7 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Realistic hill/dune-climbing animation with camera clearance so the truck hood NEVER blocks the view!
+    // Realistic hill/dune-climbing animation with gentle camera clearance (grounded, never too high!)
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
@@ -2675,12 +2675,12 @@ export class WorldScene {
       const p2 = (this.scrollZ * 0.11 + 1.7) % (Math.PI * 2);
       const hill = Math.pow(Math.max(0, Math.sin(p1)), 3); // broad natural dune/hill climb
       const rock = Math.pow(Math.max(0, Math.sin(p2)), 6) * 0.45; // smaller rock crest
-      bumpY = (hill * 1.15 + rock * 0.38) * this.desertSpeedScale;
+      bumpY = (hill * 0.45 + rock * 0.22) * this.desertSpeedScale;
       // Pitch UP on climb (cos > 0), pitch DOWN on descent (cos < 0)
-      bumpPitch = (Math.cos(p1) * hill * 0.068 + Math.cos(p2) * rock * 0.04) * this.desertSpeedScale;
-      bumpRoll = Math.sin(this.scrollZ * 0.075) * (hill * 0.6 + rock) * 0.048 * this.desertSpeedScale;
-      // Lift camera smoothly above the hood whenever climbing upward
-      hoodClearY = Math.max(0, bumpPitch) * 10.5 + bumpY * 0.38;
+      bumpPitch = (Math.cos(p1) * hill * 0.042 + Math.cos(p2) * rock * 0.025) * this.desertSpeedScale;
+      bumpRoll = Math.sin(this.scrollZ * 0.075) * (hill * 0.5 + rock) * 0.032 * this.desertSpeedScale;
+      // Gentle lift just enough to keep the road visible over the hood
+      hoodClearY = Math.max(0, bumpPitch) * 3.8 + bumpY * 0.18;
     }
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
@@ -2691,7 +2691,7 @@ export class WorldScene {
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
       railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
-      2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.55,
+      2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.35,
       focusZ
     );
     // Real 90° -> -90° whip-pan yaw swing past the cockpit & buildings!
@@ -3426,7 +3426,7 @@ export class WorldScene {
       roadMat
     );
     centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -0.85, -this.desertMapSpanZ * 0.5);
+    centerRoad.position.set(0, -3.5, -this.desertMapSpanZ * 0.5);
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
@@ -3477,6 +3477,7 @@ export class WorldScene {
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
       this.desertInstancing.setVisible(false);
+      this.planarReflection.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
     }
   }
