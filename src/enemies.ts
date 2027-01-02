@@ -820,7 +820,7 @@ export class EnemyManager {
       isAgnaktor = true;
       const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
       agn.scale.setScalar(0.62);
-      agn.position.set(0, -1.15, 0);
+      agn.position.set(0, 0.0, 0);
       // Rotate -90° so snout faces straight toward player's car (+Z)
       agn.rotation.y = -Math.PI / 2;
       agn.traverse((o) => {
@@ -1298,6 +1298,7 @@ export class EnemyManager {
           new THREE.MeshBasicMaterial({ color: 0x452612 })
         );
         coil.position.set(0, 0.6 + c * 0.35, 1.8 - c * 1.9);
+        coil.visible = false;
         g.add(coil);
         sparkyCoils.push(coil);
       }
@@ -1892,6 +1893,7 @@ export class EnemyManager {
         enemy.sparkyStage = 0;
         if (enemy.sparkyCoils) {
           for (const coil of enemy.sparkyCoils) {
+            coil.visible = false;
             (coil.material as THREE.MeshBasicMaterial).color.setHex(0x1e293b);
           }
         }
@@ -2471,16 +2473,16 @@ export class EnemyManager {
             const swimZ = THREE.MathUtils.lerp(-50, -13.5, u * u * (3 - 2 * u));
             const swimX = e.flankSide * 4.6 + Math.sin(e.age * 7.5 + e.id) * 1.4;
             // Keep dorsal ridge/head visibly slicing above the sand road!
-            const swimY = -0.35 + Math.sin(e.age * 16) * 0.28;
+            const swimY = 0.25 + Math.sin(e.age * 16) * 0.28;
             e.group.position.set(swimX, swimY, swimZ);
-            e.group.lookAt(swimX + Math.cos(e.age * 7.5) * 0.8, 0.6, swimZ + 5);
+            e.group.lookAt(swimX + Math.cos(e.age * 7.5) * 0.8, 0.9, swimZ + 5);
             e.group.rotation.z = Math.sin(e.age * 14) * 0.22;
           } else {
             const u = (e.age - 1.4) / 0.85;
             const ease = 1 - Math.pow(1 - u, 3);
             e.group.position.x = THREE.MathUtils.damp(e.group.position.x, e.flankSide * 4.5, 9, dt);
             e.group.position.z = THREE.MathUtils.lerp(-13.5, -8.5, ease);
-            e.group.position.y = THREE.MathUtils.lerp(-0.35, 0.95, ease) + Math.sin(u * Math.PI) * 1.15;
+            e.group.position.y = THREE.MathUtils.lerp(0.25, 1.35, ease) + Math.sin(u * Math.PI) * 1.35;
             e.group.lookAt(0, 2, -1);
             e.group.rotation.x += THREE.MathUtils.lerp(-0.55, 0, ease);
           }
@@ -2526,9 +2528,9 @@ export class EnemyManager {
         const isGroundMeerkat = e.bioVariant === 'desert';
         const runStride = Math.sin(e.age * 13.5 + e.id);
         const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
-        // Grounded Agnaktor stalks firmly on the sand (y ~ 0.95), NOT bouncing/floating like the old meerkat!
+        // Grounded Agnaktor stands cleanly on the sand (y ~ 1.35), NOT sunk below the road!
         const targetY = e.isAgnaktor
-          ? 0.95
+          ? 1.35
           : isGroundMeerkat
             ? 1.52 + Math.abs(runStride) * 0.34
             : 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
@@ -2608,7 +2610,7 @@ export class EnemyManager {
             e.orbCooldown = (e.orbCooldown ?? 2.0) - dt;
             if (e.sparkyCoils) {
               for (const coil of e.sparkyCoils) {
-                (coil.material as THREE.MeshBasicMaterial).color.setHex(0x452612);
+                coil.visible = false;
               }
             }
             e.sparkyStage = 0;
@@ -2627,13 +2629,12 @@ export class EnemyManager {
             if (e.sparkyCoils) {
               const coilColors = [0xfbbf24, 0xf97316, 0xff2a00];
               for (let c = 0; c < e.sparkyCoils.length; c++) {
-                const mat = e.sparkyCoils[c].material as THREE.MeshBasicMaterial;
-                if (c < stage) {
+                const coil = e.sparkyCoils[c];
+                coil.visible = c < stage;
+                if (coil.visible) {
+                  const mat = coil.material as THREE.MeshBasicMaterial;
                   mat.color.setHex(Math.sin(e.age * (18 + stage * 8)) > -0.2 ? coilColors[c] : 0xfff3c4);
-                  e.sparkyCoils[c].scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
-                } else {
-                  mat.color.setHex(0x452612);
-                  e.sparkyCoils[c].scale.setScalar(1.0);
+                  coil.scale.setScalar(1.0 + Math.sin(e.age * 24 + c) * 0.08);
                 }
               }
             }
@@ -2648,7 +2649,7 @@ export class EnemyManager {
               e.orbCooldown = 6.2;
               if (e.sparkyCoils) {
                 for (const coil of e.sparkyCoils) {
-                  (coil.material as THREE.MeshBasicMaterial).color.setHex(0x452612);
+                  coil.visible = false;
                 }
               }
               this.cb.onBijudamaFailed?.(e.orbMesh.getWorldPosition(new THREE.Vector3()));
