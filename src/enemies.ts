@@ -56,6 +56,9 @@ export interface EnemyEntity {
   wyvernUniforms?: { uTime: { value: number }; uIntensity: { value: number } };
   mixer?: THREE.AnimationMixer;
   isAgnaktor?: boolean;
+  wyvRoot?: THREE.Object3D;
+  wyvPelvis?: THREE.Object3D;
+  wyvCentered?: boolean;
 }
 
 export interface EnemyProjectile {
@@ -524,14 +527,19 @@ export class EnemyManager {
     let coreRing: THREE.Object3D | undefined;
 
     let mixer: THREE.AnimationMixer | undefined;
+    let wyvRoot: THREE.Object3D | undefined;
+    let wyvPelvis: THREE.Object3D | undefined;
     if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & exact visual hitbox sync!) ===
+      // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-tracked hitbox & auto-grounded height!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
       wyv.scale.setScalar(1.2);
-      // Cancel node 13 built-in translation [0, 3.289, -0.289] * 1.2 + slight drop into crosshair sweet spot
-      wyv.position.set(0, -4.55, 0.35);
+      wyv.position.set(0, 0, 0);
       wyv.rotation.y = 0;
+      wyvRoot = wyv;
       wyv.traverse((o) => {
+        if (!wyvPelvis && /pelvis|hips|spine/i.test(o.name)) {
+          wyvPelvis = o;
+        }
         if (o instanceof THREE.Mesh) {
           o.frustumCulled = false;
           o.castShadow = true;
@@ -552,14 +560,16 @@ export class EnemyManager {
         mixer.clipAction(clip).play();
       }
       g.add(wyv);
-      // Use a centered invisible hit sphere instead of SkinnedMesh bind-pose raycasting
-      // so the hitbox ALWAYS matches where the animated Wyvern visually flies!
+      // Attach hitbox directly to the animated Pelvis bone so visual & hitbox are ALWAYS 1:1!
       const hitProxy = new THREE.Mesh(
-        new THREE.SphereGeometry(2.15, 10, 10),
+        new THREE.SphereGeometry(2.1, 10, 10),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      hitProxy.position.set(0, 0.2, 0);
-      g.add(hitProxy);
+      if (wyvPelvis) {
+        (wyvPelvis as THREE.Object3D).add(hitProxy);
+      } else {
+        g.add(hitProxy);
+      }
       this.registerHitMesh(hitProxy, id, false);
     } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
@@ -770,6 +780,8 @@ export class EnemyManager {
       coreRing,
       bioVariant: arcId === 'cybercity' ? 'none' : arcId,
       mixer,
+      wyvRoot,
+      wyvPelvis,
     });
   }
 
@@ -2368,6 +2380,14 @@ export class EnemyManager {
         }
       } else if (e.kind === 'volt-spider') {
         if (e.mixer) e.mixer.update(dt);
+        // Auto-center the animated Wyvern directly onto e.group.position using actual Pelvis bone world position!
+        if (e.wyvRoot && e.wyvPelvis && !e.wyvCentered) {
+          e.group.updateWorldMatrix(true, true);
+          e.wyvPelvis.getWorldPosition(this.tmpVec);
+          e.wyvRoot.position.y += e.group.position.y - this.tmpVec.y;
+          e.wyvRoot.position.z += e.group.position.z - this.tmpVec.z;
+          e.wyvCentered = true;
+        }
         const isFlyingWyvern = Boolean(e.mixer);
         const targetZ = isFlyingWyvern ? -10.5 : -16;
         const targetX = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 1.35 + e.id) * 2.35, -5.4, 5.4);
