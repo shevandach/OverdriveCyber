@@ -1101,12 +1101,19 @@ export class EnemyManager {
       this.enemies.push(bloomBoss);
       return bloomBoss;
     } else if (arcId === 'desert') {
-      // === ARC 3 BOSS: DIABLOS-INSPIRED DESERT WYVERN (10-Bone LBS GLB + SSS Wings + Jaw Roar!) ===
+      // === ARC 3 BOSS: DIABLOS DESERT WYVERN (Real sculpted high-detail GLB with Box3 auto-fit!) ===
       let wyvernBones: EnemyEntity['wyvernBones'] = undefined;
       if (this.desertScorpionTemplate) {
         const model = cloneSkinned(this.desertScorpionTemplate) as THREE.Group;
-        model.scale.setScalar(0.95);
-        model.position.set(0, 0.35, 0);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+        const scale = 13.5 / maxDim;
+        model.scale.setScalar(scale);
+        model.position.set(-center.x * scale, -box.min.y * scale - 2.6, -center.z * scale);
         wyvernBones = {};
         model.traverse((obj) => {
           if (obj.name === 'Wing_L_Bone') wyvernBones!.wingL = obj;
@@ -1122,13 +1129,11 @@ export class EnemyManager {
             obj.castShadow = true;
             obj.receiveShadow = true;
             const mat = obj.material as THREE.MeshStandardMaterial | undefined;
-            if (mat?.name === 'WyvernWingMembrane') {
-              // Subtle warm amber Subsurface Scattering glow through thin leathery bat wings
-              mat.emissive.setHex(0x6e310c);
-              mat.emissiveIntensity = 0.28;
+            if (mat) {
+              mat.envMapIntensity = 1.25;
+              mat.needsUpdate = true;
             }
-            const isCrit = mat?.name === 'WyvernEyeGlow' || mat?.name === 'WyvernMawCrimson';
-            this.registerHitMesh(obj, id, isCrit);
+            this.registerHitMesh(obj, id, false);
           }
         });
         g.add(model);
