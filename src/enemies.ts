@@ -527,8 +527,8 @@ export class EnemyManager {
     if (isDesert && this.desertEagleTemplate) {
       // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & centered flying pivot!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      wyv.scale.setScalar(0.095);
-      wyv.position.set(0, -1.2, 0);
+      wyv.scale.setScalar(0.24);
+      wyv.position.set(0, -1.0, 0);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
