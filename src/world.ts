@@ -2676,27 +2676,16 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // REAL O(1) terrain-following + smart steering AROUND tall hills/buildings!
+    // REAL O(1) terrain-following directly under the truck (camera stays locked to truck — never drifts off!)
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
     if (this.arcId === 'desert' && !this.desertEndingStopped) {
       const localZ = -this.desertMapGroup.position.z;
-      const aheadDist = 14.0;
-      const hCenterAhead = this.sampleDesertGroundY(this.desertSteerX, localZ - aheadDist);
-      let wantSteerX = this.desertSteerX * 0.96; // gently return toward center on open sand
-      if (hCenterAhead > 2.8) {
-        // Tall hill/building ahead -> steer smoothly toward the lower clear side!
-        const hLeft = this.sampleDesertGroundY(this.desertSteerX - 10, localZ - aheadDist);
-        const hRight = this.sampleDesertGroundY(this.desertSteerX + 10, localZ - aheadDist);
-        wantSteerX = hLeft <= hRight ? Math.max(-28, this.desertSteerX - 10) : Math.min(28, this.desertSteerX + 10);
-      }
-      this.desertSteerX = THREE.MathUtils.damp(this.desertSteerX, wantSteerX, 2.2, dt);
-
-      const targetGroundY = this.sampleDesertGroundY(this.desertSteerX, localZ);
-      const aheadY = this.sampleDesertGroundY(this.desertSteerX, localZ - 6.0);
-      const leftY = this.sampleDesertGroundY(this.desertSteerX - 2.0, localZ);
-      const rightY = this.sampleDesertGroundY(this.desertSteerX + 2.0, localZ);
+      const targetGroundY = this.sampleDesertGroundY(railX, localZ);
+      const aheadY = this.sampleDesertGroundY(railX, localZ - 6.0);
+      const leftY = this.sampleDesertGroundY(railX - 2.0, localZ);
+      const rightY = this.sampleDesertGroundY(railX + 2.0, localZ);
       const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 6.0), -0.32, 0.36);
       const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 4.0), -0.18, 0.18);
       this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 6.5, dt);
@@ -2709,11 +2698,10 @@ export class WorldScene {
       this.desertGroundY = 0;
       this.desertGroundPitch = 0;
       this.desertGroundRoll = 0;
-      this.desertSteerX = 0;
     }
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
-    const camX = railX + this.desertSteerX + this.smoothAimSwayX * 0.65;
+    const camX = railX + this.smoothAimSwayX * 0.65;
     // Extra clearance when climbing steep slopes so the camera rides smoothly above the hill & hood
     const climbLift = Math.max(0, bumpPitch) * 3.0;
     const camY = 2.3 + railY + bobY + bumpY + climbLift + rearPull * 0.35;
@@ -2721,7 +2709,7 @@ export class WorldScene {
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
-      railX * 0.25 + this.desertSteerX + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
+      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
       2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.85,
       focusZ
     );
