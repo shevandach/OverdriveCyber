@@ -207,7 +207,7 @@ export class EnemyManager {
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
     loadOne('/models/desert_wyvern.glb', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
-    loadOne('/models/desert_owl.glb', (g) => (this.desertOwlTemplate = g), 'Desert owl');
+    loadOne('/models/desert_cephalos.glb', (g) => (this.desertOwlTemplate = g), 'Desert cephalos', true);
     loadOne('/models/desert_eagle.glb', (g) => (this.desertEagleTemplate = g), 'Desert eagle');
     loadOne('/models/desert_meerkat.glb', (g) => (this.desertMeerkatTemplate = g), 'Desert meerkat');
   }
@@ -238,43 +238,29 @@ export class EnemyManager {
       const wings: THREE.Object3D[] = [];
 
       if (isDesert && this.desertOwlTemplate) {
-        // === ARC 3: DESERT OWL (Blender Colab GLB with live flapping wing pivots + feather roughness!) ===
-        const owl = this.desertOwlTemplate.clone(true);
-        owl.scale.setScalar(0.95);
-        const wingL = new THREE.Group();
-        const wingR = new THREE.Group();
-        wingL.position.set(-0.42, 0.14, 0.0);
-        wingR.position.set(0.42, 0.14, 0.0);
-        const toMoveL: THREE.Object3D[] = [];
-        const toMoveR: THREE.Object3D[] = [];
-        owl.traverse((o) => {
+        // === ARC 3: CEPHALOS SAND-DRAKE (6-Bone LBS Hammerhead GLB + SSS Fins + Flapping Bones!) ===
+        const drake = cloneSkinned(this.desertOwlTemplate) as THREE.Group;
+        drake.scale.setScalar(0.95);
+        let wingL: THREE.Object3D | undefined;
+        let wingR: THREE.Object3D | undefined;
+        drake.traverse((o) => {
+          if (o.name === 'Wing_L_Bone') wingL = o;
+          if (o.name === 'Wing_R_Bone') wingR = o;
           if (o instanceof THREE.Mesh) {
-            const lower = o.name.toLowerCase();
-            if (o.material instanceof THREE.MeshStandardMaterial) {
-              o.material = o.material.clone();
-              if (!lower.includes('eye') && !lower.includes('core') && !lower.includes('blade')) {
-                // Let embedded V3 brushed gunmetal/bronze roughness maps shine sharply in desert sun!
-                o.material.envMapIntensity = 1.25;
-              }
+            o.castShadow = true;
+            o.receiveShadow = true;
+            const mat = o.material as THREE.MeshStandardMaterial | undefined;
+            if (mat?.name === 'CephalosFinMembrane') {
+              // Subtle warm salmon-red Subsurface Scattering glow on scalloped translucent fins
+              mat.emissive.setHex(0x7c2820);
+              mat.emissiveIntensity = 0.26;
             }
-            this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('beak'));
-            if (lower.includes('wing') || lower.includes('feather')) {
-              if (lower.includes('_-1')) toMoveL.push(o);
-              else if (lower.includes('_1')) toMoveR.push(o);
-            }
+            const isCrit = mat?.name === 'CephalosEye' || mat?.name === 'CephalosMaw';
+            this.registerHitMesh(o, id, isCrit);
           }
         });
-        for (const m of toMoveL) {
-          m.position.x += 0.42;
-          wingL.add(m);
-        }
-        for (const m of toMoveR) {
-          m.position.x -= 0.42;
-          wingR.add(m);
-        }
-        owl.add(wingL, wingR);
-        wings.push(wingL, wingR);
-        g.add(owl);
+        if (wingL && wingR) wings.push(wingL, wingR);
+        g.add(drake);
       } else if (isDesert) {
         // === ARC 3: SAND-LOCUST (Natural Bronze-Tan Desert Locust) ===
         const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.72 });
