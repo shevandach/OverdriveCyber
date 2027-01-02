@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ArcId, EnemyKind } from './types';
 
 export interface EnemyEntity {
@@ -42,6 +43,16 @@ export interface EnemyEntity {
   blackoutCooldown?: number;
   inkSprayTimer?: number;
   inkFired?: boolean;
+  wyvernBones?: {
+    wingL?: THREE.Object3D;
+    wingR?: THREE.Object3D;
+    jaw?: THREE.Object3D;
+    head?: THREE.Object3D;
+    neck?: THREE.Object3D;
+    tail1?: THREE.Object3D;
+    tail2?: THREE.Object3D;
+    club?: THREE.Object3D;
+  };
 }
 
 export interface EnemyProjectile {
@@ -195,7 +206,7 @@ export class EnemyManager {
     loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg', true);
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
-    loadOne('/models/desert_scorpion.glb', (g) => (this.desertScorpionTemplate = g), 'Desert scorpion');
+    loadOne('/models/desert_wyvern.glb', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
     loadOne('/models/desert_owl.glb', (g) => (this.desertOwlTemplate = g), 'Desert owl');
     loadOne('/models/desert_eagle.glb', (g) => (this.desertEagleTemplate = g), 'Desert eagle');
     loadOne('/models/desert_meerkat.glb', (g) => (this.desertMeerkatTemplate = g), 'Desert meerkat');
@@ -1104,22 +1115,33 @@ export class EnemyManager {
       this.enemies.push(bloomBoss);
       return bloomBoss;
     } else if (arcId === 'desert') {
-      // === ARC 3 BOSS: DUNE-SCORPION (Uses Blender GLB if loaded, else procedural fallback!) ===
+      // === ARC 3 BOSS: DIABLOS-INSPIRED DESERT WYVERN (10-Bone LBS GLB + SSS Wings + Jaw Roar!) ===
+      let wyvernBones: EnemyEntity['wyvernBones'] = undefined;
       if (this.desertScorpionTemplate) {
-        const model = this.desertScorpionTemplate.clone(true);
-        // Auto-fit GLB bounding box to imposing boss size (~8.5 units wide)
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 8.5 / maxDim;
-        model.scale.setScalar(scale);
-        model.position.set(-center.x * scale, -center.y * scale + 0.5, -center.z * scale);
+        const model = cloneSkinned(this.desertScorpionTemplate) as THREE.Group;
+        model.scale.setScalar(0.95);
+        model.position.set(0, 0.35, 0);
+        wyvernBones = {};
         model.traverse((obj) => {
+          if (obj.name === 'Wing_L_Bone') wyvernBones!.wingL = obj;
+          if (obj.name === 'Wing_R_Bone') wyvernBones!.wingR = obj;
+          if (obj.name === 'Jaw_Bone') wyvernBones!.jaw = obj;
+          if (obj.name === 'Head_Bone') wyvernBones!.head = obj;
+          if (obj.name === 'Neck_Bone') wyvernBones!.neck = obj;
+          if (obj.name === 'Tail_1_Bone') wyvernBones!.tail1 = obj;
+          if (obj.name === 'Tail_2_Bone') wyvernBones!.tail2 = obj;
+          if (obj.name === 'Tail_Club_Bone') wyvernBones!.club = obj;
+
           if (obj instanceof THREE.Mesh) {
-            const isCrit = /core|eye|stinger|tail|weak|orb/i.test(obj.name);
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const mat = obj.material as THREE.MeshStandardMaterial | undefined;
+            if (mat?.name === 'WyvernWingMembrane') {
+              // Subtle warm amber Subsurface Scattering glow through thin leathery bat wings
+              mat.emissive.setHex(0x6e310c);
+              mat.emissiveIntensity = 0.28;
+            }
+            const isCrit = mat?.name === 'WyvernEyeGlow' || mat?.name === 'WyvernMawCrimson';
             this.registerHitMesh(obj, id, isCrit);
           }
         });
@@ -1217,11 +1239,12 @@ export class EnemyManager {
       g.position.copy(startPos);
       this.scene.add(g);
 
-      const maxHp = isTwoPlayer ? 150 : 100;
+      const maxHp = isTwoPlayer ? 420 : 280;
       const scorpBoss: EnemyEntity = {
         id,
         kind: 'centipede-titan',
         bossStyle: 'dune-scorpion',
+        wyvernBones,
         group: g,
         hp: maxHp,
         maxHp,
@@ -2536,6 +2559,21 @@ export class EnemyManager {
           const snap = Math.sin(e.age * 7) * 0.25;
           e.arms[0].rotation.y = snap;
           e.arms[1].rotation.y = -snap;
+        }
+        if (e.wyvernBones) {
+          // Real 10-bone LBS animations: powerful wing flaps, roaring jaw, sweeping club tail!
+          const flapFreq = e.orbActive ? 5.2 : 3.1;
+          const flap = Math.sin(e.age * flapFreq) * (e.orbActive ? 0.42 : 0.34);
+          if (e.wyvernBones.wingL) e.wyvernBones.wingL.rotation.z = flap;
+          if (e.wyvernBones.wingR) e.wyvernBones.wingR.rotation.z = -flap;
+          if (e.wyvernBones.jaw) {
+            const roar = e.orbActive ? 0.28 + Math.sin(e.age * 10) * 0.08 : 0.06 + Math.max(0, Math.sin(e.age * 2.1)) * 0.14;
+            e.wyvernBones.jaw.rotation.x = roar;
+          }
+          if (e.wyvernBones.head) e.wyvernBones.head.rotation.y = Math.sin(e.age * 1.4) * 0.18;
+          if (e.wyvernBones.tail1) e.wyvernBones.tail1.rotation.y = Math.sin(e.age * 2.2) * 0.22;
+          if (e.wyvernBones.tail2) e.wyvernBones.tail2.rotation.y = Math.sin(e.age * 2.2 - 0.6) * 0.28;
+          if (e.wyvernBones.club) e.wyvernBones.club.rotation.y = Math.sin(e.age * 2.2 - 1.1) * 0.32;
         }
         if (e.legs && e.legs[0]) {
           e.legs[0].rotation.x = THREE.MathUtils.lerp(0.0, 0.55, e.orbActive ? 0.9 : 0.15);
