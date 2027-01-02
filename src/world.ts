@@ -1183,6 +1183,9 @@ export class WorldScene {
           }
         });
         gltf.scene.visible = false;
+        // Shrink & lower the armored truck hood slightly so desert village houses clearly tower over it!
+        gltf.scene.scale.setScalar(0.58);
+        gltf.scene.position.set(0, -0.35, -0.45);
         this.desertTruckChassisObj = gltf.scene;
         this.valkyrieGroup.add(gltf.scene);
         this.applyVehicleForArc();
@@ -3359,8 +3362,8 @@ export class WorldScene {
     root.updateMatrixWorld(true);
     const minZ = -23.5, maxZ = 23.8;
     const centerZ = (minZ + maxZ) * 0.5;
-    // True Battlefield 1 village scale (12.5x): houses tower majestically over the truck & road is wide!
-    const scale = 12.5;
+    // Balanced 8.0x map scale paired with 0.58x truck hood -> crisp textures & realistic house-to-truck proportions!
+    const scale = 8.0;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     const baseMeshes: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -3371,8 +3374,8 @@ export class WorldScene {
       geo.applyMatrix4(obj.matrixWorld);
       // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
       geo.rotateY(Math.PI / 3);
-      // Slight nudge right (translateX 1.2 -> 0.2) right onto the two-track desert village road!
-      geo.translate(0.2, -0.78, -centerZ);
+      // Balanced right-center road offset (0.6) right between the two rows of white desert houses
+      geo.translate(0.6, -0.78, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
