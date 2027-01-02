@@ -2455,16 +2455,19 @@ export class WorldScene {
       this.desertMapGroup.visible = true;
       this.desertInstancing.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
-      this.desertMapGroup.position.z += speed * dt;
-      if (this.desertMapGroup.position.z > this.desertMapSpanZ) {
-        this.desertMapGroup.position.z -= this.desertMapSpanZ;
-      } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ) {
-        this.desertMapGroup.position.z += this.desertMapSpanZ;
+      // Smooth single-pass progression across the Battlefield 1 map (NO jarring loop snap!)
+      const minMapZ = -this.desertMapSpanZ * 0.15;
+      const maxMapZ = this.desertMapSpanZ * 0.55;
+      if (this.desertMapGroup.position.z < maxMapZ) {
+        // Gentle cruise speed so a full stage explores the map end-to-end smoothly
+        this.desertMapGroup.position.z = Math.min(maxMapZ, this.desertMapGroup.position.z + speed * dt * 0.28);
+      } else {
+        this.desertMapGroup.position.z = Math.max(minMapZ, this.desertMapGroup.position.z);
       }
       // Minecraft-style chunk culling: wide render distance so flanks stay full, frustum skips behind-camera chunks
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 340 * 340;
+      const maxDistSq = 360 * 360;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -3305,12 +3308,14 @@ export class WorldScene {
 
   private buildDesertMapChunks(root: THREE.Group): void {
     // Note: Sketchfab_model node already has the Z-up -> Y-up matrix baked in!
-    // Do NOT apply another rotationX(-PI/2) or the map stands upright like a wall.
+    // Use the ACTUAL Battlefield 1 map as ONE continuous non-looping terrain,
+    // aligned cleanly so buildings/ruins sit close on left & right of the sand road.
     root.updateMatrixWorld(true);
     const grid = 4;
     const minX = -33, maxX = 28, minZ = -26, maxZ = 30;
-    const scale = 2.6;
-    const laneHalfWidth = 8.5; // Clear driving corridor [-8.5..+8.5] with dense ruins close on both sides!
+    const scale = 4.2;
+    const laneHalfClear = 6.2; // Keep [-6.2..+6.2] free of high building obstacles, flanks close!
+    const roadOffsetX = -6.0; // Shift dense ruins to frame both sides of the sand road closely
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
@@ -3345,9 +3350,15 @@ export class WorldScene {
         vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld);
         vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld);
 
-        const cx = (vA.x + vB.x + vC.x) / 3;
+        const cx = ((vA.x + vB.x + vC.x) / 3) * scale + roadOffsetX;
+        const cy = ((vA.y + vB.y + vC.y) / 3) * scale - 0.55;
         const cz = (vA.z + vB.z + vC.z) / 3;
-        const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx - minX) / (maxX - minX)) * grid)));
+
+        // Skip tall obstacle triangles that sit right inside the car's driving corridor [-6.2..+6.2]
+        // while keeping the flat natural sand ground and close flanking ruins untouched!
+        if (Math.abs(cx) < laneHalfClear && cy > 0.45) continue;
+
+        const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx / scale - roadOffsetX / scale - minX) / (maxX - minX)) * grid)));
         const gz = Math.max(0, Math.min(grid - 1, Math.floor(((cz - minZ) / (maxZ - minZ)) * grid)));
         const key = `${gx}_${gz}_${obj.uuid}`;
 
@@ -3358,9 +3369,9 @@ export class WorldScene {
         }
         const b = entry.b;
         b.pos.push(
-          vA.x * scale, vA.y * scale - 0.55, vA.z * scale,
-          vB.x * scale, vB.y * scale - 0.55, vB.z * scale,
-          vC.x * scale, vC.y * scale - 0.55, vC.z * scale
+          vA.x * scale + roadOffsetX, vA.y * scale - 0.55, vA.z * scale,
+          vB.x * scale + roadOffsetX, vB.y * scale - 0.55, vB.z * scale,
+          vC.x * scale + roadOffsetX, vC.y * scale - 0.55, vC.z * scale
         );
         if (normAttr) {
           nA.fromBufferAttribute(normAttr, i0).applyMatrix3(nMat).normalize();
@@ -3381,63 +3392,48 @@ export class WorldScene {
     this.desertMapGroup.clear();
     this.desertMapChunks = [];
 
-    // Flat sand road strip down the clear central lane so there is zero gap between the left & right map flanks
+    // Continuous matching sand floor under the central lane so skipped obstacle footprints never show void
     const roadMat = new THREE.MeshStandardMaterial({
       map: this.desertTrackPBR.map,
       normalMap: this.desertTrackPBR.normalMap,
       roughnessMap: this.desertTrackPBR.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.04,
-      envMapIntensity: 0.45,
+      roughness: 0.94,
+      metalness: 0.03,
+      envMapIntensity: 0.42,
     });
     const centerRoad = new THREE.Mesh(
-      new THREE.PlaneGeometry(360, this.desertMapSpanZ * 4.0),
+      new THREE.PlaneGeometry(320, this.desertMapSpanZ * 3.0),
       roadMat
     );
     centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -0.05, -this.desertMapSpanZ * 0.5);
+    centerRoad.position.set(0, -0.08, -this.desertMapSpanZ * 0.25);
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
-    // Place 2 seamless Z tiles on BOTH sides of the road (left & mirrored right) with zero gaps or clipping!
-    const halfRightEdge = maxX * scale;
-    const sides = [
-      { mirror: 1, offsetX: -(laneHalfWidth + halfRightEdge) },
-      { mirror: -1, offsetX: laneHalfWidth + halfRightEdge },
-    ];
-    const zTiles = [0, -this.desertMapSpanZ];
+    for (const { b, mat } of buckets.values()) {
+      if (b.pos.length === 0) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+      if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+      else g.computeVertexNormals();
+      if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+      g.computeBoundingSphere();
 
-    for (const tz of zTiles) {
-      for (const side of sides) {
-        for (const { b, mat } of buckets.values()) {
-          if (b.pos.length === 0) continue;
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-          if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
-          else g.computeVertexNormals();
-          if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-          if (side.mirror < 0) {
-            g.scale(-1, 1, 1);
-          }
-          g.translate(side.offsetX, 0, tz);
-          g.computeBoundingSphere();
-
-          const mesh = new THREE.Mesh(g, mat);
-          mesh.receiveShadow = true;
-          mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
-          this.desertMapGroup.add(mesh);
-          if (g.boundingSphere) {
-            this.desertMapChunks.push({
-              mesh,
-              center: g.boundingSphere.center.clone(),
-              radius: g.boundingSphere.radius,
-            });
-          }
-        }
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
+      this.desertMapGroup.add(mesh);
+      if (g.boundingSphere) {
+        this.desertMapChunks.push({
+          mesh,
+          center: g.boundingSphere.center.clone(),
+          radius: g.boundingSphere.radius,
+        });
       }
     }
 
-    this.desertMapGroup.position.set(0, 0, -25);
+    // Start near the back edge and glide smoothly forward across the entire desert map (no loop snap!)
+    this.desertMapGroup.position.set(0, 0, -this.desertMapSpanZ * 0.12);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
