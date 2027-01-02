@@ -533,9 +533,9 @@ export class EnemyManager {
       box.getSize(size);
       box.getCenter(center);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = Math.max(0.0005, Math.min(5.0, 4.2 / maxDim));
+      const scale = Math.max(0.0005, Math.min(5.0, 2.4 / maxDim));
       wyv.scale.setScalar(scale);
-      wyv.position.set(-center.x * scale, -box.min.y * scale - 0.8, -center.z * scale);
+      wyv.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
@@ -791,7 +791,7 @@ export class EnemyManager {
       box.getSize(size);
       box.getCenter(center);
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = Math.max(0.0003, Math.min(5.0, 3.8 / maxDim));
+      const scale = Math.max(0.0003, Math.min(5.0, 2.4 / maxDim));
       agn.scale.setScalar(scale);
       agn.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
       // Agnaktor length axis is along X (-4155..+2808), rotate -90° so snout faces straight toward player's car (+Z)
@@ -2390,8 +2390,11 @@ export class EnemyManager {
           hopArc = 4 * u * (1 - u); // smooth parabola 0 -> 1 -> 0
           hopVel = 1 - 2 * u;       // +1 rising, 0 apex, -1 falling
         }
-        const targetY = 3.2 - crouch + hopArc * 2.4;
-        e.group.position.y = Math.max(2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
+        const isFlyingWyvern = Boolean(e.mixer);
+        const targetY = isFlyingWyvern
+          ? 4.65 + Math.sin(e.age * 2.2 + e.id) * 0.65
+          : 3.2 - crouch + hopArc * 2.4;
+        e.group.position.y = Math.max(isFlyingWyvern ? 4.0 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
 
         e.group.lookAt(0, 2.0, 0);
         const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
