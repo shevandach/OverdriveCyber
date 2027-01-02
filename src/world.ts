@@ -3363,7 +3363,9 @@ export class WorldScene {
       const srcGeo = obj.geometry as THREE.BufferGeometry;
       const geo = srcGeo.clone();
       geo.applyMatrix4(obj.matrixWorld);
-      geo.translate(0, -0.35, -centerZ);
+      // Center X=-7.0 (flattest straight corridor std=0.34 flanked evenly by settlement L=1035, R=919!)
+      // Lower Y by -0.65 so its median sand ground sits cleanly at worldY ~ 0.0
+      geo.translate(7.0, -0.65, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
