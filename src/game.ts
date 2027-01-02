@@ -566,7 +566,7 @@ export class NeonOverdriveGame {
 
   public startGame(twoPlayers: boolean, arcId: ArcId = this.activeArc): void {
     this.activeArc = arcId;
-    sound.startMusic();
+    sound.startMusic(this.activeArc);
     sound.setIntensity('normal');
 
     this.p1 = this.createPlayer(1, true, 0x00f3ff);
@@ -1414,7 +1414,7 @@ export class NeonOverdriveGame {
         document.getElementById('screen-arc')!.classList.add('hidden');
         document.getElementById('screen-title')!.classList.add('hidden');
         this.activeArc = pkt.arcId;
-        sound.startMusic();
+        sound.startMusic(this.activeArc);
         this.enemies.clearAll();
         this.particles.clear();
         this.world.resetEmpWave();

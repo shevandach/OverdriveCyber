@@ -41,6 +41,7 @@ class SoundEngine {
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private lobbyAudio: HTMLAudioElement | null = null;
   private rainAudio: HTMLAudioElement | null = null;
+  private activeArcId = 'cybercity';
   private engineAudio: HTMLAudioElement | null = null;
   private masterVolume = 0.7;
   private lobbyVolume = 0.7;
@@ -229,7 +230,7 @@ class SoundEngine {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
     if (this.rainAudio) {
-      this.rainAudio.volume = this.muted ? 0 : 0.12 * this.masterVolume;
+      this.rainAudio.volume = this.muted ? 0 : this.ambienceBaseVol() * this.masterVolume;
     }
     if (this.engineAudio) {
       this.engineAudio.volume = this.muted ? 0 : 1.0 * this.masterVolume;
@@ -253,7 +254,7 @@ class SoundEngine {
       this.lobbyAudio.volume = this.muted ? 0 : this.lobbyVolume * this.masterVolume;
     }
     if (this.rainAudio) {
-      this.rainAudio.volume = this.muted ? 0 : 0.12 * this.masterVolume;
+      this.rainAudio.volume = this.muted ? 0 : this.ambienceBaseVol() * this.masterVolume;
     }
     if (this.engineAudio) {
       this.engineAudio.volume = this.muted ? 0 : 1.0 * this.masterVolume;
@@ -292,13 +293,22 @@ class SoundEngine {
     this.intensity = mode;
   }
 
+  private ambienceBaseVol(): number {
+    return this.activeArcId === 'desert' ? 0.35 : 0.12;
+  }
+
   public startRainAmbience(): void {
+    const targetSrc = this.activeArcId === 'desert' ? '/audio/desert_ambience.mp3' : '/audio/rain_ambience.mp3';
     if (!this.rainAudio) {
-      this.rainAudio = new Audio('/audio/rain_ambience.mp3');
+      this.rainAudio = new Audio(targetSrc);
       this.rainAudio.loop = true;
       this.rainAudio.preload = 'auto';
+    } else if (!this.rainAudio.src.endsWith(targetSrc)) {
+      this.rainAudio.pause();
+      this.rainAudio.src = targetSrc;
+      this.rainAudio.currentTime = 0;
     }
-    this.rainAudio.volume = this.muted ? 0 : 0.12 * this.masterVolume;
+    this.rainAudio.volume = this.muted ? 0 : this.ambienceBaseVol() * this.masterVolume;
     if (this.rainAudio.paused) {
       void this.rainAudio.play().catch(() => {
         // unlocks on interaction
@@ -334,12 +344,13 @@ class SoundEngine {
     }
   }
 
-  public startMusic(): void {
+  public startMusic(arcId?: string): void {
+    if (arcId) this.activeArcId = arcId;
     this.stopLobbyMusic();
     this.startRainAmbience();
     this.startEngineLoop();
     this.init();
-    // In-game synthwave music disabled — replaced by rain ambience & ship engine SFX
+    // In-game synthwave music disabled — replaced by arc ambience & ship engine SFX
   }
 
   public stopMusic(): void {
