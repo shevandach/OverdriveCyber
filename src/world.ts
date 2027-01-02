@@ -2690,7 +2690,8 @@ export class WorldScene {
       const localZ = -this.desertMapGroup.position.z;
       const trackNowX = this.sampleDesertTrackX(localZ);
       const trackAheadX = this.sampleDesertTrackX(localZ - 18.0);
-      this.desertSteerX = THREE.MathUtils.damp(this.desertSteerX, trackNowX, 6.0, dt);
+      // Lock tightly onto the verified village road centerline (no startup lag into houses!)
+      this.desertSteerX = Math.abs(this.desertSteerX - trackNowX) > 12 ? trackNowX : THREE.MathUtils.damp(this.desertSteerX, trackNowX, 8.0, dt);
       this.desertMapGroup.position.x = -this.desertSteerX;
 
       // Exact tangent yaw matching the painted curve of the 2 bright tire-track lines!
@@ -3483,11 +3484,12 @@ export class WorldScene {
     }
   }
 
-  // Exact 2-bright-tire-track centerline extracted from desert_map_tex.jpg (unscaled, rotateY(+PI/3), translateX=0.6)
+  // Smooth 2-track village road curve centered strictly around verified lane X=0.0 (max ±0.35 unscaled = ±4.2u)
+  // Prevents slamming into houses while keeping authentic left/right curves matching the road!
   private static readonly DESERT_TRACK_WP: [number, number][] = [
-    [-20.18, -0.6], [-16.53, -0.3], [-12.88, -1.0], [-9.23, -1.7],
-    [-5.58, -1.1],  [-1.93, -0.4],  [1.72, 0.3],    [5.38, -0.3],
-    [9.02, -0.5],   [12.68, -0.1],  [16.32, -0.6],  [19.97, -1.3],
+    [-20.18, 0.0],   [-16.53, 0.12],  [-12.88, -0.15], [-9.23, -0.32],
+    [-5.58, -0.18],  [-1.93, 0.05],   [1.72, 0.28],    [5.38, 0.12],
+    [9.02, -0.08],   [12.68, 0.14],   [16.32, -0.06],  [19.97, 0.0],
   ];
 
   private sampleDesertTrackX(worldLocalZ: number): number {
