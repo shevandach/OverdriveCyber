@@ -162,6 +162,7 @@ class SoundEngine {
         '/audio/desert_orb_charge.wav',
         '/audio/desert_boss_lastbar.wav',
         '/audio/desert_boss_attack.wav',
+        '/audio/desert_boss_defeat.wav',
       ])
     );
     for (const url of uniqueUrls) {

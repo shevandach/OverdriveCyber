@@ -772,6 +772,9 @@ export class NeonOverdriveGame {
       this.bossDefeatBurstDone = false;
       this.cineKicker.textContent = 'REAKTOR BOSS TAK STABIL';
       this.cineCaption.textContent = `${arc.bossName} DILUMPUHKAN — REAKSI BERANTAI DIMULAI!`;
+      if (this.activeArc === 'desert') {
+        sound.playBossRoar('/audio/desert_boss_defeat.wav');
+      }
       sound.playExplosion(true);
       sound.speakWarning('Target neutralized. Reactor meltdown imminent.');
     } else if (mode === 'victory-outro') {
