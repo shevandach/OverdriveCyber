@@ -757,6 +757,8 @@ export class NeonOverdriveGame {
       sound.playQteAlert();
       if (this.activeArc === 'cybercity') {
         sound.playBossRoar();
+      } else if (this.activeArc === 'desert') {
+        sound.playBossRoar('/audio/desert_boss_intro.wav');
       }
       sound.speakWarning(arc.bossSpeech);
     } else if (mode === 'boss-defeat') {
@@ -1634,7 +1636,6 @@ export class NeonOverdriveGame {
             this.particles.spawnExplosion(new THREE.Vector3(0, 0.8, -24.5), 0xdca86e, 38, 2.4);
             this.world.triggerShake(1.2);
             sound.playExplosion(true);
-            sound.playBossRoar?.();
           }
           this.particles.update(dt);
         } else {

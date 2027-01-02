@@ -154,13 +154,15 @@ class SoundEngine {
   }
 
   private loadVoiceLines(): void {
-    const uniqueUrls = Array.from(new Set([...Object.values(this.voiceMap), '/audio/boss_roar.mp3']));
+    const uniqueUrls = Array.from(
+      new Set([...Object.values(this.voiceMap), '/audio/boss_roar.mp3', '/audio/desert_boss_intro.wav'])
+    );
     for (const url of uniqueUrls) {
       void this.loadVoiceUrl(url);
     }
   }
 
-  public playBossRoar(): void {
+  public playBossRoar(url = '/audio/boss_roar.mp3'): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
     const play = (buf: AudioBuffer) => {
       if (!this.ctx || !this.sfxGain || this.muted) return;
@@ -172,11 +174,11 @@ class SoundEngine {
       gain.connect(this.sfxGain);
       src.start(this.ctx.currentTime);
     };
-    const ready = this.voiceBuffers.get('/audio/boss_roar.mp3');
+    const ready = this.voiceBuffers.get(url);
     if (ready) {
       play(ready);
     } else {
-      void this.loadVoiceUrl('/audio/boss_roar.mp3').then((buf) => {
+      void this.loadVoiceUrl(url).then((buf) => {
         if (buf) play(buf);
       });
     }
