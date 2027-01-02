@@ -2536,20 +2536,21 @@ export class EnemyManager {
             const u = e.age / 1.4;
             const swimZ = THREE.MathUtils.lerp(-46, -13.0, u * u * (3 - 2 * u));
             const swimX = e.flankSide * 4.6 + Math.sin(e.age * 5.2 + e.id) * 1.1;
-            // Keep body deeply submerged so only the dorsal crest/snout slices the sand!
-            const swimY = -0.82 + Math.sin(e.age * 11) * 0.16;
+            // Keep head & dorsal crest visibly slicing above the sand (nose pitched slightly up!)
+            const swimY = -0.52 + Math.sin(e.age * 11) * 0.16;
             e.group.position.set(swimX, swimY, swimZ);
-            e.group.lookAt(swimX + Math.cos(e.age * 5.2) * 0.6, 0.25, swimZ + 5);
-            e.group.rotation.z = Math.sin(e.age * 9) * 0.12;
+            e.group.lookAt(swimX + Math.cos(e.age * 5.2) * 0.6, 0.9, swimZ + 5);
+            e.group.rotation.x -= 0.24;
+            e.group.rotation.z = Math.sin(e.age * 9) * 0.1;
           } else {
             const u = (e.age - 1.4) / 0.85;
             const ease = 1 - Math.pow(1 - u, 3);
             const hop = Math.sin(u * Math.PI) * Math.exp(-u * 1.6) * 1.15;
             e.group.position.x = THREE.MathUtils.damp(e.group.position.x, e.flankSide * 4.5, 9, dt);
             e.group.position.z = THREE.MathUtils.lerp(-13.0, -8.5, ease);
-            e.group.position.y = THREE.MathUtils.lerp(-0.82, 0.36, ease) + hop;
-            e.group.lookAt(0, 1.4, -1);
-            e.group.rotation.x += THREE.MathUtils.lerp(-0.38, 0, ease);
+            e.group.position.y = THREE.MathUtils.lerp(-0.52, 0.62, ease) + hop;
+            e.group.lookAt(0, 1.85, -1);
+            e.group.rotation.x += THREE.MathUtils.lerp(-0.32, 0, ease);
           }
           continue;
         }
@@ -2593,9 +2594,9 @@ export class EnemyManager {
         const isGroundMeerkat = e.bioVariant === 'desert';
         const runStride = Math.sin(e.age * 13.5 + e.id);
         const targetX = e.flankSide * 4.5 + lungeOffset + Math.sin(e.age * 1.9 + e.id) * 0.25;
-        // Grounded Agnaktor feet sit solidly on the sand road (y ~ 0.36, zero floating!)
+        // Grounded Agnaktor: feet on sand, head clearly raised toward player!
         const targetY = e.isAgnaktor
-          ? 0.36
+          ? 0.62
           : isGroundMeerkat
             ? 1.52 + Math.abs(runStride) * 0.34
             : 2.75 + Math.sin(e.age * 2.8 + e.id) * 0.2;
@@ -2604,7 +2605,7 @@ export class EnemyManager {
         e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, isGroundMeerkat ? 14 : 8, dt);
         e.group.position.z = THREE.MathUtils.damp(e.group.position.z, targetZ, 7, dt);
 
-        e.group.lookAt(0, e.isAgnaktor ? 1.35 : isGroundMeerkat ? 1.55 : 2, -1);
+        e.group.lookAt(0, e.isAgnaktor ? 1.85 : isGroundMeerkat ? 1.55 : 2, -1);
         const agnBreath = e.isAgnaktor ? Math.sin(e.age * 2.8 + e.id) * 0.035 : 0;
         e.group.rotation.x += pitchOffset + (e.isAgnaktor ? agnBreath : isGroundMeerkat ? 0.14 + Math.sin(e.age * 13.5 + e.id) * 0.08 : 0);
         e.group.rotation.z +=
