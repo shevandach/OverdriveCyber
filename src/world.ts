@@ -3389,10 +3389,10 @@ export class WorldScene {
       const srcGeo = obj.geometry as THREE.BufferGeometry;
       const geo = srcGeo.clone();
       geo.applyMatrix4(obj.matrixWorld);
-      // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
-      geo.rotateY(Math.PI / 3);
-      // Shift map left (-1.9) off the x=0 house wall (maxY=2.0!) onto the open sandy corridor
-      geo.translate(-1.9, -0.78, -centerZ);
+      // +0.14 rad (+8 deg) corrects the slight leftward house drift seen at 00:10 so road stays straight!
+      geo.rotateY(Math.PI / 3 + 0.14);
+      // Shift map left (-3.0) so frame 1 starts cleanly on the open sandy road (matching 00:06), clear of the 00:03 house roof!
+      geo.translate(-3.0, -0.95, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
@@ -3474,7 +3474,8 @@ export class WorldScene {
     }
     this.desertHeightGrid = gridData;
 
-    this.desertMapGroup.position.set(0, 0, this.desertMapSpanZ * 0.85);
+    // Start cleanly at the open sandy stretch matching frame 00:06 (zero roof blocking spawn!)
+    this.desertMapGroup.position.set(0, 0, this.desertMapSpanZ * 1.15);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
