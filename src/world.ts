@@ -3365,8 +3365,8 @@ export class WorldScene {
       geo.applyMatrix4(obj.matrixWorld);
       // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
       geo.rotateY(Math.PI / 3);
-      // Center the dirt road between left & right house rows at worldX=0, sand surface at worldY ~ 0
-      geo.translate(1.8, -0.62, -centerZ);
+      // Center the exact dirt-road valley X=-7.0 (between LEFT houses X[-12..-8] and RIGHT houses X[-4..-2]) at worldX=0!
+      geo.translate(7.0, -0.78, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
