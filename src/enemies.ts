@@ -805,18 +805,15 @@ export class EnemyManager {
     let mixer: THREE.AnimationMixer | undefined;
     let isAgnaktor = false;
     if (isDesert && this.desertMeerkatTemplate) {
-      // === ARC 3: AGNAKTOR SAND-LEVIATHAN (exact raw-extent scale, ignores buggy SkinnedMesh Box3!) ===
+      // === ARC 3: AGNAKTOR SAND-LEVIATHAN (node 0 already scales raw mesh to 15.05 units -> 0.30 = ~4.5 units!) ===
       isAgnaktor = true;
       const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
-      // Raw GLB bounds: X[-4155..2808] (~6964 units long along X)
-      const scale = 0.00032;
-      agn.scale.setScalar(scale);
-      agn.position.set(0, 545 * scale, 673 * scale);
+      agn.scale.setScalar(0.30);
+      agn.position.set(0, -0.45, 0);
       // Rotate -90° so snout faces straight toward player's car (+Z)
       agn.rotation.y = -Math.PI / 2;
       agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
-          // Never frustum-cull SkinnedMesh whose animated/scaled bounds can confuse Three.js!
           o.frustumCulled = false;
           o.castShadow = true;
           o.receiveShadow = true;
@@ -825,7 +822,6 @@ export class EnemyManager {
             o.material.side = THREE.DoubleSide;
             o.material.needsUpdate = true;
           }
-          this.registerHitMesh(o, id, false);
         }
       });
       if (this.desertAgnaktorAnims.length > 0) {
@@ -835,6 +831,12 @@ export class EnemyManager {
         act.play();
       }
       g.add(agn);
+      const agnHit = new THREE.Mesh(
+        new THREE.SphereGeometry(2.1, 10, 10),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      g.add(agnHit);
+      this.registerHitMesh(agnHit, id, false);
     } else if (isDesert) {
       // === ARC 3: MIRAGE-JACKAL (Sleek Brass/Sandstone Flank Hunter with Heat Blades) ===
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x78350f, metalness: 0.75, roughness: 0.3 });
