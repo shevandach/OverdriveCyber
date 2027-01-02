@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { EagleFeatherInstanceData, enhanceDesertEagle, updateEagleFeathers } from './eagleRendering';
 import { ArcId, EnemyKind } from './types';
 
 export interface EnemyEntity {
@@ -28,6 +29,7 @@ export interface EnemyEntity {
   petalOpen?: number; // 0 = closed guard, 1 = wide open vulnerable
   phaseTimer?: number;
   bioVariant?: 'none' | 'jungle' | 'desert' | 'glacier';
+  eagleFeathers?: EagleFeatherInstanceData[];
   // 3-Phase Cybercity Centipede Titan mechanics (3 full refill HP bars + Sparky coils)
   bossPhase?: 1 | 2 | 3;
   isTwoPlayer?: boolean;
@@ -563,6 +565,7 @@ export class EnemyManager {
     let mixer: THREE.AnimationMixer | undefined;
     let wyvRoot: THREE.Object3D | undefined;
     let wyvPelvis: THREE.Object3D | undefined;
+    let eagleFeathers: EagleFeatherInstanceData[] | undefined;
     const useMonsterEagle = isDesert && this.desertMonsterEagleTemplate !== null;
     if (isDesert && (this.desertMonsterEagleTemplate || this.desertOwlTemplate)) {
       // === ARC 3 SECOND FLYING ENEMY: MONSTER DESERT EAGLE (falls back to desert_owl.glb until GLB is placed) ===
@@ -611,6 +614,10 @@ export class EnemyManager {
         wingR.add(m);
       }
       bird.add(wingL, wingR);
+      if (useMonsterEagle) {
+        // Photorealistic 6-stage Sahara Eagle pipeline: instanced feathers, PBR, localized glossy eye/beak reflection & SSS backlight!
+        eagleFeathers = enhanceDesertEagle(bird, wingL, wingR, id * 97 + 13);
+      }
       legs.push(wingL, wingR);
       g.add(bird);
     } else if (isDesert) {
@@ -807,6 +814,7 @@ export class EnemyManager {
     this.enemies.push({
       id,
       kind: 'volt-spider',
+      eagleFeathers,
       group: g,
       hp: isJungle ? 9 : 8,
       maxHp: isJungle ? 9 : 8,
@@ -2519,6 +2527,9 @@ export class EnemyManager {
           e.coreRing.rotation.z += dt * 3.2;
           e.coreRing.rotation.y += dt * 1.6;
         }
+        if (e.eagleFeathers) {
+          updateEagleFeathers(e.eagleFeathers, e.age);
+        }
         if (e.legs) {
           if (e.bioVariant === 'desert') {
             // Organic desert eagle wing flapping with soaring glide cycles!
@@ -2980,6 +2991,9 @@ export class EnemyManager {
               (s === 0 && e.orbActive ? -0.22 : s === 0 ? sprayPitch : 0) +
               Math.sin(e.age * 2.6 - s * 0.45) * 0.1;
           }
+        }
+        if (e.eagleFeathers) {
+          updateEagleFeathers(e.eagleFeathers, e.age);
         }
         if (e.legs) {
           for (let l = 0; l < e.legs.length; l++) {

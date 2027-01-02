@@ -113,5 +113,20 @@ export const RENDER_CONFIG = {
       /** Preserves glowing yellow eyes, cyan/magenta reticle & muzzle flashes against dusty sand */
       accentBoost: 0.22,
     },
+    eagle: {
+      instancedFeathersPerWing: 22,
+      featherFlutterAmp: 0.085,
+      featherFlutterSpeed: 7.5,
+      dustTrailCount: 16,
+      featherRoughness: 0.89,
+      featherEnvIntensity: 0.45,
+      beakRoughness: 0.34,
+      beakEnvIntensity: 1.35,
+      eyeClearcoat: 1.0,
+      eyeEnvIntensity: 2.2,
+      sssIntensity: 0.42,
+      sssPower: 3.2,
+      sssColorHex: 0xf4b668,
+    },
   },
 } as const;
