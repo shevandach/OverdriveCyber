@@ -1589,29 +1589,54 @@ export class NeonOverdriveGame {
             this.cineCaption.textContent = 'HANCURKAN BOSS UNTUK LANJUT!';
           }
           if (boss) {
-            if (t < 0.34) {
-              // Buried beneath swirling vortex while dust builds
-              boss.group.position.set(0, -8.5, -27);
-              boss.group.rotation.x = 0.0;
-            } else if (t < 0.74) {
-              // Smooth parabolic LEAP out of the swirling sand vortex!
-              const u = (t - 0.34) / 0.40;
+            if (t < 0.28) {
+              // Deep beneath the sand while vortex builds momentum
+              boss.group.position.set(-4.5, -10.5, -36);
+              boss.group.rotation.set(0.35, 0.28, -0.18);
+              this.enemies.tickBossCutscenePose(dt, false);
+            } else if (t < 0.64) {
+              // Curved banking leap out of the sand vortex with smooth cubic easing!
+              const u = (t - 0.28) / 0.36;
+              const ease = 1 - Math.pow(1 - u, 3);
               const arcY = Math.sin(u * Math.PI);
-              const baseY = THREE.MathUtils.lerp(-8.5, 3.0, Math.pow(u, 0.72));
-              boss.group.position.set(0, baseY + arcY * 6.8, -27);
-              boss.group.rotation.x = Math.cos(u * Math.PI) * -0.42;
+              boss.group.position.set(
+                THREE.MathUtils.lerp(-4.5, 1.4, ease) - Math.sin(u * Math.PI) * 1.6,
+                THREE.MathUtils.lerp(-10.5, 4.2, ease) + arcY * 6.4,
+                THREE.MathUtils.lerp(-36, -24.5, ease)
+              );
+              boss.group.rotation.set(
+                THREE.MathUtils.lerp(-0.42, 0.18, u),
+                THREE.MathUtils.lerp(0.32, -0.12, ease),
+                THREE.MathUtils.lerp(-0.28, 0.14, ease)
+              );
+              this.enemies.tickBossCutscenePose(dt, true);
+            } else if (t < 0.82) {
+              // Heavy impact slam -> damped recoil bounce -> firm ground settle!
+              const u = (t - 0.64) / 0.18;
+              const slam = Math.sin(u * Math.PI * 1.5) * Math.exp(-u * 2.4);
+              boss.group.position.set(
+                THREE.MathUtils.lerp(1.4, 0, u),
+                3.15 - slam * 1.15,
+                THREE.MathUtils.lerp(-24.5, -23.0, u)
+              );
+              boss.group.rotation.set(slam * 0.22, THREE.MathUtils.lerp(-0.12, 0, u), THREE.MathUtils.lerp(0.14, 0, u));
+              this.enemies.tickBossCutscenePose(dt, true);
             } else {
-              // Slam down firmly onto the canyon road blocking the halted truck!
-              boss.group.position.set(0, 3.0, -27);
-              boss.group.rotation.x = 0.0;
+              // Menacing roar glare with subtle breathing/tremor
+              const u = (t - 0.82) / 0.18;
+              boss.group.position.set(0, 3.15 + Math.sin(u * Math.PI * 4) * 0.14, -23.0);
+              boss.group.rotation.set(-0.18 * Math.sin(u * Math.PI), Math.sin(u * Math.PI * 2) * 0.08, Math.sin(u * 36) * 0.02);
+              this.enemies.tickBossCutscenePose(dt, true);
             }
           }
-          if (t >= 0.73 && t < 0.76 && this.cutsceneFxTimer <= 0) {
+          if (t >= 0.64 && t < 0.70 && this.cutsceneFxTimer <= 0) {
             this.cutsceneFxTimer = 0.5;
-            this.particles.spawnExplosion(new THREE.Vector3(0, 0.8, -26.5), 0xdca86e, 34, 2.2);
-            this.world.triggerShake(1.1);
+            this.particles.spawnExplosion(new THREE.Vector3(0, 0.8, -24.5), 0xdca86e, 38, 2.4);
+            this.world.triggerShake(1.2);
             sound.playExplosion(true);
+            sound.playBossRoar?.();
           }
+          this.particles.update(dt);
         } else {
           if (t < 0.28) {
             this.cineKicker.textContent = 'SINYAL ANCAMAN TINGKAT OMEGA';
@@ -1626,6 +1651,19 @@ export class NeonOverdriveGame {
             this.cineKicker.textContent = 'VALKYRIE-X SIAP TEMPUR';
             this.cineCaption.textContent = 'TEMBAK SEKARANG!';
           }
+          if (boss) {
+            // Smooth S-curve emergence from the deep dark tunnel
+            const ease = 1 - Math.pow(1 - t, 3);
+            boss.group.position.set(
+              Math.sin(t * Math.PI * 2.5) * 4.2 * (1 - ease),
+              THREE.MathUtils.lerp(0.6, 3.9, ease) + Math.sin(t * Math.PI * 2) * 0.45 * (1 - ease),
+              THREE.MathUtils.lerp(-58, -23.5, ease)
+            );
+            boss.group.rotation.y = Math.cos(t * Math.PI * 2.5) * 0.26 * (1 - ease);
+            boss.group.rotation.z = -Math.sin(t * Math.PI * 2.5) * 0.16 * (1 - ease);
+          }
+          this.enemies.tickBossCutscenePose(dt, t > 0.55);
+          this.particles.update(dt);
         }
         if (this.cutsceneFxTimer <= 0) {
           this.cutsceneFxTimer = t > 0.58 && t < 0.82 ? 0.24 : 0.42;
@@ -1641,7 +1679,6 @@ export class NeonOverdriveGame {
           }
           this.world.triggerShake(t > 0.58 && t < 0.82 ? 0.52 : 0.32);
         }
-        this.enemies.update(dt, true);
       } else if (this.cutsceneMode === 'boss-defeat') {
         this.enemies.updateBossCollapse(t, dt);
         if (t < 0.78) {
@@ -1664,7 +1701,8 @@ export class NeonOverdriveGame {
         } else if (!this.bossDefeatBurstDone) {
           this.bossDefeatBurstDone = true;
           this.cineKicker.textContent = 'ANOMALI HANCUR';
-          this.cineCaption.textContent = 'MELUNCUR KE PUNCAK MENARA HIVE-9...';
+          this.cineCaption.textContent =
+            this.activeArc === 'desert' ? 'BADAI PASIR MULAI MENDEKAT — MELAJU CEPAT!' : 'MELUNCUR KE PUNCAK MENARA HIVE-9...';
           const center = this.enemies.collapsingBoss?.position.clone() ?? new THREE.Vector3(0, 3.2, -28);
           this.particles.spawnExplosion(center, 0xffbe0b, 56, 3.0);
           this.particles.spawnExplosion(center.clone().add(new THREE.Vector3(0, 1, -2)), 0xff003c, 42, 2.8);

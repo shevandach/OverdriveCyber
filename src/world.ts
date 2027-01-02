@@ -179,6 +179,13 @@ export class WorldScene {
   private hiveTower: THREE.Group | null = null;
   private towerTemplate: THREE.Group | null = null;
   private desertRoadTemplate: THREE.Group | null = null;
+  private desertMapGroup: THREE.Group;
+  private desertMapChunks: { mesh: THREE.Mesh; center: THREE.Vector3; radius: number }[] = [];
+  private desertMapSpanZ = 160;
+  private cullFrustum = new THREE.Frustum();
+  private cullProjMat = new THREE.Matrix4();
+  private cullSphere = new THREE.Sphere();
+  private cullWorldPos = new THREE.Vector3();
   private desertFullTruck: THREE.Group;
   private desertFullTruckFallback: THREE.Group;
   private desertDustPoints: THREE.Points;
@@ -342,6 +349,10 @@ export class WorldScene {
     this.desertInstancing = new DesertInstancing(this.desertSandstonePBR, this.desertCactusPBR);
     this.desertInstancing.setVisible(false);
     this.scene.add(this.desertInstancing.group);
+
+    this.desertMapGroup = new THREE.Group();
+    this.desertMapGroup.visible = false;
+    this.scene.add(this.desertMapGroup);
 
     // Full 6x6 Desert Truck actor for high 3/4 drone stage-transition cutscenes
     this.desertFullTruck = new THREE.Group();
@@ -1254,6 +1265,16 @@ export class WorldScene {
       (err) => console.warn('Desert road GLB load failed:', err)
     );
 
+    // Load Battlefield 1 desert map GLB and slice it into Minecraft-style frustum+distance culled chunks
+    loader.load(
+      '/models/desert_map.glb',
+      (gltf) => {
+        this.buildDesertMapChunks(gltf.scene);
+      },
+      undefined,
+      (err) => console.warn('Desert map GLB load failed:', err)
+    );
+
     // Swap live menu diorama boss meshes with Colab Blender GLBs once loaded
     loader.load(
       '/models/cyber_titan_head.glb',
@@ -1715,6 +1736,7 @@ export class WorldScene {
     this.scene.environment = isCyber ? this.cyberEnvMap : isDesert ? this.desertEnvMap : null;
     this.instancing.setVisible(isCyber && stageId !== 3);
     this.desertInstancing.setVisible(isDesert);
+    this.desertMapGroup.visible = isDesert && this.desertMapChunks.length > 0;
     this.volumetric.setVisible(isCyber || (isDesert && RENDER_CONFIG.desert.volumetric.enabled));
     if (isDesert) {
       this.volumetric.setDesertMode(true);
@@ -2426,6 +2448,33 @@ export class WorldScene {
     this.scrollZ += speed * dt;
     this.instancing.update(speed, dt);
     this.desertInstancing.update(speed, dt);
+    if (this.arcId === 'desert' && this.desertMapChunks.length > 0) {
+      this.desertMapGroup.visible = true;
+      this.desertMapGroup.position.z += speed * dt;
+      if (this.desertMapGroup.position.z > this.desertMapSpanZ * 0.5) {
+        this.desertMapGroup.position.z -= this.desertMapSpanZ * 0.5;
+      } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ * 0.5) {
+        this.desertMapGroup.position.z += this.desertMapSpanZ * 0.5;
+      }
+      // Minecraft-style chunk culling: only render chunks inside camera frustum & render distance
+      this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+      this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
+      const maxDistSq = 155 * 155;
+      for (let i = 0; i < this.desertMapChunks.length; i++) {
+        const ch = this.desertMapChunks[i];
+        this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
+        const dx = this.cullWorldPos.x - this.camera.position.x;
+        const dy = this.cullWorldPos.y - this.camera.position.y;
+        const dz = this.cullWorldPos.z - this.camera.position.z;
+        const inRange = dx * dx + dy * dy + dz * dz <= maxDistSq;
+        if (inRange) {
+          this.cullSphere.set(this.cullWorldPos, ch.radius);
+          ch.mesh.visible = this.cullFrustum.intersectsSphere(this.cullSphere);
+        } else {
+          ch.mesh.visible = false;
+        }
+      }
+    }
     this.volumetric.update(speed, dt, elapsed);
     this.planarReflection.update(elapsed, this.scrollZ);
     const chunkLen = 30;
@@ -3247,6 +3296,106 @@ export class WorldScene {
         this.hiveTower.children[1].rotation.z += dt * 4.5;
       }
     }
+  }
+
+  private buildDesertMapChunks(root: THREE.Group): void {
+    // Rotate Z-up Battlefield 1 map flat onto X/Z plane & split triangles into a 4x4 chunk grid
+    root.updateMatrixWorld(true);
+    const grid = 4;
+    const minX = -34, maxX = 29, minZ = -26, maxZ = 30;
+    const scale = 3.2;
+    this.desertMapSpanZ = (maxZ - minZ) * scale;
+    const rot = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+
+    type Bucket = { pos: number[]; norm: number[]; uv: number[] };
+    const buckets = new Map<string, { b: Bucket; mat: THREE.Material }>();
+    const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+    const nA = new THREE.Vector3(), nB = new THREE.Vector3(), nC = new THREE.Vector3();
+    const nMat = new THREE.Matrix3().getNormalMatrix(rot);
+
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const geo = obj.geometry as THREE.BufferGeometry;
+      const posAttr = geo.attributes.position as THREE.BufferAttribute | undefined;
+      if (!posAttr) return;
+      const normAttr = geo.attributes.normal as THREE.BufferAttribute | undefined;
+      const uvAttr = geo.attributes.uv as THREE.BufferAttribute | undefined;
+      const index = geo.index;
+      const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
+      mat.side = THREE.DoubleSide;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        mat.envMapIntensity = 0.55;
+        mat.roughness = Math.max(mat.roughness, 0.85);
+      }
+
+      const triCount = index ? index.count / 3 : posAttr.count / 3;
+      for (let t = 0; t < triCount; t++) {
+        const i0 = index ? index.getX(t * 3) : t * 3;
+        const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+
+        vA.fromBufferAttribute(posAttr, i0).applyMatrix4(obj.matrixWorld).applyMatrix4(rot);
+        vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld).applyMatrix4(rot);
+        vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld).applyMatrix4(rot);
+
+        const cx = (vA.x + vB.x + vC.x) / 3;
+        const cz = (vA.z + vB.z + vC.z) / 3;
+        const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx - minX) / (maxX - minX)) * grid)));
+        const gz = Math.max(0, Math.min(grid - 1, Math.floor(((cz - minZ) / (maxZ - minZ)) * grid)));
+        const key = `${gx}_${gz}_${obj.uuid}`;
+
+        let entry = buckets.get(key);
+        if (!entry) {
+          entry = { b: { pos: [], norm: [], uv: [] }, mat };
+          buckets.set(key, entry);
+        }
+        const b = entry.b;
+        b.pos.push(
+          vA.x * scale, vA.y * scale - 1.5, vA.z * scale,
+          vB.x * scale, vB.y * scale - 1.5, vB.z * scale,
+          vC.x * scale, vC.y * scale - 1.5, vC.z * scale
+        );
+        if (normAttr) {
+          nA.fromBufferAttribute(normAttr, i0).applyMatrix3(nMat).normalize();
+          nB.fromBufferAttribute(normAttr, i1).applyMatrix3(nMat).normalize();
+          nC.fromBufferAttribute(normAttr, i2).applyMatrix3(nMat).normalize();
+          b.norm.push(nA.x, nA.y, nA.z, nB.x, nB.y, nB.z, nC.x, nC.y, nC.z);
+        }
+        if (uvAttr) {
+          b.uv.push(
+            uvAttr.getX(i0), uvAttr.getY(i0),
+            uvAttr.getX(i1), uvAttr.getY(i1),
+            uvAttr.getX(i2), uvAttr.getY(i2)
+          );
+        }
+      }
+    });
+
+    this.desertMapGroup.clear();
+    this.desertMapChunks = [];
+    for (const { b, mat } of buckets.values()) {
+      if (b.pos.length === 0) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+      if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+      else g.computeVertexNormals();
+      if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+      g.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
+      this.desertMapGroup.add(mesh);
+      if (g.boundingSphere) {
+        this.desertMapChunks.push({
+          mesh,
+          center: g.boundingSphere.center.clone(),
+          radius: g.boundingSphere.radius,
+        });
+      }
+    }
+    this.desertMapGroup.position.set(0, 0, -45);
+    this.desertMapGroup.visible = this.arcId === 'desert' && this.desertMapChunks.length > 0;
   }
 
   public render(): void {

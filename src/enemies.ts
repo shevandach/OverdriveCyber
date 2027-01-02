@@ -113,6 +113,9 @@ export class EnemyManager {
   }[] = [];
   public collapsingBoss: THREE.Group | null = null;
   public collapsingBossSegs: THREE.Group[] = [];
+  private collapsingBossMixer: THREE.AnimationMixer | null = null;
+  private collapsingBossOrigin = new THREE.Vector3();
+  private collapsingBossRotOrigin = new THREE.Euler();
   private tmpVec = new THREE.Vector3();
   public hitMeshes: THREE.Object3D[] = [];
   private droneTemplate: THREE.Group | null = null;
@@ -1947,6 +1950,9 @@ export class EnemyManager {
       }
       this.collapsingBoss = enemy.group;
       this.collapsingBossSegs = enemy.segments ?? [];
+      this.collapsingBossMixer = enemy.mixer ?? null;
+      this.collapsingBossOrigin.copy(enemy.group.position);
+      this.collapsingBossRotOrigin.copy(enemy.group.rotation);
       this.cb.onSpawnExplosion(pos, color, 26, 1.8);
     } else {
       // Malfunctioning tumbling robot crash animation before final burst (capped at 6 for steady 60 FPS)
@@ -1977,20 +1983,78 @@ export class EnemyManager {
       this.scene.remove(this.collapsingBoss);
       this.collapsingBoss = null;
       this.collapsingBossSegs = [];
+      this.collapsingBossMixer = null;
     }
+  }
+
+  public tickBossCutscenePose(dt: number, roar = false): void {
+    const boss = this.getBoss();
+    if (!boss || !boss.mixer) return;
+    if (boss.wyvernActions && boss.wyvernActions.length > 0) {
+      const want = roar && boss.wyvernActions.length > 1 ? 1 : 0;
+      if (boss.wyvernActiveClip !== want) {
+        const prev = boss.wyvernActiveClip !== undefined ? boss.wyvernActions[boss.wyvernActiveClip] : undefined;
+        if (prev) prev.fadeOut(0.22);
+        boss.wyvernActions[want].reset().fadeIn(0.22).play();
+        boss.wyvernActiveClip = want;
+      }
+    }
+    boss.mixer.timeScale = roar ? 1.25 : 0.95;
+    boss.mixer.update(dt);
   }
 
   public updateBossCollapse(t: number, dt: number): void {
     if (!this.collapsingBoss) return;
-    // Shudder, tilt heavily & plunge downward as internal reactors rupture
-    this.collapsingBoss.position.y -= dt * (0.4 + t * 2.1);
-    this.collapsingBoss.position.x += Math.sin(t * 58) * (0.12 + t * 0.22);
-    this.collapsingBoss.rotation.z = THREE.MathUtils.lerp(this.collapsingBoss.rotation.z, 0.55, dt * 1.8);
-    this.collapsingBoss.rotation.x = THREE.MathUtils.lerp(this.collapsingBoss.rotation.x, 0.35, dt * 1.5);
+    const o = this.collapsingBossOrigin;
+    const r = this.collapsingBossRotOrigin;
+    if (t < 0.28) {
+      // Phase 1: dramatic recoil stagger backward & upward hit-stop
+      const u = t / 0.28;
+      const ease = 1 - Math.pow(1 - u, 3);
+      this.collapsingBoss.position.set(
+        o.x + Math.sin(t * 72) * 0.16 * (1 - u * 0.5),
+        o.y + ease * 1.1,
+        o.z - ease * 2.8
+      );
+      this.collapsingBoss.rotation.set(
+        r.x - ease * 0.36,
+        r.y + Math.sin(t * 28) * 0.08,
+        r.z + ease * 0.18
+      );
+      if (this.collapsingBossMixer) {
+        this.collapsingBossMixer.timeScale = 0.28;
+        this.collapsingBossMixer.update(dt);
+      }
+    } else if (t < 0.76) {
+      // Phase 2: slow-mo loss of balance, rolling over with weighted momentum
+      const u = (t - 0.28) / 0.48;
+      const fall = u * u;
+      this.collapsingBoss.position.set(
+        o.x + Math.sin(u * Math.PI * 3.0) * 0.55 * (1 - u * 0.3),
+        o.y + 1.1 - fall * 3.4,
+        o.z - 2.8 - u * 2.2
+      );
+      this.collapsingBoss.rotation.set(
+        THREE.MathUtils.lerp(r.x - 0.36, r.x + 0.52, u),
+        r.y + Math.sin(u * Math.PI * 2.0) * 0.24,
+        THREE.MathUtils.lerp(r.z + 0.18, r.z + 0.78, fall)
+      );
+      if (this.collapsingBossMixer) {
+        this.collapsingBossMixer.timeScale = THREE.MathUtils.lerp(0.28, 0.06, u);
+        this.collapsingBossMixer.update(dt);
+      }
+    } else {
+      // Phase 3: final rapid plummet into detonation flash
+      const u = (t - 0.76) / 0.24;
+      this.collapsingBoss.position.y -= dt * (6.5 + u * 8.0);
+      this.collapsingBoss.rotation.z += dt * 1.4;
+      this.collapsingBoss.rotation.x += dt * 0.9;
+    }
     for (let s = 0; s < this.collapsingBossSegs.length; s++) {
       const seg = this.collapsingBossSegs[s];
-      seg.rotation.z += Math.sin(t * 42 + s) * 0.06;
-      seg.position.y -= dt * (0.2 + s * 0.14);
+      const lag = Math.max(0, t - s * 0.035);
+      seg.rotation.z += Math.sin(lag * 22 + s) * 0.035;
+      seg.position.y -= dt * (0.25 + lag * (1.2 + s * 0.18));
     }
   }
 
