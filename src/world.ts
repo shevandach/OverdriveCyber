@@ -3391,8 +3391,8 @@ export class WorldScene {
       geo.applyMatrix4(obj.matrixWorld);
       // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
       geo.rotateY(Math.PI / 3);
-      // Balanced right-center road offset (0.6) right between the two rows of white desert houses
-      geo.translate(0.6, -0.78, -centerZ);
+      // Shift map left (-1.9) off the x=0 house wall (maxY=2.0!) onto the open sandy corridor
+      geo.translate(-1.9, -0.78, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
@@ -3474,7 +3474,7 @@ export class WorldScene {
     }
     this.desertHeightGrid = gridData;
 
-    this.desertMapGroup.position.set(0, 0, this.desertMapSpanZ * 0.5);
+    this.desertMapGroup.position.set(0, 0, this.desertMapSpanZ * 0.85);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
@@ -3484,12 +3484,11 @@ export class WorldScene {
     }
   }
 
-  // Smooth 2-track village road curve centered strictly around verified lane X=0.0 (max ±0.35 unscaled = ±4.2u)
-  // Prevents slamming into houses while keeping authentic left/right curves matching the road!
+  // Gentle natural road curve centered tightly on verified open corridor (±0.15 max -> never hits houses!)
   private static readonly DESERT_TRACK_WP: [number, number][] = [
-    [-20.18, 0.0],   [-16.53, 0.12],  [-12.88, -0.15], [-9.23, -0.32],
-    [-5.58, -0.18],  [-1.93, 0.05],   [1.72, 0.28],    [5.38, 0.12],
-    [9.02, -0.08],   [12.68, 0.14],   [16.32, -0.06],  [19.97, 0.0],
+    [-20.18, 0.0],   [-16.53, 0.05],  [-12.88, -0.06], [-9.23, -0.14],
+    [-5.58, -0.08],  [-1.93, 0.03],   [1.72, 0.14],    [5.38, 0.06],
+    [9.02, -0.04],   [12.68, 0.08],   [16.32, -0.03],  [19.97, 0.0],
   ];
 
   private sampleDesertTrackX(worldLocalZ: number): number {
