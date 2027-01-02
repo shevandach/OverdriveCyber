@@ -528,7 +528,8 @@ export class EnemyManager {
       // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & exact visual hitbox sync!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
       wyv.scale.setScalar(1.5);
-      wyv.position.set(0, -1.6, 0);
+      // Cancel node 13 (wivern__02_10) built-in translation [0, 3.289, -0.289] * 1.5 so visual aligns 1:1 with hitbox!
+      wyv.position.set(0, -4.93, 0.43);
       wyv.rotation.y = 0;
       wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
