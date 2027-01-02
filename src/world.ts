@@ -276,7 +276,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(0x050814);
     this.scene.fog = new THREE.FogExp2(0x060918, 0.0095);
 
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1400);
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 340);
     this.camera.position.set(0, 2.3, 0);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -1184,9 +1184,6 @@ export class WorldScene {
           }
         });
         gltf.scene.visible = false;
-        // Scale truck hood to ~1/4 height of the 18x desert village houses!
-        gltf.scene.scale.setScalar(0.24);
-        gltf.scene.position.set(0, -0.14, -0.78);
         this.desertTruckChassisObj = gltf.scene;
         this.valkyrieGroup.add(gltf.scene);
         this.applyVehicleForArc();
@@ -1280,15 +1277,7 @@ export class WorldScene {
       (err) => console.warn('Desert road GLB load failed:', err)
     );
 
-    // Load Battlefield 1 desert map GLB and slice it into Minecraft-style frustum+distance culled chunks
-    loader.load(
-      '/models/desert_map.glb',
-      (gltf) => {
-        this.buildDesertMapChunks(gltf.scene);
-      },
-      undefined,
-      (err) => console.warn('Desert map GLB load failed:', err)
-    );
+    // Original Desert canyon road restored per user request (desert_map.glb disabled).
 
     // Swap live menu diorama boss meshes with Colab Blender GLBs once loaded
     loader.load(
@@ -1691,7 +1680,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(isDesertCanyon ? 0xc49562 : cfg.fogColor);
     this.scene.fog = new THREE.FogExp2(
       isDesertCanyon ? 0xc49562 : cfg.fogColor,
-      isDesert ? 0.0038 : stageId === 3 ? 0.0125 : 0.0092
+      isDesertCanyon ? 0.0138 : isDesert ? 0.0115 : stageId === 3 ? 0.0125 : 0.0092
     );
     this.ambientLight.color.setHex(isDesert ? 0xd9b38c : cfg.ambientColor);
     this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : isDesert ? 1.15 : 1.35;
@@ -1750,10 +1739,10 @@ export class WorldScene {
     }
     this.scene.environment = isCyber ? this.cyberEnvMap : isDesert ? this.desertEnvMap : null;
     this.instancing.setVisible(isCyber && stageId !== 3);
-    this.desertInstancing.setVisible(isDesert && this.desertMapChunks.length === 0);
-    this.desertMapGroup.visible = isDesert && this.desertMapChunks.length > 0;
+    this.desertInstancing.setVisible(isDesert);
+    this.desertMapGroup.visible = false;
     for (const ch of this.trackChunks) {
-      ch.visible = !(isDesert && this.desertMapChunks.length > 0);
+      ch.visible = true;
     }
     this.volumetric.setVisible(isCyber || (isDesert && RENDER_CONFIG.desert.volumetric.enabled));
     if (isDesert) {
@@ -2739,16 +2728,13 @@ export class WorldScene {
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
     const camX = railX + this.smoothAimSwayX * 0.65;
-    // Lower eye height in desert (1.65 vs 2.3) so 18x village houses genuinely tower 4x over the truck!
-    const baseCamY = this.arcId === 'desert' ? 1.65 : 2.3;
-    const climbLift = Math.max(0, bumpPitch) * 2.8;
-    const camY = baseCamY + railY + bobY + bumpY + climbLift + rearPull * 0.35;
+    const camY = 2.3 + railY + bobY + rearPull * 0.35;
     const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
-      railX * 0.25 + this.smoothAimSwayX * 1.4 + (roadTurnYaw + desertFollowYaw) * 24,
-      2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.85,
+      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
+      2.3 + railY * 0.4 + avgAimY * 1.6,
       focusZ
     );
     // Real 90° -> -90° whip-pan yaw swing past the cockpit & buildings!
@@ -2783,16 +2769,11 @@ export class WorldScene {
       this.camera.rotation.z += tumble * 0.22;
       this.emergencyLight.intensity = (1 - t * 0.65) * (4.5 + Math.sin(elapsed * 22) * 3.5);
     } else {
-      // Lock truck chassis to the road contour: climbs hills, dives down slopes, steers & banks into curves!
-      this.valkyrieGroup.position.set(
-        railX * 0.92 + this.smoothAimSwayX * 0.9,
-        railY * 0.85 + bobY + bumpY,
-        railZ * 0.18
-      );
+      this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
       this.valkyrieGroup.rotation.set(
-        this.smoothPitchX + bumpPitch * 1.15,
-        -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw + desertFollowYaw * 1.65,
-        this.smoothBankZ * 1.15 + bumpRoll * 1.25 - desertFollowYaw * 0.65
+        this.smoothPitchX,
+        -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw,
+        this.smoothBankZ * 1.15
       );
     }
 
