@@ -186,6 +186,7 @@ export class WorldScene {
   private desertGroundY = 0;
   private desertGroundPitch = 0;
   private desertGroundRoll = 0;
+  private desertSteerX = 0;
   private desertHeightGrid: Float32Array | null = null;
   private desertGridMinX = -120;
   private desertGridMaxX = 120;
@@ -2469,7 +2470,7 @@ export class WorldScene {
       this.desertMapGroup.visible = true;
       this.desertInstancing.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
-      // Seamless alternating mirror-Z loop: wraps across 2 * desertMapSpanZ so front/back edges match 100%!
+      // Seamless 4-tile alternating mirror-Z long loop (825 units total!)
       const loopLen = this.desertMapSpanZ * 2.0;
       this.desertMapGroup.position.z += speed * dt;
       if (this.desertMapGroup.position.z > this.desertMapSpanZ) {
@@ -2477,11 +2478,11 @@ export class WorldScene {
       } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ) {
         this.desertMapGroup.position.z += loopLen;
       }
-      // Minecraft-style chunk culling: update camera matrix first & pad sphere radius so edge chunks never pop/clip
+      // Whole-tile frustum+distance visibility (Minecraft-style: only render visible tiles, zero mid-hill slicing!)
       this.camera.updateMatrixWorld();
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 480 * 480;
+      const maxDistSq = 540 * 540;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -2490,7 +2491,7 @@ export class WorldScene {
         const dz = this.cullWorldPos.z - this.camera.position.z;
         const inRange = dx * dx + dy * dy + dz * dz <= maxDistSq;
         if (inRange) {
-          this.cullSphere.set(this.cullWorldPos, ch.radius * 2.2);
+          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.15);
           ch.mesh.visible = this.cullFrustum.intersectsSphere(this.cullSphere);
         } else {
           ch.mesh.visible = false;
@@ -2675,20 +2676,32 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // REAL O(1) terrain-following heightmap: truck climbs UP hills and descends DOWN smoothly, NEVER clipping inside!
+    // REAL O(1) terrain-following + smart steering AROUND tall hills/buildings!
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
     if (this.arcId === 'desert' && !this.desertEndingStopped) {
-      const targetGroundY = this.sampleDesertGroundY(railX, -this.desertMapGroup.position.z);
-      const aheadY = this.sampleDesertGroundY(railX, -this.desertMapGroup.position.z - 6.0);
-      const leftY = this.sampleDesertGroundY(railX - 2.0, -this.desertMapGroup.position.z);
-      const rightY = this.sampleDesertGroundY(railX + 2.0, -this.desertMapGroup.position.z);
+      const localZ = -this.desertMapGroup.position.z;
+      const aheadDist = 14.0;
+      const hCenterAhead = this.sampleDesertGroundY(this.desertSteerX, localZ - aheadDist);
+      let wantSteerX = this.desertSteerX * 0.96; // gently return toward center on open sand
+      if (hCenterAhead > 2.8) {
+        // Tall hill/building ahead -> steer smoothly toward the lower clear side!
+        const hLeft = this.sampleDesertGroundY(this.desertSteerX - 10, localZ - aheadDist);
+        const hRight = this.sampleDesertGroundY(this.desertSteerX + 10, localZ - aheadDist);
+        wantSteerX = hLeft <= hRight ? Math.max(-28, this.desertSteerX - 10) : Math.min(28, this.desertSteerX + 10);
+      }
+      this.desertSteerX = THREE.MathUtils.damp(this.desertSteerX, wantSteerX, 2.2, dt);
+
+      const targetGroundY = this.sampleDesertGroundY(this.desertSteerX, localZ);
+      const aheadY = this.sampleDesertGroundY(this.desertSteerX, localZ - 6.0);
+      const leftY = this.sampleDesertGroundY(this.desertSteerX - 2.0, localZ);
+      const rightY = this.sampleDesertGroundY(this.desertSteerX + 2.0, localZ);
       const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 6.0), -0.32, 0.36);
       const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 4.0), -0.18, 0.18);
-      this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 7.5, dt);
-      this.desertGroundPitch = THREE.MathUtils.damp(this.desertGroundPitch, wantPitch, 6.5, dt);
-      this.desertGroundRoll = THREE.MathUtils.damp(this.desertGroundRoll, wantRoll, 6.5, dt);
+      this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 6.5, dt);
+      this.desertGroundPitch = THREE.MathUtils.damp(this.desertGroundPitch, wantPitch, 5.5, dt);
+      this.desertGroundRoll = THREE.MathUtils.damp(this.desertGroundRoll, wantRoll, 5.5, dt);
       bumpY = this.desertGroundY;
       bumpPitch = this.desertGroundPitch;
       bumpRoll = this.desertGroundRoll;
@@ -2696,18 +2709,19 @@ export class WorldScene {
       this.desertGroundY = 0;
       this.desertGroundPitch = 0;
       this.desertGroundRoll = 0;
+      this.desertSteerX = 0;
     }
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
-    const camX = railX + this.smoothAimSwayX * 0.65;
+    const camX = railX + this.desertSteerX + this.smoothAimSwayX * 0.65;
     // Extra clearance when climbing steep slopes so the camera rides smoothly above the hill & hood
-    const climbLift = Math.max(0, bumpPitch) * 3.2;
+    const climbLift = Math.max(0, bumpPitch) * 3.0;
     const camY = 2.3 + railY + bobY + bumpY + climbLift + rearPull * 0.35;
     const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
-      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
+      railX * 0.25 + this.desertSteerX + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
       2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.85,
       focusZ
     );
@@ -3347,89 +3361,35 @@ export class WorldScene {
   }
 
   private buildDesertMapChunks(root: THREE.Group): void {
-    // Note: Sketchfab_model node already has the Z-up -> Y-up matrix baked in!
-    // Own clean flat sand road down the middle + Battlefield 1 map mirrored seamlessly on LEFT & RIGHT,
-    // tiled along Z with alternating mirror-Z flips so every loop seam matches edge-to-edge with ZERO breaks!
+    // Keep 100% of desert_map.glb completely intact (NO slicing into small buckets, NO triangle deletion, NO overlap!)
+    // Tile 4 long alternating mirror-Z sections (~825 units total) so the road feels huge and seamless!
     root.updateMatrixWorld(true);
-    const grid = 4;
-    // Exact bounds from the actual mesh triangles — zero overlap between left/right or mirrored-Z seams!
-    const minX = -32.5, maxX = 27.0, minZ = -25.2, maxZ = 29.1;
+    const minZ = -25.2, maxZ = 29.1;
     const centerZ = (minZ + maxZ) * 0.5;
-    const scale = 2.8;
-    const laneHalfWidth = 0.0; // Meet seamlessly at x=0 along the flat empty rim X=27.0 -> ZERO overlapping/sliced hills!
+    const scale = 3.8;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
-    type Bucket = { pos: number[]; norm: number[]; uv: number[] };
-    const buckets = new Map<string, { b: Bucket; mat: THREE.Material }>();
-    const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
-    const nA = new THREE.Vector3(), nB = new THREE.Vector3(), nC = new THREE.Vector3();
-    const nMat = new THREE.Matrix3();
-
+    const baseMeshes: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
-      const geo = obj.geometry as THREE.BufferGeometry;
-      const posAttr = geo.attributes.position as THREE.BufferAttribute | undefined;
-      if (!posAttr) return;
-      const normAttr = geo.attributes.normal as THREE.BufferAttribute | undefined;
-      const uvAttr = geo.attributes.uv as THREE.BufferAttribute | undefined;
-      const index = geo.index;
+      const srcGeo = obj.geometry as THREE.BufferGeometry;
+      const geo = srcGeo.clone();
+      geo.applyMatrix4(obj.matrixWorld);
+      geo.translate(0, -0.35, -centerZ);
+      geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
       if (mat instanceof THREE.MeshStandardMaterial) {
         mat.envMapIntensity = 0.55;
         mat.roughness = Math.max(mat.roughness, 0.85);
       }
-      nMat.getNormalMatrix(obj.matrixWorld);
-
-      const triCount = index ? index.count / 3 : posAttr.count / 3;
-      for (let t = 0; t < triCount; t++) {
-        const i0 = index ? index.getX(t * 3) : t * 3;
-        const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
-        const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-
-        vA.fromBufferAttribute(posAttr, i0).applyMatrix4(obj.matrixWorld);
-        vB.fromBufferAttribute(posAttr, i1).applyMatrix4(obj.matrixWorld);
-        vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld);
-
-        const cx = (vA.x + vB.x + vC.x) / 3;
-        const cz = (vA.z + vB.z + vC.z) / 3;
-        const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx - minX) / (maxX - minX)) * grid)));
-        const gz = Math.max(0, Math.min(grid - 1, Math.floor(((cz - minZ) / (maxZ - minZ)) * grid)));
-        const key = `${gx}_${gz}_${obj.uuid}`;
-
-        let entry = buckets.get(key);
-        if (!entry) {
-          entry = { b: { pos: [], norm: [], uv: [] }, mat };
-          buckets.set(key, entry);
-        }
-        const b = entry.b;
-        // Center Z around 0 so mirror-Z flips join seamlessly at exact edges!
-        b.pos.push(
-          vA.x * scale, vA.y * scale - 0.55, (vA.z - centerZ) * scale,
-          vB.x * scale, vB.y * scale - 0.55, (vB.z - centerZ) * scale,
-          vC.x * scale, vC.y * scale - 0.55, (vC.z - centerZ) * scale
-        );
-        if (normAttr) {
-          nA.fromBufferAttribute(normAttr, i0).applyMatrix3(nMat).normalize();
-          nB.fromBufferAttribute(normAttr, i1).applyMatrix3(nMat).normalize();
-          nC.fromBufferAttribute(normAttr, i2).applyMatrix3(nMat).normalize();
-          b.norm.push(nA.x, nA.y, nA.z, nB.x, nB.y, nB.z, nC.x, nC.y, nC.z);
-        }
-        if (uvAttr) {
-          b.uv.push(
-            uvAttr.getX(i0), uvAttr.getY(i0),
-            uvAttr.getX(i1), uvAttr.getY(i1),
-            uvAttr.getX(i2), uvAttr.getY(i2)
-          );
-        }
-      }
+      baseMeshes.push({ geo, mat });
     });
 
     this.desertMapGroup.clear();
     this.desertMapChunks = [];
-    this.desertHeightSamples = [];
 
-    // Wide seamless sand floor sitting BELOW the lowest vertex of desert_map.glb so no hill is ever sliced!
+    // Far-below safety sand floor (y = -6.0) so no plane ever slices a single hill!
     const roadMat = new THREE.MeshStandardMaterial({
       map: this.desertTrackPBR.map,
       normalMap: this.desertTrackPBR.normalMap,
@@ -3438,75 +3398,60 @@ export class WorldScene {
       metalness: 0.03,
       envMapIntensity: 0.42,
     });
-    const centerRoad = new THREE.Mesh(
-      new THREE.PlaneGeometry(400, this.desertMapSpanZ * 5.0),
+    const baseFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(520, this.desertMapSpanZ * 6.0),
       roadMat
     );
-    centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -3.8, -this.desertMapSpanZ * 0.5);
-    centerRoad.receiveShadow = true;
-    this.desertMapGroup.add(centerRoad);
+    baseFloor.rotation.x = -Math.PI / 2;
+    baseFloor.position.set(0, -6.0, -this.desertMapSpanZ * 1.5);
+    baseFloor.receiveShadow = true;
+    this.desertMapGroup.add(baseFloor);
 
-    // Mirror left & right along their exact maxX=27.0 outer edge so ZERO hills or objects ever intersect!
-    const halfEdge = maxX * scale;
-    const sides = [
-      { mirrorX: 1, offsetX: -(laneHalfWidth + halfEdge) },
-      { mirrorX: -1, offsetX: laneHalfWidth + halfEdge },
-    ];
+    // 4 alternating mirror-Z tiles = massive seamless ~825-unit long desert map!
     const zTiles = [
       { z: 0, mirrorZ: 1 },
-      { z: -this.desertMapSpanZ + 0.5, mirrorZ: -1 },
-      { z: -this.desertMapSpanZ * 2 + 1.0, mirrorZ: 1 },
+      { z: -this.desertMapSpanZ, mirrorZ: -1 },
+      { z: -this.desertMapSpanZ * 2, mirrorZ: 1 },
+      { z: -this.desertMapSpanZ * 3, mirrorZ: -1 },
     ];
 
-    // Bake a fast 64x64 O(1) heightmap covering the central corridor [-32..+32] for real hill-climbing!
     const res = this.desertGridRes;
-    this.desertGridMinX = -32;
-    this.desertGridMaxX = 32;
-    this.desertGridMinZ = -this.desertMapSpanZ * 2.2;
+    this.desertGridMinX = -48;
+    this.desertGridMaxX = 48;
+    this.desertGridMinZ = -this.desertMapSpanZ * 3.6;
     this.desertGridMaxZ = this.desertMapSpanZ * 0.6;
     const gridData = new Float32Array(res * res).fill(-10);
 
     for (const tile of zTiles) {
-      for (const side of sides) {
-        for (const { b, mat } of buckets.values()) {
-          if (b.pos.length === 0) continue;
-          const g = new THREE.BufferGeometry();
-          g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-          if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
-          else g.computeVertexNormals();
-          if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-          if (side.mirrorX < 0 || tile.mirrorZ < 0) {
-            g.scale(side.mirrorX, 1, tile.mirrorZ);
-          }
-          g.translate(side.offsetX, 0, tile.z);
-          g.computeBoundingSphere();
+      for (const bm of baseMeshes) {
+        const g = bm.geo.clone();
+        if (tile.mirrorZ < 0) g.scale(1, 1, -1);
+        g.translate(0, 0, tile.z);
+        g.computeBoundingSphere();
 
-          // Stamp central-lane terrain vertices into the O(1) heightmap
-          const pa = g.attributes.position as THREE.BufferAttribute;
-          for (let vi = 0; vi < pa.count; vi += 3) {
-            const vx = pa.getX(vi);
-            if (vx < this.desertGridMinX || vx > this.desertGridMaxX) continue;
-            const vz = pa.getZ(vi);
-            if (vz < this.desertGridMinZ || vz > this.desertGridMaxZ) continue;
-            const vy = pa.getY(vi);
-            const ix = Math.min(res - 1, Math.max(0, Math.floor(((vx - this.desertGridMinX) / (this.desertGridMaxX - this.desertGridMinX)) * res)));
-            const iz = Math.min(res - 1, Math.max(0, Math.floor(((vz - this.desertGridMinZ) / (this.desertGridMaxZ - this.desertGridMinZ)) * res)));
-            const cell = iz * res + ix;
-            if (vy > gridData[cell]) gridData[cell] = vy;
-          }
+        const pa = g.attributes.position as THREE.BufferAttribute;
+        for (let vi = 0; vi < pa.count; vi += 4) {
+          const vx = pa.getX(vi);
+          if (vx < this.desertGridMinX || vx > this.desertGridMaxX) continue;
+          const vz = pa.getZ(vi);
+          if (vz < this.desertGridMinZ || vz > this.desertGridMaxZ) continue;
+          const vy = pa.getY(vi);
+          const ix = Math.min(res - 1, Math.max(0, Math.floor(((vx - this.desertGridMinX) / (this.desertGridMaxX - this.desertGridMinX)) * res)));
+          const iz = Math.min(res - 1, Math.max(0, Math.floor(((vz - this.desertGridMinZ) / (this.desertGridMaxZ - this.desertGridMinZ)) * res)));
+          const cell = iz * res + ix;
+          if (vy > gridData[cell]) gridData[cell] = vy;
+        }
 
-          const mesh = new THREE.Mesh(g, mat);
-          mesh.receiveShadow = true;
-          mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
-          this.desertMapGroup.add(mesh);
-          if (g.boundingSphere) {
-            this.desertMapChunks.push({
-              mesh,
-              center: g.boundingSphere.center.clone(),
-              radius: g.boundingSphere.radius,
-            });
-          }
+        const mesh = new THREE.Mesh(g, bm.mat);
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false; // whole-tile culling managed below
+        this.desertMapGroup.add(mesh);
+        if (g.boundingSphere) {
+          this.desertMapChunks.push({
+            mesh,
+            center: g.boundingSphere.center.clone(),
+            radius: g.boundingSphere.radius,
+          });
         }
       }
     }
