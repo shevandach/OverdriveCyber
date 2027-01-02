@@ -120,6 +120,7 @@ export class EnemyManager {
   private desertScorpionTemplate: THREE.Group | null = null;
   private desertOwlTemplate: THREE.Group | null = null;
   private desertEagleTemplate: THREE.Group | null = null;
+  private desertEagleAnims: THREE.AnimationClip[] = [];
   private desertMeerkatTemplate: THREE.Group | null = null;
   private desertAgnaktorAnims: THREE.AnimationClip[] = [];
   private contactShadowTex: THREE.CanvasTexture;
@@ -212,7 +213,15 @@ export class EnemyManager {
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
     loadOne('/models/desert_wyvern.glb', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
     loadOne('/models/desert_cephalos.glb', (g) => (this.desertOwlTemplate = g), 'Desert cephalos', true);
-    loadOne('/models/desert_eagle.glb', (g) => (this.desertEagleTemplate = g), 'Desert eagle');
+    loader.load(
+      '/models/desert_eagle.glb',
+      (gltf) => {
+        this.desertEagleTemplate = this.tuneLoadedModel(gltf.scene, true);
+        this.desertEagleAnims = gltf.animations || [];
+      },
+      undefined,
+      (err) => console.warn('Desert eagle/wyvern GLB load failed, using procedural fallback:', err)
+    );
     loader.load(
       '/models/desert_agnaktor.glb',
       (gltf) => {
@@ -514,44 +523,41 @@ export class EnemyManager {
     const legs: THREE.Object3D[] = [];
     let coreRing: THREE.Object3D | undefined;
 
+    let mixer: THREE.AnimationMixer | undefined;
     if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: DESERT EAGLE (Blender Colab GLB with live flapping wing pivots + feather roughness!) ===
-      const eagle = this.desertEagleTemplate.clone(true);
-      eagle.scale.setScalar(1.05);
-      const wingL = new THREE.Group();
-      const wingR = new THREE.Group();
-      wingL.position.set(-0.44, 0.16, 0.0);
-      wingR.position.set(0.44, 0.16, 0.0);
-      const toMoveL: THREE.Object3D[] = [];
-      const toMoveR: THREE.Object3D[] = [];
-      eagle.traverse((o) => {
+      // === ARC 3: FLYING WYVERN (Protofactor GLB with 34 real animations — flyStationaryLoop!) ===
+      const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
+      const box = new THREE.Box3().setFromObject(wyv);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const scale = Math.max(0.0005, Math.min(5.0, 6.8 / maxDim));
+      wyv.scale.setScalar(scale);
+      wyv.position.set(-center.x * scale, -box.min.y * scale - 1.2, -center.z * scale);
+      wyv.traverse((o) => {
         if (o instanceof THREE.Mesh) {
-          const lower = o.name.toLowerCase();
+          o.frustumCulled = false;
+          o.castShadow = true;
+          o.receiveShadow = true;
           if (o.material instanceof THREE.MeshStandardMaterial) {
-            o.material = o.material.clone();
-            if (!lower.includes('eye') && !lower.includes('core') && !lower.includes('blade')) {
-              o.material.envMapIntensity = 1.25;
-            }
+            o.material.envMapIntensity = 1.2;
+            o.material.side = THREE.DoubleSide;
+            o.material.needsUpdate = true;
           }
-          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('chest'));
-          if (lower.includes('wing') || lower.includes('primary')) {
-            if (lower.includes('_-1')) toMoveL.push(o);
-            else if (lower.includes('_1')) toMoveR.push(o);
-          }
+          this.registerHitMesh(o, id, false);
         }
       });
-      for (const m of toMoveL) {
-        m.position.x += 0.44;
-        wingL.add(m);
+      if (this.desertEagleAnims.length > 0) {
+        mixer = new THREE.AnimationMixer(wyv);
+        const clip =
+          this.desertEagleAnims.find((a) => /flystationaryloop/i.test(a.name)) ||
+          this.desertEagleAnims.find((a) => /flynormalloop|glidenormal/i.test(a.name)) ||
+          this.desertEagleAnims[0];
+        mixer.clipAction(clip).play();
       }
-      for (const m of toMoveR) {
-        m.position.x -= 0.44;
-        wingR.add(m);
-      }
-      eagle.add(wingL, wingR);
-      // Push wing pivots into legs array (volt-spider update animates e.legs rotation.z symmetrically!)
-      legs.push(wingL, wingR);
-      g.add(eagle);
+      g.add(wyv);
     } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
       const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
@@ -760,6 +766,7 @@ export class EnemyManager {
       legs,
       coreRing,
       bioVariant: arcId === 'cybercity' ? 'none' : arcId,
+      mixer,
     });
   }
 
@@ -2360,6 +2367,7 @@ export class EnemyManager {
           }
         }
       } else if (e.kind === 'volt-spider') {
+        if (e.mixer) e.mixer.update(dt);
         const targetZ = -16;
         const targetX = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 1.35 + e.id) * 2.35, -5.4, 5.4);
         const prevX = e.group.position.x;
