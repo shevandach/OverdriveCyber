@@ -215,7 +215,7 @@ export class EnemyManager {
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
     loadOne('/models/desert_wyvern.glb?v=2', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
-    loadOne('/models/desert_cephalos.glb?v=2', (g) => (this.desertOwlTemplate = g), 'Desert cephalos', true);
+    loadOne('/models/desert_owl.glb?v=2', (g) => (this.desertOwlTemplate = g), 'Desert owl', true);
     loader.load(
       '/models/desert_eagle.glb?v=2',
       (gltf) => {
@@ -261,30 +261,44 @@ export class EnemyManager {
       const g = new THREE.Group();
       const wings: THREE.Object3D[] = [];
 
-      if (isDesert && this.desertOwlTemplate) {
-        // === ARC 3: CEPHALOS SAND-DRAKE (6-Bone LBS Hammerhead GLB + SSS Fins + Flapping Bones!) ===
-        const drake = cloneSkinned(this.desertOwlTemplate) as THREE.Group;
-        drake.scale.setScalar(0.95);
-        let wingL: THREE.Object3D | undefined;
-        let wingR: THREE.Object3D | undefined;
-        drake.traverse((o) => {
-          if (o.name === 'Wing_L_Bone') wingL = o;
-          if (o.name === 'Wing_R_Bone') wingR = o;
+      let mixer: THREE.AnimationMixer | undefined;
+      let wyvRoot: THREE.Object3D | undefined;
+      let wyvPelvis: THREE.Object3D | undefined;
+      if (isDesert && this.desertEagleTemplate) {
+        // === ARC 3: PROTOFACTOR FLYING WYVERN (replaces flying cat/swarm, compact scale 0.72, Pelvis-locked hitbox!) ===
+        const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
+        wyv.scale.setScalar(0.72);
+        wyv.position.set(0, 0, 0);
+        wyvRoot = wyv;
+        wyv.traverse((o) => {
+          if (!wyvPelvis && /pelvis|hips|spine/i.test(o.name)) wyvPelvis = o;
           if (o instanceof THREE.Mesh) {
+            o.frustumCulled = false;
             o.castShadow = true;
             o.receiveShadow = true;
-            const mat = o.material as THREE.MeshStandardMaterial | undefined;
-            if (mat?.name === 'CephalosFinMembrane') {
-              // Subtle warm salmon-red Subsurface Scattering glow on scalloped translucent fins
-              mat.emissive.setHex(0x7c2820);
-              mat.emissiveIntensity = 0.26;
+            if (o.material instanceof THREE.MeshStandardMaterial) {
+              o.material.envMapIntensity = 1.2;
+              o.material.side = THREE.DoubleSide;
+              o.material.needsUpdate = true;
             }
-            const isCrit = mat?.name === 'CephalosEye' || mat?.name === 'CephalosMaw';
-            this.registerHitMesh(o, id, isCrit);
           }
         });
-        if (wingL && wingR) wings.push(wingL, wingR);
-        g.add(drake);
+        if (this.desertEagleAnims.length > 0) {
+          mixer = new THREE.AnimationMixer(wyv);
+          const clip =
+            this.desertEagleAnims.find((a) => /flystationaryloop/i.test(a.name)) ||
+            this.desertEagleAnims.find((a) => /flynormalloop|glidenormal/i.test(a.name)) ||
+            this.desertEagleAnims[0];
+          mixer.clipAction(clip).play();
+        }
+        g.add(wyv);
+        const hitProxy = new THREE.Mesh(
+          new THREE.SphereGeometry(1.15, 8, 8),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        if (wyvPelvis) (wyvPelvis as THREE.Object3D).add(hitProxy);
+        else g.add(hitProxy);
+        this.registerHitMesh(hitProxy, id, false);
       } else if (isDesert) {
         // === ARC 3: SAND-LOCUST (Natural Bronze-Tan Desert Locust) ===
         const bodyMat = new THREE.MeshStandardMaterial({ color: 0x6e4726, roughness: 0.72 });
@@ -513,6 +527,9 @@ export class EnemyManager {
         hitFlash: 0,
         wings,
         bioVariant: arcId === 'cybercity' ? 'none' : arcId,
+        mixer,
+        wyvRoot,
+        wyvPelvis,
       });
     }
   }
@@ -529,48 +546,39 @@ export class EnemyManager {
     let mixer: THREE.AnimationMixer | undefined;
     let wyvRoot: THREE.Object3D | undefined;
     let wyvPelvis: THREE.Object3D | undefined;
-    if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-tracked hitbox & auto-grounded height!) ===
-      const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      wyv.scale.setScalar(2.0);
-      wyv.position.set(0, 0, 0);
-      wyv.rotation.y = 0;
-      wyvRoot = wyv;
-      wyv.traverse((o) => {
-        if (!wyvPelvis && /pelvis|hips|spine/i.test(o.name)) {
-          wyvPelvis = o;
-        }
+    if (isDesert && this.desertOwlTemplate) {
+      // === ARC 3: PREVIOUS DESERT OWL/BIRD (temporarily restored while picking replacement) ===
+      const owl = this.desertOwlTemplate.clone(true);
+      owl.scale.setScalar(1.1);
+      const wingL = new THREE.Group();
+      const wingR = new THREE.Group();
+      wingL.position.set(-0.42, 0.14, 0.0);
+      wingR.position.set(0.42, 0.14, 0.0);
+      const toMoveL: THREE.Object3D[] = [];
+      const toMoveR: THREE.Object3D[] = [];
+      owl.traverse((o) => {
         if (o instanceof THREE.Mesh) {
-          o.frustumCulled = false;
+          const lower = o.name.toLowerCase();
           o.castShadow = true;
           o.receiveShadow = true;
-          if (o.material instanceof THREE.MeshStandardMaterial) {
-            o.material.envMapIntensity = 1.2;
-            o.material.side = THREE.DoubleSide;
-            o.material.needsUpdate = true;
+          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('beak'));
+          if (lower.includes('wing') || lower.includes('feather')) {
+            if (lower.includes('_-1')) toMoveL.push(o);
+            else if (lower.includes('_1')) toMoveR.push(o);
           }
         }
       });
-      if (this.desertEagleAnims.length > 0) {
-        mixer = new THREE.AnimationMixer(wyv);
-        const clip =
-          this.desertEagleAnims.find((a) => /flystationaryloop/i.test(a.name)) ||
-          this.desertEagleAnims.find((a) => /flynormalloop|glidenormal/i.test(a.name)) ||
-          this.desertEagleAnims[0];
-        mixer.clipAction(clip).play();
+      for (const m of toMoveL) {
+        m.position.x += 0.42;
+        wingL.add(m);
       }
-      g.add(wyv);
-      // Attach hitbox directly to the animated Pelvis bone so visual & hitbox are ALWAYS 1:1!
-      const hitProxy = new THREE.Mesh(
-        new THREE.SphereGeometry(2.1, 10, 10),
-        new THREE.MeshBasicMaterial({ visible: false })
-      );
-      if (wyvPelvis) {
-        (wyvPelvis as THREE.Object3D).add(hitProxy);
-      } else {
-        g.add(hitProxy);
+      for (const m of toMoveR) {
+        m.position.x -= 0.42;
+        wingR.add(m);
       }
-      this.registerHitMesh(hitProxy, id, false);
+      owl.add(wingL, wingR);
+      legs.push(wingL, wingR);
+      g.add(owl);
     } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
       const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
@@ -2340,6 +2348,14 @@ export class EnemyManager {
       if (e.hitFlash > 0) e.hitFlash -= dt;
 
       if (e.kind === 'byte-swarm') {
+        if (e.mixer) e.mixer.update(dt);
+        if (e.wyvRoot && e.wyvPelvis && !e.wyvCentered) {
+          e.group.updateWorldMatrix(true, true);
+          e.wyvPelvis.getWorldPosition(this.tmpVec);
+          e.wyvRoot.position.y += e.group.position.y - this.tmpVec.y;
+          e.wyvRoot.position.z += e.group.position.z - this.tmpVec.z;
+          e.wyvCentered = true;
+        }
         // High-speed wing buzz / organic desert owl flapping with body bob
         if (e.wings && e.wings.length >= 2) {
           const isOwl = e.bioVariant === 'desert';
