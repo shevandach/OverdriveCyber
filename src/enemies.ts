@@ -293,10 +293,10 @@ export class EnemyManager {
         }
         g.add(wyv);
         // Attach hitbox directly to root group g (NOT inside scaled FBX bones!)
-        // True world-space radius 2.15 (4.3 units wide) centered right on the auto-centered Wyvern!
+        // True world-space radius 2.75 (5.5 units wide) with opacity:0 material so Raycaster ALWAYS hits!
         const hitProxy = new THREE.Mesh(
-          new THREE.SphereGeometry(2.15, 10, 10),
-          new THREE.MeshBasicMaterial({ visible: false })
+          new THREE.SphereGeometry(2.75, 10, 10),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
         );
         g.add(hitProxy);
         this.registerHitMesh(hitProxy, id, false);
@@ -2353,6 +2353,7 @@ export class EnemyManager {
         if (e.wyvRoot && e.wyvPelvis && !e.wyvCentered) {
           e.group.updateWorldMatrix(true, true);
           e.wyvPelvis.getWorldPosition(this.tmpVec);
+          e.wyvRoot.position.x += e.group.position.x - this.tmpVec.x;
           e.wyvRoot.position.y += e.group.position.y - this.tmpVec.y;
           e.wyvRoot.position.z += e.group.position.z - this.tmpVec.z;
           e.wyvCentered = true;
@@ -2401,6 +2402,7 @@ export class EnemyManager {
         if (e.wyvRoot && e.wyvPelvis && !e.wyvCentered) {
           e.group.updateWorldMatrix(true, true);
           e.wyvPelvis.getWorldPosition(this.tmpVec);
+          e.wyvRoot.position.x += e.group.position.x - this.tmpVec.x;
           e.wyvRoot.position.y += e.group.position.y - this.tmpVec.y;
           e.wyvRoot.position.z += e.group.position.z - this.tmpVec.z;
           e.wyvCentered = true;
