@@ -1676,7 +1676,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(isDesertCanyon ? 0xc49562 : cfg.fogColor);
     this.scene.fog = new THREE.FogExp2(
       isDesertCanyon ? 0xc49562 : cfg.fogColor,
-      isDesertCanyon ? 0.0138 : isDesert ? 0.0115 : stageId === 3 ? 0.0125 : 0.0092
+      isDesert ? 0.0155 : stageId === 3 ? 0.0125 : 0.0092
     );
     this.ambientLight.color.setHex(isDesert ? 0xd9b38c : cfg.ambientColor);
     this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : isDesert ? 1.15 : 1.35;
@@ -2463,7 +2463,8 @@ export class WorldScene {
       } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ) {
         this.desertMapGroup.position.z += loopLen;
       }
-      // Minecraft-style chunk culling: wide render distance so flanks stay full, frustum skips behind-camera chunks
+      // Minecraft-style chunk culling: update camera matrix first & pad sphere radius so edge chunks never pop/clip
+      this.camera.updateMatrixWorld();
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
       const maxDistSq = 480 * 480;
@@ -2475,7 +2476,7 @@ export class WorldScene {
         const dz = this.cullWorldPos.z - this.camera.position.z;
         const inRange = dx * dx + dy * dy + dz * dz <= maxDistSq;
         if (inRange) {
-          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.35);
+          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.65);
           ch.mesh.visible = this.cullFrustum.intersectsSphere(this.cullSphere);
         } else {
           ch.mesh.visible = false;
@@ -2660,9 +2661,24 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
+    // Realistic rock-climbing suspension bounce when driving over desert bumps/rocks
+    let bumpY = 0;
+    let bumpPitch = 0;
+    let bumpRoll = 0;
+    if (this.arcId === 'desert' && this.desertSpeedScale > 0.08 && !this.desertEndingStopped) {
+      const p1 = (this.scrollZ * 0.055) % (Math.PI * 2);
+      const p2 = (this.scrollZ * 0.13 + 1.7) % (Math.PI * 2);
+      const rock1 = Math.pow(Math.max(0, Math.sin(p1)), 6); // crisp rock crest
+      const rock2 = Math.pow(Math.max(0, Math.sin(p2)), 8) * 0.55;
+      bumpY = (rock1 * 0.42 + rock2 * 0.24) * this.desertSpeedScale;
+      // Pitch UP on climb (cos > 0), pitch DOWN on descent (cos < 0)
+      bumpPitch = (Math.cos(p1) * rock1 * 0.058 + Math.cos(p2) * rock2 * 0.036) * this.desertSpeedScale;
+      bumpRoll = Math.sin(this.scrollZ * 0.09) * (rock1 + rock2) * 0.042 * this.desertSpeedScale;
+    }
+
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
     const camX = railX + this.smoothAimSwayX * 0.65;
-    const camY = 2.3 + railY + bobY + rearPull * 0.35;
+    const camY = 2.3 + railY + bobY + bumpY + rearPull * 0.35;
     const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
@@ -2672,8 +2688,9 @@ export class WorldScene {
       focusZ
     );
     // Real 90° -> -90° whip-pan yaw swing past the cockpit & buildings!
+    this.camera.rotation.x += bumpPitch;
     this.camera.rotation.y += whipYaw;
-    this.camera.rotation.z += this.smoothBankZ * 0.45;
+    this.camera.rotation.z += this.smoothBankZ * 0.45 + bumpRoll;
     if (whipEnv > 0.01) {
       this.camera.fov = 65 + whipEnv * 16;
       this.camera.updateProjectionMatrix();
@@ -3402,7 +3419,7 @@ export class WorldScene {
       roadMat
     );
     centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -0.06, -this.desertMapSpanZ * 0.5);
+    centerRoad.position.set(0, -0.85, -this.desertMapSpanZ * 0.5);
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
@@ -3414,8 +3431,8 @@ export class WorldScene {
     ];
     const zTiles = [
       { z: 0, mirrorZ: 1 },
-      { z: -this.desertMapSpanZ, mirrorZ: -1 },
-      { z: -this.desertMapSpanZ * 2, mirrorZ: 1 },
+      { z: -this.desertMapSpanZ + 0.5, mirrorZ: -1 },
+      { z: -this.desertMapSpanZ * 2 + 1.0, mirrorZ: 1 },
     ];
 
     for (const tile of zTiles) {
