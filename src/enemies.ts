@@ -525,7 +525,7 @@ export class EnemyManager {
 
     let mixer: THREE.AnimationMixer | undefined;
     if (isDesert && this.desertEagleTemplate) {
-      // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & centered flying pivot!) ===
+      // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-safe scale & exact visual hitbox sync!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
       wyv.scale.setScalar(1.5);
       wyv.position.set(0, -1.6, 0);
@@ -540,7 +540,6 @@ export class EnemyManager {
             o.material.side = THREE.DoubleSide;
             o.material.needsUpdate = true;
           }
-          this.registerHitMesh(o, id, false);
         }
       });
       if (this.desertEagleAnims.length > 0) {
@@ -552,6 +551,15 @@ export class EnemyManager {
         mixer.clipAction(clip).play();
       }
       g.add(wyv);
+      // Use a centered invisible hit sphere instead of SkinnedMesh bind-pose raycasting
+      // so the hitbox ALWAYS matches where the animated Wyvern visually flies!
+      const hitProxy = new THREE.Mesh(
+        new THREE.SphereGeometry(2.15, 10, 10),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitProxy.position.set(0, 0.2, 0);
+      g.add(hitProxy);
+      this.registerHitMesh(hitProxy, id, false);
     } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
       const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
