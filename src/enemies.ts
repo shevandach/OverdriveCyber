@@ -129,6 +129,7 @@ export class EnemyManager {
   private desertWyvernAnims: THREE.AnimationClip[] = [];
   private desertOwlTemplate: THREE.Group | null = null;
   private desertEagleTemplate: THREE.Group | null = null;
+  private desertMonsterEagleTemplate: THREE.Group | null = null;
   private desertEagleAnims: THREE.AnimationClip[] = [];
   private desertMeerkatTemplate: THREE.Group | null = null;
   private desertAgnaktorAnims: THREE.AnimationClip[] = [];
@@ -230,6 +231,7 @@ export class EnemyManager {
       (err) => console.warn('Desert wyvern GLB load failed, using procedural fallback:', err)
     );
     loadOne('/models/desert_owl.glb?v=2', (g) => (this.desertOwlTemplate = g), 'Desert owl', true);
+    loadOne('/models/desert_monster_eagle.glb', (g) => (this.desertMonsterEagleTemplate = g), 'Monster desert eagle', true);
     loader.load(
       '/models/desert_eagle.glb?v=2',
       (gltf) => {
@@ -561,39 +563,51 @@ export class EnemyManager {
     let mixer: THREE.AnimationMixer | undefined;
     let wyvRoot: THREE.Object3D | undefined;
     let wyvPelvis: THREE.Object3D | undefined;
-    if (isDesert && this.desertOwlTemplate) {
-      // === ARC 3: PREVIOUS DESERT OWL/BIRD (temporarily restored while picking replacement) ===
-      const owl = this.desertOwlTemplate.clone(true);
-      owl.scale.setScalar(1.1);
+    const useMonsterEagle = isDesert && this.desertMonsterEagleTemplate !== null;
+    if (isDesert && (this.desertMonsterEagleTemplate || this.desertOwlTemplate)) {
+      // === ARC 3 SECOND FLYING ENEMY: MONSTER DESERT EAGLE (falls back to desert_owl.glb until GLB is placed) ===
+      const bird = (useMonsterEagle ? this.desertMonsterEagleTemplate! : this.desertOwlTemplate!).clone(true);
+      bird.scale.setScalar(useMonsterEagle ? 1.05 : 1.1);
       const wingL = new THREE.Group();
       const wingR = new THREE.Group();
-      wingL.position.set(-0.42, 0.14, 0.0);
-      wingR.position.set(0.42, 0.14, 0.0);
+      wingL.position.set(-0.46, 0.16, 0.0);
+      wingR.position.set(0.46, 0.16, 0.0);
       const toMoveL: THREE.Object3D[] = [];
       const toMoveR: THREE.Object3D[] = [];
-      owl.traverse((o) => {
+      bird.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           const lower = o.name.toLowerCase();
           o.castShadow = true;
           o.receiveShadow = true;
-          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('beak'));
-          if (lower.includes('wing') || lower.includes('feather')) {
+          if (useMonsterEagle && o.material instanceof THREE.MeshStandardMaterial) {
+            o.material = o.material.clone();
+            if (lower.includes('eye')) {
+              o.material.emissiveIntensity = 1.6;
+            } else if (lower.includes('horn') || lower.includes('beak') || lower.includes('claw') || lower.includes('spur')) {
+              o.material.envMapIntensity = 1.05;
+            } else {
+              // Preserve matte feather roughness (0.85-0.92) in desert sunlight
+              o.material.envMapIntensity = 0.65;
+            }
+          }
+          this.registerHitMesh(o, id, lower.includes('eye') || lower.includes('beak') || lower.includes('head'));
+          if (lower.includes('wing') || lower.includes('feather') || lower.includes('primary') || lower.includes('covert')) {
             if (lower.includes('_-1')) toMoveL.push(o);
             else if (lower.includes('_1')) toMoveR.push(o);
           }
         }
       });
       for (const m of toMoveL) {
-        m.position.x += 0.42;
+        m.position.x += 0.46;
         wingL.add(m);
       }
       for (const m of toMoveR) {
-        m.position.x -= 0.42;
+        m.position.x -= 0.46;
         wingR.add(m);
       }
-      owl.add(wingL, wingR);
+      bird.add(wingL, wingR);
       legs.push(wingL, wingR);
-      g.add(owl);
+      g.add(bird);
     } else if (isDesert) {
       // === ARC 3: SOLAR-SCARAB (Burnished Gold Beetle with Sun-Disk Weakpoint) ===
       const goldMat = new THREE.MeshStandardMaterial({ color: 0x92400e, metalness: 0.85, roughness: 0.24 });
