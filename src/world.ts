@@ -2753,11 +2753,16 @@ export class WorldScene {
       this.camera.rotation.z += tumble * 0.22;
       this.emergencyLight.intensity = (1 - t * 0.65) * (4.5 + Math.sin(elapsed * 22) * 3.5);
     } else {
-      this.valkyrieGroup.position.set(railX * 0.92 + this.smoothAimSwayX * 0.9, railY * 0.85 + bobY, railZ * 0.18);
+      // Lock truck chassis to the road contour: climbs hills, dives down slopes, steers & banks into curves!
+      this.valkyrieGroup.position.set(
+        railX * 0.92 + this.smoothAimSwayX * 0.9,
+        railY * 0.85 + bobY + bumpY,
+        railZ * 0.18
+      );
       this.valkyrieGroup.rotation.set(
-        this.smoothPitchX,
-        -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw,
-        this.smoothBankZ * 1.15
+        this.smoothPitchX + bumpPitch * 1.15,
+        -railX * 0.042 - avgAimX * 0.075 + roadTurnYaw + desertFollowYaw * 1.65,
+        this.smoothBankZ * 1.15 + bumpRoll * 1.25 - desertFollowYaw * 0.65
       );
     }
 
