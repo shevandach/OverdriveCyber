@@ -275,7 +275,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(0x050814);
     this.scene.fog = new THREE.FogExp2(0x060918, 0.0095);
 
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 680);
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 950);
     this.camera.position.set(0, 2.3, 0);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -1687,7 +1687,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(isDesertCanyon ? 0xc49562 : cfg.fogColor);
     this.scene.fog = new THREE.FogExp2(
       isDesertCanyon ? 0xc49562 : cfg.fogColor,
-      isDesert ? 0.0155 : stageId === 3 ? 0.0125 : 0.0092
+      isDesert ? 0.0055 : stageId === 3 ? 0.0125 : 0.0092
     );
     this.ambientLight.color.setHex(isDesert ? 0xd9b38c : cfg.ambientColor);
     this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : isDesert ? 1.15 : 1.35;
@@ -2482,7 +2482,7 @@ export class WorldScene {
       this.camera.updateMatrixWorld();
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 660 * 660;
+      const maxDistSq = 920 * 920;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -3359,8 +3359,8 @@ export class WorldScene {
     root.updateMatrixWorld(true);
     const minZ = -23.5, maxZ = 23.8;
     const centerZ = (minZ + maxZ) * 0.5;
-    // Scale 7.5x (~2x bigger than before) so white adobe houses realistically tower over the truck!
-    const scale = 7.5;
+    // True Battlefield 1 village scale (12.5x): houses tower majestically over the truck & road is wide!
+    const scale = 12.5;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     const baseMeshes: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -3400,7 +3400,7 @@ export class WorldScene {
       roadMat
     );
     baseFloor.rotation.x = -Math.PI / 2;
-    baseFloor.position.set(0, -12.0, -this.desertMapSpanZ * 1.5);
+    baseFloor.position.set(0, -20.0, -this.desertMapSpanZ * 1.5);
     baseFloor.receiveShadow = true;
     this.desertMapGroup.add(baseFloor);
 
@@ -3413,8 +3413,8 @@ export class WorldScene {
     ];
 
     const res = this.desertGridRes;
-    this.desertGridMinX = -72;
-    this.desertGridMaxX = 72;
+    this.desertGridMinX = -110;
+    this.desertGridMaxX = 110;
     this.desertGridMinZ = -this.desertMapSpanZ * 3.4;
     this.desertGridMaxZ = this.desertMapSpanZ * 0.6;
     const gridData = new Float32Array(res * res).fill(-10);
