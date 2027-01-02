@@ -3314,8 +3314,10 @@ export class WorldScene {
     const grid = 4;
     const minX = -33, maxX = 28, minZ = -26, maxZ = 30;
     const scale = 4.2;
-    const laneHalfClear = 6.2; // Keep [-6.2..+6.2] free of high building obstacles, flanks close!
-    const roadOffsetX = -6.0; // Shift dense ruins to frame both sides of the sand road closely
+    // Align X=20.0 (truly empty natural sand road, zero obstacles >0.4 in X[18..24]) directly under player X=0
+    // Keep 100% of the map's original triangles & objects intact (NO triangle deletion!)
+    const roadOffsetX = -20.0 * scale;
+    const roadOffsetY = 0.50 * scale;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
@@ -3351,12 +3353,7 @@ export class WorldScene {
         vC.fromBufferAttribute(posAttr, i2).applyMatrix4(obj.matrixWorld);
 
         const cx = ((vA.x + vB.x + vC.x) / 3) * scale + roadOffsetX;
-        const cy = ((vA.y + vB.y + vC.y) / 3) * scale - 0.55;
         const cz = (vA.z + vB.z + vC.z) / 3;
-
-        // Skip tall obstacle triangles that sit right inside the car's driving corridor [-6.2..+6.2]
-        // while keeping the flat natural sand ground and close flanking ruins untouched!
-        if (Math.abs(cx) < laneHalfClear && cy > 0.45) continue;
 
         const gx = Math.max(0, Math.min(grid - 1, Math.floor(((cx / scale - roadOffsetX / scale - minX) / (maxX - minX)) * grid)));
         const gz = Math.max(0, Math.min(grid - 1, Math.floor(((cz - minZ) / (maxZ - minZ)) * grid)));
@@ -3369,9 +3366,9 @@ export class WorldScene {
         }
         const b = entry.b;
         b.pos.push(
-          vA.x * scale + roadOffsetX, vA.y * scale - 0.55, vA.z * scale,
-          vB.x * scale + roadOffsetX, vB.y * scale - 0.55, vB.z * scale,
-          vC.x * scale + roadOffsetX, vC.y * scale - 0.55, vC.z * scale
+          vA.x * scale + roadOffsetX, vA.y * scale + roadOffsetY, vA.z * scale,
+          vB.x * scale + roadOffsetX, vB.y * scale + roadOffsetY, vB.z * scale,
+          vC.x * scale + roadOffsetX, vC.y * scale + roadOffsetY, vC.z * scale
         );
         if (normAttr) {
           nA.fromBufferAttribute(normAttr, i0).applyMatrix3(nMat).normalize();
