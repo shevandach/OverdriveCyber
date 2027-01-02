@@ -55,6 +55,8 @@ export interface EnemyEntity {
   };
   wyvernUniforms?: { uTime: { value: number }; uIntensity: { value: number } };
   mixer?: THREE.AnimationMixer;
+  wyvernActions?: THREE.AnimationAction[];
+  wyvernActiveClip?: number;
   isAgnaktor?: boolean;
   wyvRoot?: THREE.Object3D;
   wyvPelvis?: THREE.Object3D;
@@ -121,6 +123,7 @@ export class EnemyManager {
   private healTemplate: THREE.Group | null = null;
   private empTemplate: THREE.Group | null = null;
   private desertScorpionTemplate: THREE.Group | null = null;
+  private desertWyvernAnims: THREE.AnimationClip[] = [];
   private desertOwlTemplate: THREE.Group | null = null;
   private desertEagleTemplate: THREE.Group | null = null;
   private desertEagleAnims: THREE.AnimationClip[] = [];
@@ -214,7 +217,15 @@ export class EnemyManager {
     loadOne('/models/cyber_titan_seg.glb', (g) => (this.titanSegTemplate = g), 'Cyber titan seg', true);
     loadOne('/models/pickup_heal.glb', (g) => (this.healTemplate = g), 'Pickup heal');
     loadOne('/models/pickup_emp.glb', (g) => (this.empTemplate = g), 'Pickup emp');
-    loadOne('/models/desert_wyvern.glb?v=2', (g) => (this.desertScorpionTemplate = g), 'Desert wyvern', true);
+    loader.load(
+      '/models/desert_wyvern.glb?v=3',
+      (gltf) => {
+        this.desertScorpionTemplate = this.tuneLoadedModel(gltf.scene, true);
+        this.desertWyvernAnims = gltf.animations || [];
+      },
+      undefined,
+      (err) => console.warn('Desert wyvern GLB load failed, using procedural fallback:', err)
+    );
     loadOne('/models/desert_owl.glb?v=2', (g) => (this.desertOwlTemplate = g), 'Desert owl', true);
     loader.load(
       '/models/desert_eagle.glb?v=2',
@@ -1154,79 +1165,54 @@ export class EnemyManager {
       this.enemies.push(bloomBoss);
       return bloomBoss;
     } else if (arcId === 'desert') {
-      // === ARC 3 BOSS: DIABLOS DESERT WYVERN (Real sculpted high-detail GLB + Vertex Shader animation!) ===
-      let wyvernBones: EnemyEntity['wyvernBones'] = undefined;
-      let wyvernUniforms: EnemyEntity['wyvernUniforms'] = undefined;
+      // === ARC 3 BOSS: DIABLOS DESERT WYVERN (Rigged animated Diabolos.glb + AnimationMixer) ===
+      let mixer: THREE.AnimationMixer | undefined = undefined;
+      let wyvernActions: THREE.AnimationAction[] | undefined = undefined;
+      let wyvernActiveClip: number | undefined = undefined;
       if (this.desertScorpionTemplate) {
         const model = cloneSkinned(this.desertScorpionTemplate) as THREE.Group;
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 13.5 / maxDim;
+        // IBM scale=100 cancels bone000 scale=0.01 -> raw mesh ~3.46m tall -> scale 3.0 = ~10.4m imposing boss
+        const scale = 3.0;
         model.scale.setScalar(scale);
-        model.position.set(-center.x * scale, -box.min.y * scale - 2.6, -center.z * scale);
-        wyvernBones = {};
-        wyvernUniforms = { uTime: { value: 0 }, uIntensity: { value: 1.0 } };
-        const patchedMats = new Set<THREE.Material>();
+        model.position.set(0, -2.9, 0);
 
         model.traverse((obj) => {
-          if (obj.name === 'Wing_L_Bone') wyvernBones!.wingL = obj;
-          if (obj.name === 'Wing_R_Bone') wyvernBones!.wingR = obj;
-          if (obj.name === 'Jaw_Bone') wyvernBones!.jaw = obj;
-          if (obj.name === 'Head_Bone') wyvernBones!.head = obj;
-          if (obj.name === 'Neck_Bone') wyvernBones!.neck = obj;
-          if (obj.name === 'Tail_1_Bone') wyvernBones!.tail1 = obj;
-          if (obj.name === 'Tail_2_Bone') wyvernBones!.tail2 = obj;
-          if (obj.name === 'Tail_Club_Bone') wyvernBones!.club = obj;
-
           if (obj instanceof THREE.Mesh) {
             obj.castShadow = true;
             obj.receiveShadow = true;
+            obj.frustumCulled = false;
             const origMat = obj.material as THREE.MeshStandardMaterial | undefined;
             if (origMat) {
               const mat = origMat.clone();
+              mat.side = THREE.DoubleSide;
               mat.envMapIntensity = 1.25;
-              if (!patchedMats.has(mat)) {
-                patchedMats.add(mat);
-                const sharedUniforms = wyvernUniforms!;
-                mat.customProgramCacheKey = () => 'diablos_vertex_anim_v1';
-                mat.onBeforeCompile = (shader) => {
-                  shader.uniforms.uTime = sharedUniforms.uTime;
-                  shader.uniforms.uIntensity = sharedUniforms.uIntensity;
-                  shader.vertexShader =
-                    `uniform float uTime;\nuniform float uIntensity;\n` +
-                    shader.vertexShader.replace(
-                      '#include <begin_vertex>',
-                      `#include <begin_vertex>
-                      // Diablos raw local space is Z-up: X=wingspan (-4.1..4.1), Y=tail..head (-3.2..3.6), Z=height (0..2.6)
-                      float wingMask = smoothstep(0.85, 3.85, abs(transformed.x));
-                      float flap = sin(uTime * 3.8 - abs(transformed.x) * 0.32);
-                      transformed.z += flap * wingMask * 0.92 * uIntensity;
-                      transformed.y += cos(uTime * 3.8) * wingMask * 0.22 * uIntensity;
-
-                      float tailMask = smoothstep(-0.75, -3.05, transformed.y);
-                      transformed.x += sin(uTime * 3.0 + transformed.y * 0.95) * tailMask * 0.56 * uIntensity;
-
-                      float headMask = smoothstep(1.15, 3.25, transformed.y);
-                      transformed.z += sin(uTime * 2.8) * headMask * 0.24 * uIntensity;
-                      transformed.x += sin(uTime * 1.9) * headMask * 0.14 * uIntensity;
-
-                      float torsoMask = (1.0 - wingMask) * (1.0 - tailMask) * (1.0 - headMask) * smoothstep(0.3, 1.4, transformed.z);
-                      float breath = 1.0 + sin(uTime * 2.6) * 0.045 * uIntensity;
-                      transformed.xy *= mix(1.0, breath, torsoMask);`
-                    );
-                };
-              }
               mat.needsUpdate = true;
               obj.material = mat;
             }
-            this.registerHitMesh(obj, id, false);
           }
         });
         g.add(model);
+
+        // Root-level invisible hitProxy so raycasts match the animated SkinnedMesh reliably
+        const hitProxy = new THREE.Mesh(
+          new THREE.SphereGeometry(4.2, 10, 10),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+        );
+        hitProxy.position.set(0, 0.8, 0);
+        g.add(hitProxy);
+        this.registerHitMesh(hitProxy, id, false);
+
+        if (this.desertWyvernAnims.length > 0) {
+          mixer = new THREE.AnimationMixer(model);
+          wyvernActions = this.desertWyvernAnims.map((clip) => {
+            const act = mixer!.clipAction(clip);
+            act.setLoop(THREE.LoopRepeat, Infinity);
+            return act;
+          });
+          wyvernActiveClip = 0;
+          wyvernActions[0].play();
+          mixer.update(0.016);
+        }
       } else {
         const armorMat = new THREE.MeshStandardMaterial({ color: 0x6b3e1e, roughness: 0.68, metalness: 0.22 });
         const goldMat = new THREE.MeshStandardMaterial({ color: 0xb8762d, roughness: 0.55 });
@@ -1325,8 +1311,9 @@ export class EnemyManager {
         id,
         kind: 'centipede-titan',
         bossStyle: 'dune-scorpion',
-        wyvernBones,
-        wyvernUniforms,
+        mixer,
+        wyvernActions,
+        wyvernActiveClip,
         group: g,
         hp: maxHp,
         maxHp,
@@ -2711,30 +2698,23 @@ export class EnemyManager {
           e.arms[0].rotation.y = snap;
           e.arms[1].rotation.y = -snap;
         }
-        if (e.wyvernUniforms) {
-          // Drive real-time vertex-shader wing flap, tail sway, head nod & breathing!
-          const speedMult = e.orbActive ? 1.65 : e.bossPhase === 3 ? 1.35 : 1.0;
-          e.wyvernUniforms.uTime.value += dt * speedMult;
-          e.wyvernUniforms.uIntensity.value = THREE.MathUtils.lerp(
-            e.wyvernUniforms.uIntensity.value,
-            e.orbActive ? 1.55 : e.bossPhase === 3 ? 1.25 : 1.0,
-            dt * 3.0
-          );
-        }
-        if (e.wyvernBones) {
-          // Real 10-bone LBS animations: powerful wing flaps, roaring jaw, sweeping club tail!
-          const flapFreq = e.orbActive ? 5.2 : 3.1;
-          const flap = Math.sin(e.age * flapFreq) * (e.orbActive ? 0.42 : 0.34);
-          if (e.wyvernBones.wingL) e.wyvernBones.wingL.rotation.z = flap;
-          if (e.wyvernBones.wingR) e.wyvernBones.wingR.rotation.z = -flap;
-          if (e.wyvernBones.jaw) {
-            const roar = e.orbActive ? 0.28 + Math.sin(e.age * 10) * 0.08 : 0.06 + Math.max(0, Math.sin(e.age * 2.1)) * 0.14;
-            e.wyvernBones.jaw.rotation.x = roar;
+        if (e.mixer && e.wyvernActions && e.wyvernActions.length > 0) {
+          // Cross-fade between the 3 real rigged Diabolos animations based on combat state
+          const wantClip =
+            (e.orbActive || atkEase > 0.35) && e.wyvernActions.length > 1
+              ? 1
+              : e.bossPhase && e.bossPhase >= 2 && e.wyvernActions.length > 2
+              ? 2
+              : 0;
+          if (e.wyvernActiveClip !== wantClip) {
+            const prev = e.wyvernActiveClip !== undefined ? e.wyvernActions[e.wyvernActiveClip] : undefined;
+            const next = e.wyvernActions[wantClip];
+            if (prev) prev.fadeOut(0.28);
+            next.reset().fadeIn(0.28).play();
+            e.wyvernActiveClip = wantClip;
           }
-          if (e.wyvernBones.head) e.wyvernBones.head.rotation.y = Math.sin(e.age * 1.4) * 0.18;
-          if (e.wyvernBones.tail1) e.wyvernBones.tail1.rotation.y = Math.sin(e.age * 2.2) * 0.22;
-          if (e.wyvernBones.tail2) e.wyvernBones.tail2.rotation.y = Math.sin(e.age * 2.2 - 0.6) * 0.28;
-          if (e.wyvernBones.club) e.wyvernBones.club.rotation.y = Math.sin(e.age * 2.2 - 1.1) * 0.32;
+          e.mixer.timeScale = e.orbActive ? 1.25 : e.bossPhase === 3 ? 1.15 : 1.0;
+          e.mixer.update(dt);
         }
         if (e.legs && e.legs[0]) {
           e.legs[0].rotation.x = THREE.MathUtils.lerp(0.0, 0.55, e.orbActive ? 0.9 : 0.15);
