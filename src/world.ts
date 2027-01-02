@@ -2490,7 +2490,7 @@ export class WorldScene {
         const dz = this.cullWorldPos.z - this.camera.position.z;
         const inRange = dx * dx + dy * dy + dz * dz <= maxDistSq;
         if (inRange) {
-          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.65);
+          this.cullSphere.set(this.cullWorldPos, ch.radius * 2.2);
           ch.mesh.visible = this.cullFrustum.intersectsSphere(this.cullSphere);
         } else {
           ch.mesh.visible = false;
@@ -3352,12 +3352,11 @@ export class WorldScene {
     // tiled along Z with alternating mirror-Z flips so every loop seam matches edge-to-edge with ZERO breaks!
     root.updateMatrixWorld(true);
     const grid = 4;
-    // Exact bounds from the actual mesh triangles so mirrored Z seams join with 0.000 gap!
+    // Exact bounds from the actual mesh triangles — zero overlap between left/right or mirrored-Z seams!
     const minX = -32.5, maxX = 27.0, minZ = -25.2, maxZ = 29.1;
     const centerZ = (minZ + maxZ) * 0.5;
     const scale = 2.8;
-    const buildingEdgeX = 15.5; // Real buildings start around X=15.5 (X[18..27] is empty sand rim)
-    const laneHalfWidth = 6.0;
+    const laneHalfWidth = 0.0; // Meet seamlessly at x=0 along the flat empty rim X=27.0 -> ZERO overlapping/sliced hills!
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
@@ -3448,8 +3447,8 @@ export class WorldScene {
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
-    // Pull real buildings/ruins close on BOTH sides of the sand road (empty outer rim blends beneath road!)
-    const halfEdge = buildingEdgeX * scale;
+    // Mirror left & right along their exact maxX=27.0 outer edge so ZERO hills or objects ever intersect!
+    const halfEdge = maxX * scale;
     const sides = [
       { mirrorX: 1, offsetX: -(laneHalfWidth + halfEdge) },
       { mirrorX: -1, offsetX: laneHalfWidth + halfEdge },
