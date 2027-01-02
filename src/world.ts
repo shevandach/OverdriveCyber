@@ -2470,12 +2470,12 @@ export class WorldScene {
       this.desertMapGroup.visible = true;
       this.desertInstancing.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
-      // Seamless 4-tile alternating mirror-Z long loop (825 units total!)
+      // Seamless 6-tile alternating mirror-Z loop (~1,080 units): always keeps full coverage past fog!
       const loopLen = this.desertMapSpanZ * 2.0;
       this.desertMapGroup.position.z += speed * dt;
-      if (this.desertMapGroup.position.z > this.desertMapSpanZ) {
+      if (this.desertMapGroup.position.z >= loopLen) {
         this.desertMapGroup.position.z -= loopLen;
-      } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ) {
+      } else if (this.desertMapGroup.position.z < 0) {
         this.desertMapGroup.position.z += loopLen;
       }
       // Whole-tile frustum+distance visibility (Minecraft-style: only render visible tiles, zero mid-hill slicing!)
@@ -3365,8 +3365,8 @@ export class WorldScene {
       geo.applyMatrix4(obj.matrixWorld);
       // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
       geo.rotateY(Math.PI / 3);
-      // Shift map left (translateX 7.0 -> 3.8) so truck sits RIGHT between left & right house rows!
-      geo.translate(3.8, -0.78, -centerZ);
+      // Shift map further left (translateX 3.8 -> 1.2) to move truck right onto center of village road!
+      geo.translate(1.2, -0.78, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
@@ -3398,18 +3398,20 @@ export class WorldScene {
     baseFloor.receiveShadow = true;
     this.desertMapGroup.add(baseFloor);
 
-    // 4 alternating mirror-Z tiles = massive seamless ~825-unit long desert map!
+    // 6 alternating mirror-Z tiles = massive seamless ~1,080-unit long desert loop!
     const zTiles = [
       { z: 0, mirrorZ: 1 },
       { z: -this.desertMapSpanZ, mirrorZ: -1 },
       { z: -this.desertMapSpanZ * 2, mirrorZ: 1 },
       { z: -this.desertMapSpanZ * 3, mirrorZ: -1 },
+      { z: -this.desertMapSpanZ * 4, mirrorZ: 1 },
+      { z: -this.desertMapSpanZ * 5, mirrorZ: -1 },
     ];
 
     const res = this.desertGridRes;
     this.desertGridMinX = -48;
     this.desertGridMaxX = 48;
-    this.desertGridMinZ = -this.desertMapSpanZ * 3.6;
+    this.desertGridMinZ = -this.desertMapSpanZ * 5.2;
     this.desertGridMaxZ = this.desertMapSpanZ * 0.6;
     const gridData = new Float32Array(res * res).fill(-10);
 
@@ -3448,7 +3450,7 @@ export class WorldScene {
     }
     this.desertHeightGrid = gridData;
 
-    this.desertMapGroup.position.set(0, 0, 0);
+    this.desertMapGroup.position.set(0, 0, this.desertMapSpanZ * 0.5);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
