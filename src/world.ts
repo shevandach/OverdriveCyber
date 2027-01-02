@@ -2680,14 +2680,19 @@ export class WorldScene {
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
+    let desertFollowYaw = 0;
     if (this.arcId === 'desert' && !this.desertEndingStopped) {
       const localZ = -this.desertMapGroup.position.z;
       const targetGroundY = this.sampleDesertGroundY(railX, localZ);
       const aheadY = this.sampleDesertGroundY(railX, localZ - 6.0);
       const leftY = this.sampleDesertGroundY(railX - 2.0, localZ);
       const rightY = this.sampleDesertGroundY(railX + 2.0, localZ);
+      // Gently steer/bank heading toward the lower sandy tire-track ahead when the village road curves slightly
+      const aheadLeftY = this.sampleDesertGroundY(railX - 4.0, localZ - 14.0);
+      const aheadRightY = this.sampleDesertGroundY(railX + 4.0, localZ - 14.0);
       const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 6.0), -0.32, 0.36);
       const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 4.0), -0.18, 0.18);
+      desertFollowYaw = THREE.MathUtils.clamp((aheadRightY - aheadLeftY) * 0.04, -0.09, 0.09);
       this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 6.5, dt);
       this.desertGroundPitch = THREE.MathUtils.damp(this.desertGroundPitch, wantPitch, 5.5, dt);
       this.desertGroundRoll = THREE.MathUtils.damp(this.desertGroundRoll, wantRoll, 5.5, dt);
@@ -2709,7 +2714,7 @@ export class WorldScene {
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
     this.camera.lookAt(
-      railX * 0.25 + this.smoothAimSwayX * 1.4 + roadTurnYaw * 24,
+      railX * 0.25 + this.smoothAimSwayX * 1.4 + (roadTurnYaw + desertFollowYaw) * 24,
       2.3 + railY * 0.4 + avgAimY * 1.6 + bumpY * 0.85,
       focusZ
     );
@@ -3365,8 +3370,8 @@ export class WorldScene {
       geo.applyMatrix4(obj.matrixWorld);
       // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
       geo.rotateY(Math.PI / 3);
-      // Shift map further left (translateX 3.8 -> 1.2) to move truck right onto center of village road!
-      geo.translate(1.2, -0.78, -centerZ);
+      // Slight nudge right (translateX 1.2 -> 0.2) right onto the two-track desert village road!
+      geo.translate(0.2, -0.78, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
