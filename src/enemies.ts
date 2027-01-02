@@ -824,14 +824,16 @@ export class EnemyManager {
       const agn = cloneSkinned(this.desertMeerkatTemplate) as THREE.Group;
       agn.scale.setScalar(0.62);
       agn.position.set(0, 0.0, 0);
-      // Rotate +90 deg so Agnaktor's HEAD faces straight toward player's car (+Z), not its tail!
-      agn.rotation.y = Math.PI / 2;
+      // Rotate -90 deg (verified right facing) & force opaque depthWrite so alphaMode BLEND never hides the head!
+      agn.rotation.y = -Math.PI / 2;
       agn.traverse((o) => {
         if (o instanceof THREE.Mesh) {
           o.frustumCulled = false;
           o.castShadow = true;
           o.receiveShadow = true;
           if (o.material instanceof THREE.MeshStandardMaterial) {
+            o.material.transparent = false;
+            o.material.depthWrite = true;
             o.material.envMapIntensity = 1.25;
             o.material.side = THREE.DoubleSide;
             o.material.needsUpdate = true;
