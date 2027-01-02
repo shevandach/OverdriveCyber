@@ -2456,15 +2456,15 @@ export class WorldScene {
       this.desertInstancing.setVisible(false);
       for (const ch of this.trackChunks) ch.visible = false;
       this.desertMapGroup.position.z += speed * dt;
-      if (this.desertMapGroup.position.z > this.desertMapSpanZ * 0.5) {
-        this.desertMapGroup.position.z -= this.desertMapSpanZ * 0.5;
-      } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ * 0.5) {
-        this.desertMapGroup.position.z += this.desertMapSpanZ * 0.5;
+      if (this.desertMapGroup.position.z > this.desertMapSpanZ) {
+        this.desertMapGroup.position.z -= this.desertMapSpanZ;
+      } else if (this.desertMapGroup.position.z < -this.desertMapSpanZ) {
+        this.desertMapGroup.position.z += this.desertMapSpanZ;
       }
-      // Minecraft-style chunk culling: only render chunks inside camera frustum & render distance
+      // Minecraft-style chunk culling: wide render distance so flanks stay full, frustum skips behind-camera chunks
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 155 * 155;
+      const maxDistSq = 340 * 340;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -2473,7 +2473,7 @@ export class WorldScene {
         const dz = this.cullWorldPos.z - this.camera.position.z;
         const inRange = dx * dx + dy * dy + dz * dz <= maxDistSq;
         if (inRange) {
-          this.cullSphere.set(this.cullWorldPos, ch.radius);
+          this.cullSphere.set(this.cullWorldPos, ch.radius * 1.15);
           ch.mesh.visible = this.cullFrustum.intersectsSphere(this.cullSphere);
         } else {
           ch.mesh.visible = false;
@@ -3310,7 +3310,7 @@ export class WorldScene {
     const grid = 4;
     const minX = -33, maxX = 28, minZ = -26, maxZ = 30;
     const scale = 2.6;
-    const laneHalfWidth = 12.0; // Clear driving corridor [-12..+12] so car never clips objects!
+    const laneHalfWidth = 8.5; // Clear driving corridor [-8.5..+8.5] with dense ruins close on both sides!
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     type Bucket = { pos: number[]; norm: number[]; uv: number[] };
@@ -3391,50 +3391,53 @@ export class WorldScene {
       envMapIntensity: 0.45,
     });
     const centerRoad = new THREE.Mesh(
-      new THREE.PlaneGeometry(laneHalfWidth * 2.5, this.desertMapSpanZ * 3.0),
+      new THREE.PlaneGeometry(360, this.desertMapSpanZ * 4.0),
       roadMat
     );
     centerRoad.rotation.x = -Math.PI / 2;
-    centerRoad.position.set(0, -0.02, -45);
+    centerRoad.position.set(0, -0.05, -this.desertMapSpanZ * 0.5);
     centerRoad.receiveShadow = true;
     this.desertMapGroup.add(centerRoad);
 
-    // Place the Battlefield 1 terrain on BOTH sides of the road (left & mirrored right) with zero clipping!
+    // Place 2 seamless Z tiles on BOTH sides of the road (left & mirrored right) with zero gaps or clipping!
     const halfRightEdge = maxX * scale;
     const sides = [
       { mirror: 1, offsetX: -(laneHalfWidth + halfRightEdge) },
       { mirror: -1, offsetX: laneHalfWidth + halfRightEdge },
     ];
+    const zTiles = [0, -this.desertMapSpanZ];
 
-    for (const side of sides) {
-      for (const { b, mat } of buckets.values()) {
-        if (b.pos.length === 0) continue;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-        if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
-        else g.computeVertexNormals();
-        if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-        if (side.mirror < 0) {
-          g.scale(-1, 1, 1);
-        }
-        g.translate(side.offsetX, 0, 0);
-        g.computeBoundingSphere();
+    for (const tz of zTiles) {
+      for (const side of sides) {
+        for (const { b, mat } of buckets.values()) {
+          if (b.pos.length === 0) continue;
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+          if (b.norm.length > 0) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.norm, 3));
+          else g.computeVertexNormals();
+          if (b.uv.length > 0) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+          if (side.mirror < 0) {
+            g.scale(-1, 1, 1);
+          }
+          g.translate(side.offsetX, 0, tz);
+          g.computeBoundingSphere();
 
-        const mesh = new THREE.Mesh(g, mat);
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
-        this.desertMapGroup.add(mesh);
-        if (g.boundingSphere) {
-          this.desertMapChunks.push({
-            mesh,
-            center: g.boundingSphere.center.clone(),
-            radius: g.boundingSphere.radius,
-          });
+          const mesh = new THREE.Mesh(g, mat);
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false; // managed explicitly by our Minecraft-style chunk culler
+          this.desertMapGroup.add(mesh);
+          if (g.boundingSphere) {
+            this.desertMapChunks.push({
+              mesh,
+              center: g.boundingSphere.center.clone(),
+              radius: g.boundingSphere.radius,
+            });
+          }
         }
       }
     }
 
-    this.desertMapGroup.position.set(0, 0, -45);
+    this.desertMapGroup.position.set(0, 0, -25);
     const showNewMap = this.arcId === 'desert' && this.desertMapChunks.length > 0;
     this.desertMapGroup.visible = showNewMap;
     if (showNewMap) {
