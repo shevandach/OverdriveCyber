@@ -4,6 +4,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { sound } from './audio';
 import { ARCS, ArcId, StageId, getStageConfig } from './types';
 import { RENDER_CONFIG } from './renderConfig';
 import {
@@ -216,6 +218,17 @@ export class WorldScene {
   private desertBossBlocked = false;
   private desertEndingStopped = false;
   private desertSpeedScale = 1.0;
+  // Mid-Stage 2 mysterious Wyvern Boss Flyover teaser
+  private flyoverGroup: THREE.Group;
+  private flyoverModel: THREE.Object3D | null = null;
+  private flyoverShadow: THREE.Mesh;
+  private flyoverFeathers: THREE.Points;
+  private flyoverFeatherPos: Float32Array;
+  private flyoverMixer: THREE.AnimationMixer | null = null;
+  private flyoverTriggered = false;
+  private flyoverActive = false;
+  private flyoverElapsed = 0;
+  private flyoverBurstPlayed = false;
   private valkyrieChassisObj: THREE.Object3D | null = null;
   private desertTruckChassisObj: THREE.Object3D | null = null;
   private valkyrieTurretLeft: THREE.Object3D | null = null;
@@ -649,6 +662,43 @@ export class WorldScene {
     this.desertBunkerGroup.add(mouthGroup);
     this.desertBunkerGroup.visible = false;
     this.scene.add(this.desertBunkerGroup);
+
+    // === Mid-Stage 2 Mysterious Wyvern Boss Flyover Teaser ===
+    this.flyoverGroup = new THREE.Group();
+    this.flyoverGroup.visible = false;
+    this.scene.add(this.flyoverGroup);
+
+    const fShCanvas = document.createElement('canvas');
+    fShCanvas.width = 128;
+    fShCanvas.height = 128;
+    const fsCtx = fShCanvas.getContext('2d')!;
+    const fsGrad = fsCtx.createRadialGradient(64, 64, 8, 64, 64, 60);
+    fsGrad.addColorStop(0, 'rgba(26, 14, 6, 0.62)');
+    fsGrad.addColorStop(0.55, 'rgba(32, 18, 8, 0.28)');
+    fsGrad.addColorStop(1, 'rgba(32, 18, 8, 0)');
+    fsCtx.fillStyle = fsGrad;
+    fsCtx.fillRect(0, 0, 128, 128);
+    const fShGeo = new THREE.PlaneGeometry(18, 22);
+    fShGeo.rotateX(-Math.PI / 2);
+    this.flyoverShadow = new THREE.Mesh(
+      fShGeo,
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fShCanvas), transparent: true, opacity: 0, depthWrite: false })
+    );
+    this.flyoverShadow.position.set(0, 0.14, -45);
+    this.flyoverShadow.visible = false;
+    this.scene.add(this.flyoverShadow);
+
+    // Drifting feathers & golden dust burst released during vertical ascent
+    const fCount = 32;
+    this.flyoverFeatherPos = new Float32Array(fCount * 3);
+    const fGeo = new THREE.BufferGeometry();
+    fGeo.setAttribute('position', new THREE.BufferAttribute(this.flyoverFeatherPos, 3));
+    this.flyoverFeathers = new THREE.Points(
+      fGeo,
+      new THREE.PointsMaterial({ color: 0x3b2616, size: 0.72, transparent: true, opacity: 0, depthWrite: false })
+    );
+    this.flyoverFeathers.visible = false;
+    this.scene.add(this.flyoverFeathers);
 
     this.planarReflection = new PlanarReflection(this.asphaltPBR.roughnessMap);
     this.scene.add(this.planarReflection.mesh);
@@ -1241,6 +1291,36 @@ export class WorldScene {
       () => console.info('desert_truck_full.glb belum ada di public/models/ (pakai placeholder 6x6 sementara).')
     );
 
+    // Preload desert_wyvern.glb for the mysterious mid-Stage 2 backlit silhouette flyover!
+    loader.load(
+      '/models/desert_wyvern.glb?v=3',
+      (gltf) => {
+        const wyv = cloneSkinned(gltf.scene) as THREE.Group;
+        wyv.scale.setScalar(4.4);
+        wyv.rotation.y = Math.PI; // Fly forward away/overhead along the valley
+        wyv.traverse((o) => {
+          if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) {
+            o.material = o.material.clone();
+            // Dark backlit silhouette reading starkly against the blazing Sahara sun!
+            o.material.color.setHex(0x1f140c);
+            o.material.roughness = 0.78;
+            o.material.metalness = 0.12;
+            o.material.envMapIntensity = 0.35;
+          }
+        });
+        this.flyoverModel = wyv;
+        this.flyoverGroup.add(wyv);
+        if (gltf.animations && gltf.animations.length > 0) {
+          this.flyoverMixer = new THREE.AnimationMixer(wyv);
+          const act = this.flyoverMixer.clipAction(gltf.animations[0]);
+          act.timeScale = 0.38; // Minimal tense gliding wingbeats!
+          act.play();
+        }
+      },
+      undefined,
+      () => console.info('desert_wyvern.glb belum ada untuk flyover Stage 2.')
+    );
+
     loader.load(
       '/models/cyber_tower.glb',
       (gltf) => {
@@ -1741,6 +1821,13 @@ export class WorldScene {
     this.arcId = arcId;
     this.desertBossBlocked = arcId === 'desert' && stageId === 3;
     this.desertEndingStopped = false;
+    this.flyoverTriggered = false;
+    this.flyoverActive = false;
+    this.flyoverElapsed = 0;
+    this.flyoverBurstPlayed = false;
+    this.flyoverGroup.visible = false;
+    this.flyoverShadow.visible = false;
+    this.flyoverFeathers.visible = false;
     this.applyVehicleForArc();
     this.stageElapsed = 0;
     this.rearChaseActive = false;
@@ -2904,6 +2991,109 @@ export class WorldScene {
       }
     } else if (this.stageId !== 4 || this.arcId !== 'desert') {
       this.desertTornadoGroup.visible = false;
+    }
+
+    // === Mid-Stage 2 Mysterious Wyvern Boss Flyover Sequence (0.0s -> 8.5s) ===
+    const foCfg = RENDER_CONFIG.desert.stage2Flyover;
+    if (
+      foCfg.enabled &&
+      !this.menuMode &&
+      this.arcId === 'desert' &&
+      this.stageId === 2 &&
+      !this.flyoverTriggered &&
+      this.stageElapsed >= foCfg.triggerSec
+    ) {
+      this.flyoverTriggered = true;
+      this.flyoverActive = true;
+      this.flyoverElapsed = 0;
+      this.flyoverBurstPlayed = false;
+      sound.playFlyoverWindAndScreech();
+    }
+
+    let flyoverCamLift = 0;
+    if (this.flyoverActive) {
+      this.flyoverElapsed += dt;
+      const ft = this.flyoverElapsed;
+      if (this.flyoverMixer) this.flyoverMixer.update(dt);
+
+      if (ft <= 2.0) {
+        // Beat 1 (0.0 - 2.0s): Moving massive shadow glides ahead across dunes + fog softens visibility
+        const u = ft / 2.0;
+        const shMat = this.flyoverShadow.material as THREE.MeshBasicMaterial;
+        this.flyoverShadow.visible = true;
+        this.flyoverShadow.position.set(Math.sin(u * Math.PI) * 2.5, 0.14, THREE.MathUtils.lerp(-78, -32, u));
+        shMat.opacity = Math.sin(u * Math.PI * 0.5) * 0.85;
+        this.flyoverGroup.visible = false;
+        flyoverCamLift = u * 1.4;
+        if (this.scene.fog instanceof THREE.FogExp2) {
+          this.scene.fog.density = THREE.MathUtils.lerp(0.0138, 0.0185, u);
+        }
+      } else if (ft <= 6.0) {
+        // Beat 2 (2.0 - 6.0s): Predatory stalking glide silhouetted against the blazing Sahara sun!
+        const u = (ft - 2.0) / 4.0;
+        const ease = u * u * (3 - 2 * u);
+        this.flyoverGroup.visible = true;
+        const zPos = THREE.MathUtils.lerp(-58, -22, u);
+        const yPos = foCfg.hoverAltitude + Math.sin(u * Math.PI) * 1.2;
+        this.flyoverGroup.position.set(Math.sin(u * Math.PI * 1.2) * 1.8, yPos, zPos);
+        this.flyoverGroup.rotation.set(0.22, 0, Math.sin(u * Math.PI) * 0.06); // Head subtly tracks down toward player!
+        this.flyoverGroup.scale.setScalar(1.0);
+        this.flyoverShadow.visible = true;
+        this.flyoverShadow.position.set(this.flyoverGroup.position.x, 0.14, zPos + 4);
+        (this.flyoverShadow.material as THREE.MeshBasicMaterial).opacity = 0.72 * (1 - u * 0.25);
+        flyoverCamLift = THREE.MathUtils.lerp(1.4, foCfg.camTiltOffsetY, Math.sin(Math.min(1, ease * 1.2) * Math.PI * 0.5));
+      } else if (ft <= foCfg.durationSec) {
+        // Beat 3 (6.0 - 8.5s): Violent double wing-beat -> rocket straight UP into blinding golden sun!
+        if (!this.flyoverBurstPlayed) {
+          this.flyoverBurstPlayed = true;
+          sound.playWingBeatBurst();
+          this.shakeIntensity = Math.max(this.shakeIntensity, foCfg.shakeStrength);
+          this.flyoverFeathers.visible = true;
+          for (let i = 0; i < this.flyoverFeatherPos.length; i += 3) {
+            this.flyoverFeatherPos[i] = this.flyoverGroup.position.x + (Math.random() - 0.5) * 11;
+            this.flyoverFeatherPos[i + 1] = this.flyoverGroup.position.y + (Math.random() - 0.5) * 3;
+            this.flyoverFeatherPos[i + 2] = this.flyoverGroup.position.z + (Math.random() - 0.5) * 6;
+          }
+          this.flyoverFeathers.geometry.attributes.position.needsUpdate = true;
+          if (this.flyoverMixer) {
+            this.flyoverMixer.timeScale = 2.6;
+          }
+        }
+        const u = (ft - 6.0) / Math.max(0.1, foCfg.durationSec - 6.0);
+        const climb = Math.pow(u, 1.45) * foCfg.ascentVelocity;
+        this.flyoverGroup.position.y = foCfg.hoverAltitude + climb;
+        this.flyoverGroup.rotation.x = THREE.MathUtils.lerp(0.22, -1.15, Math.min(1, u * 1.6));
+        this.flyoverGroup.scale.setScalar(Math.max(0.05, 1.0 - u * 0.85));
+        (this.flyoverShadow.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.5 * (1 - u * 1.5));
+
+        // Drifting feathers float gently downward as golden dust settles
+        for (let i = 0; i < this.flyoverFeatherPos.length; i += 3) {
+          this.flyoverFeatherPos[i] += Math.sin(elapsed * 2 + i) * 1.2 * dt;
+          this.flyoverFeatherPos[i + 1] -= 2.8 * dt;
+          this.flyoverFeatherPos[i + 2] += 4.5 * dt;
+        }
+        this.flyoverFeathers.geometry.attributes.position.needsUpdate = true;
+        (this.flyoverFeathers.material as THREE.PointsMaterial).opacity = Math.max(0, (1 - u) * 0.85);
+
+        flyoverCamLift = foCfg.camTiltOffsetY * (1 - u * u);
+        if (this.scene.fog instanceof THREE.FogExp2) {
+          this.scene.fog.density = THREE.MathUtils.lerp(0.0185, 0.0138, u);
+        }
+      } else {
+        this.flyoverActive = false;
+        this.flyoverGroup.visible = false;
+        this.flyoverShadow.visible = false;
+        this.flyoverFeathers.visible = false;
+        if (this.flyoverModel) this.flyoverGroup.scale.setScalar(1.0);
+        if (this.flyoverMixer) this.flyoverMixer.timeScale = 0.38;
+      }
+    }
+
+    // Subtle smooth rail-camera upward tilt so the player reads the Wyvern's silhouette without losing control!
+    if (flyoverCamLift > 0.01) {
+      this.camera.rotation.x += flyoverCamLift * 0.048;
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 72, dt * 3);
+      this.camera.updateProjectionMatrix();
     }
 
     if (this.hiveTower) {

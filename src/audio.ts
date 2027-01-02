@@ -475,6 +475,78 @@ class SoundEngine {
     noise.start(time);
   }
 
+  /** Atmospheric low desert wind rumble + distant haunting wyvern screech for Stage 2 flyover */
+  public playFlyoverWindAndScreech(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Low rumbling desert wind gust (6.5s swelling filtered noise)
+    const wDur = 6.8;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * wDur), this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.03 * white) / 1.03;
+      data[i] = last * 2.8;
+    }
+    const wind = this.ctx.createBufferSource();
+    wind.buffer = buf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(140, t);
+    lp.frequency.linearRampToValueAtTime(420, t + 2.8);
+    lp.frequency.linearRampToValueAtTime(180, t + wDur);
+    const wGain = this.ctx.createGain();
+    wGain.gain.setValueAtTime(0.01, t);
+    wGain.gain.linearRampToValueAtTime(0.36, t + 1.8);
+    wGain.gain.linearRampToValueAtTime(0.28, t + 5.2);
+    wGain.gain.exponentialRampToValueAtTime(0.001, t + wDur);
+    wind.connect(lp);
+    lp.connect(wGain);
+    wGain.connect(this.sfxGain);
+    wind.start(t);
+
+    // 2. Faint eerie distant wyvern screech (0.4s -> 2.8s)
+    const screech = this.ctx.createOscillator();
+    const sBp = this.ctx.createBiquadFilter();
+    const sGain = this.ctx.createGain();
+    screech.type = 'sawtooth';
+    screech.frequency.setValueAtTime(920, t + 0.4);
+    screech.frequency.exponentialRampToValueAtTime(1320, t + 1.15);
+    screech.frequency.exponentialRampToValueAtTime(480, t + 2.8);
+    sBp.type = 'bandpass';
+    sBp.frequency.value = 1150;
+    sBp.Q.value = 2.6;
+    sGain.gain.setValueAtTime(0.001, t + 0.4);
+    sGain.gain.linearRampToValueAtTime(0.085, t + 0.85);
+    sGain.gain.exponentialRampToValueAtTime(0.001, t + 2.85);
+    screech.connect(sBp);
+    sBp.connect(sGain);
+    sGain.connect(this.sfxGain);
+    screech.start(t + 0.4);
+    screech.stop(t + 2.9);
+  }
+
+  /** Heavy double bass-whoosh wing-beat burst when the wyvern shoots straight up */
+  public playWingBeatBurst(): void {
+    if (!this.ctx || !this.sfxGain || this.muted) return;
+    const t = this.ctx.currentTime;
+    for (const offset of [0.0, 0.24]) {
+      const thump = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(125, t + offset);
+      thump.frequency.exponentialRampToValueAtTime(34, t + offset + 0.26);
+      g.gain.setValueAtTime(0.45, t + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.28);
+      thump.connect(g);
+      g.connect(this.sfxGain);
+      thump.start(t + offset);
+      thump.stop(t + offset + 0.3);
+    }
+  }
+
   /** Heavy diesel/V8 desert truck "VROOOM!" rev + turbo spool whistle for stage transitions */
   public playTruckVroom(durationSec = 2.6): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;

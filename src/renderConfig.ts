@@ -128,5 +128,16 @@ export const RENDER_CONFIG = {
       sssPower: 3.2,
       sssColorHex: 0xf4b668,
     },
+    stage2Flyover: {
+      enabled: true,
+      triggerSec: 12.0,
+      durationSec: 8.5,
+      hoverAltitude: 15.5,
+      flyoverSpeed: 11.5,
+      ascentVelocity: 46.0,
+      dustBurstIntensity: 1.0,
+      shakeStrength: 0.55,
+      camTiltOffsetY: 5.2,
+    },
   },
 } as const;
