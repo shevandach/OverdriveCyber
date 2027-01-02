@@ -532,7 +532,7 @@ export class EnemyManager {
     if (isDesert && this.desertEagleTemplate) {
       // === ARC 3: FLYING WYVERN (Protofactor GLB — bone-tracked hitbox & auto-grounded height!) ===
       const wyv = cloneSkinned(this.desertEagleTemplate) as THREE.Group;
-      wyv.scale.setScalar(1.2);
+      wyv.scale.setScalar(2.0);
       wyv.position.set(0, 0, 0);
       wyv.rotation.y = 0;
       wyvRoot = wyv;
@@ -2389,7 +2389,7 @@ export class EnemyManager {
           e.wyvCentered = true;
         }
         const isFlyingWyvern = Boolean(e.mixer);
-        const targetZ = isFlyingWyvern ? -10.5 : -16;
+        const targetZ = isFlyingWyvern ? -15.0 : -16;
         const targetX = THREE.MathUtils.clamp(e.basePos.x + Math.sin(e.age * 1.35 + e.id) * 2.35, -5.4, 5.4);
         const prevX = e.group.position.x;
         e.group.position.z = THREE.MathUtils.lerp(e.group.position.z, targetZ, dt * 1.8);
@@ -2409,9 +2409,9 @@ export class EnemyManager {
           hopVel = 1 - 2 * u;       // +1 rising, 0 apex, -1 falling
         }
         const targetY = isFlyingWyvern
-          ? 1.75 + Math.sin(e.age * 2.2 + e.id) * 0.25
+          ? 2.1 + Math.sin(e.age * 2.2 + e.id) * 0.3
           : 3.2 - crouch + hopArc * 2.4;
-        e.group.position.y = Math.max(isFlyingWyvern ? 1.45 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
+        e.group.position.y = Math.max(isFlyingWyvern ? 1.75 : 2.9, THREE.MathUtils.damp(e.group.position.y, targetY, 10, dt));
 
         e.group.lookAt(0, 2.0, 0);
         const strafeVel = (e.group.position.x - prevX) / Math.max(dt, 0.001);
