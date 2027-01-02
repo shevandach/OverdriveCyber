@@ -193,7 +193,7 @@ export class WorldScene {
   private desertGridMaxX = 120;
   private desertGridMinZ = -100;
   private desertGridMaxZ = 100;
-  private desertGridRes = 64;
+  private desertGridRes = 128;
   private cullFrustum = new THREE.Frustum();
   private cullProjMat = new THREE.Matrix4();
   private cullSphere = new THREE.Sphere();
@@ -276,7 +276,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(0x050814);
     this.scene.fog = new THREE.FogExp2(0x060918, 0.0095);
 
-    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+    this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1400);
     this.camera.position.set(0, 2.3, 0);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -1184,9 +1184,9 @@ export class WorldScene {
           }
         });
         gltf.scene.visible = false;
-        // Compact armored truck hood so the 12x desert village houses clearly tower over it!
-        gltf.scene.scale.setScalar(0.38);
-        gltf.scene.position.set(0, -0.22, -0.65);
+        // Scale truck hood to ~1/4 height of the 18x desert village houses!
+        gltf.scene.scale.setScalar(0.24);
+        gltf.scene.position.set(0, -0.14, -0.78);
         this.desertTruckChassisObj = gltf.scene;
         this.valkyrieGroup.add(gltf.scene);
         this.applyVehicleForArc();
@@ -1691,7 +1691,7 @@ export class WorldScene {
     this.scene.background = new THREE.Color(isDesertCanyon ? 0xc49562 : cfg.fogColor);
     this.scene.fog = new THREE.FogExp2(
       isDesertCanyon ? 0xc49562 : cfg.fogColor,
-      isDesert ? 0.005 : stageId === 3 ? 0.0125 : 0.0092
+      isDesert ? 0.0038 : stageId === 3 ? 0.0125 : 0.0092
     );
     this.ambientLight.color.setHex(isDesert ? 0xd9b38c : cfg.ambientColor);
     this.ambientLight.intensity = arcId === 'cybercity' ? 1.65 : isDesert ? 1.15 : 1.35;
@@ -2486,7 +2486,7 @@ export class WorldScene {
       this.camera.updateMatrixWorld();
       this.cullProjMat.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
       this.cullFrustum.setFromProjectionMatrix(this.cullProjMat);
-      const maxDistSq = 980 * 980;
+      const maxDistSq = 1350 * 1350;
       for (let i = 0; i < this.desertMapChunks.length; i++) {
         const ch = this.desertMapChunks[i];
         this.cullWorldPos.copy(ch.center).add(this.desertMapGroup.position);
@@ -2680,34 +2680,51 @@ export class WorldScene {
       this.shakeIntensity = 0;
     }
 
-    // Follow the EXACT 2-bright-tire-track spline extracted from desert_map_tex.jpg!
-    // Shifts desertMapGroup.position.x (NOT camera!) so the truck stays 100% locked to the camera & painted tire tracks!
+    // Hard-collision-free steering along the 18x desert village road!
+    // Scans ahead in the 128x128 heightmap for the lowest open lane and slides around any house wall.
     let bumpY = 0;
     let bumpPitch = 0;
     let bumpRoll = 0;
     let desertFollowYaw = 0;
     if (this.arcId === 'desert' && !this.desertEndingStopped) {
       const localZ = -this.desertMapGroup.position.z;
-      const trackNowX = this.sampleDesertTrackX(localZ);
-      const trackAheadX = this.sampleDesertTrackX(localZ - 18.0);
-      // Lock tightly onto the verified village road centerline (no startup lag into houses!)
-      this.desertSteerX = Math.abs(this.desertSteerX - trackNowX) > 12 ? trackNowX : THREE.MathUtils.damp(this.desertSteerX, trackNowX, 8.0, dt);
+      const curX = this.desertSteerX;
+      // Scan candidate lanes around curX to pick the lowest unobstructed path ahead (30u & 54u out)
+      let bestX = curX;
+      let bestScore = Infinity;
+      const offsets = [0, -10, 10, -20, 20, -32, 32, -46, 46];
+      for (const off of offsets) {
+        const cx = THREE.MathUtils.clamp(curX + off, -135, 135);
+        const h1 = this.sampleDesertGroundY(cx, localZ - 24);
+        const h2 = this.sampleDesertGroundY(cx, localZ - 48);
+        const score = Math.max(h1, h2) * 3.0 + (h1 + h2) * 0.5 + Math.abs(off) * 0.08 + Math.abs(cx) * 0.015;
+        if (score < bestScore) {
+          bestScore = score;
+          bestX = cx;
+        }
+      }
+      const nextX = THREE.MathUtils.damp(curX, bestX, 3.2, dt);
+      const curH = this.sampleDesertGroundY(curX, localZ);
+      const nextH = this.sampleDesertGroundY(nextX, localZ);
+      // Hard guard: never step laterally through a steep house wall!
+      if (nextH <= curH + 4.5) {
+        this.desertSteerX = nextX;
+      }
       this.desertMapGroup.position.x = -this.desertSteerX;
 
-      // Exact tangent yaw matching the painted curve of the 2 bright tire-track lines!
-      const wantYaw = THREE.MathUtils.clamp(Math.atan2(-(trackAheadX - trackNowX), 18.0), -0.34, 0.34);
-      this.desertSteerYaw = THREE.MathUtils.damp(this.desertSteerYaw, wantYaw, 5.5, dt);
+      const wantYaw = THREE.MathUtils.clamp(Math.atan2(-(bestX - curX), 36.0), -0.32, 0.32);
+      this.desertSteerYaw = THREE.MathUtils.damp(this.desertSteerYaw, wantYaw, 4.8, dt);
       desertFollowYaw = this.desertSteerYaw;
 
       const targetGroundY = this.sampleDesertGroundY(this.desertSteerX, localZ);
-      const aheadY = this.sampleDesertGroundY(this.desertSteerX, localZ - 9.0);
-      const leftY = this.sampleDesertGroundY(this.desertSteerX - 3.0, localZ);
-      const rightY = this.sampleDesertGroundY(this.desertSteerX + 3.0, localZ);
-      const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 9.0), -0.32, 0.36);
-      const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 6.0), -0.22, 0.22);
-      this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 6.5, dt);
-      this.desertGroundPitch = THREE.MathUtils.damp(this.desertGroundPitch, wantPitch, 5.5, dt);
-      this.desertGroundRoll = THREE.MathUtils.damp(this.desertGroundRoll, wantRoll, 5.5, dt);
+      const aheadY = this.sampleDesertGroundY(this.desertSteerX, localZ - 14.0);
+      const leftY = this.sampleDesertGroundY(this.desertSteerX - 5.0, localZ);
+      const rightY = this.sampleDesertGroundY(this.desertSteerX + 5.0, localZ);
+      const wantPitch = THREE.MathUtils.clamp(Math.atan2(aheadY - targetGroundY, 14.0), -0.28, 0.32);
+      const wantRoll = THREE.MathUtils.clamp(Math.atan2(leftY - rightY, 10.0), -0.18, 0.18);
+      this.desertGroundY = THREE.MathUtils.damp(this.desertGroundY, Math.max(0, targetGroundY), 6.0, dt);
+      this.desertGroundPitch = THREE.MathUtils.damp(this.desertGroundPitch, wantPitch, 5.2, dt);
+      this.desertGroundRoll = THREE.MathUtils.damp(this.desertGroundRoll, wantRoll, 5.2, dt);
       bumpY = this.desertGroundY;
       bumpPitch = this.desertGroundPitch;
       bumpRoll = this.desertGroundRoll;
@@ -2722,9 +2739,10 @@ export class WorldScene {
 
     const rearPull = this.rearFlowDir < 0 ? 1 : 0;
     const camX = railX + this.smoothAimSwayX * 0.65;
-    // Extra clearance when climbing steep slopes so the camera rides smoothly above the hill & hood
-    const climbLift = Math.max(0, bumpPitch) * 3.0;
-    const camY = 2.3 + railY + bobY + bumpY + climbLift + rearPull * 0.35;
+    // Lower eye height in desert (1.65 vs 2.3) so 18x village houses genuinely tower 4x over the truck!
+    const baseCamY = this.arcId === 'desert' ? 1.65 : 2.3;
+    const climbLift = Math.max(0, bumpPitch) * 2.8;
+    const camY = baseCamY + railY + bobY + bumpY + climbLift + rearPull * 0.35;
     const camZ = railZ + rearPull * 1.1;
     this.camera.position.set(camX + sx, camY + sy, camZ);
     const focusZ = this.stageId === 3 ? -23 : -30;
@@ -3379,8 +3397,8 @@ export class WorldScene {
     root.updateMatrixWorld(true);
     const minZ = -23.5, maxZ = 23.8;
     const centerZ = (minZ + maxZ) * 0.5;
-    // Huge 12.0x desert village paired with compact 0.38x truck hood -> houses genuinely dwarf the truck!
-    const scale = 12.0;
+    // Monumental 18.0x scale paired with 0.24x truck hood & 1.65m eye height -> houses tower ~4x above truck!
+    const scale = 18.0;
     this.desertMapSpanZ = (maxZ - minZ) * scale;
 
     const baseMeshes: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -3389,10 +3407,8 @@ export class WorldScene {
       const srcGeo = obj.geometry as THREE.BufferGeometry;
       const geo = srcGeo.clone();
       geo.applyMatrix4(obj.matrixWorld);
-      // +0.14 rad (+8 deg) corrects the slight leftward house drift seen at 00:10 so road stays straight!
-      geo.rotateY(Math.PI / 3 + 0.14);
-      // Shift map left (-3.0) so frame 1 starts cleanly on the open sandy road (matching 00:06), clear of the 00:03 house roof!
-      geo.translate(-3.0, -0.95, -centerZ);
+      geo.rotateY(Math.PI / 3);
+      geo.translate(-1.9, -0.9, -centerZ);
       geo.scale(scale, scale, scale);
       const mat = (Array.isArray(obj.material) ? obj.material[0] : obj.material).clone();
       mat.side = THREE.DoubleSide;
@@ -3420,7 +3436,7 @@ export class WorldScene {
       roadMat
     );
     baseFloor.rotation.x = -Math.PI / 2;
-    baseFloor.position.set(0, -20.0, -this.desertMapSpanZ * 1.5);
+    baseFloor.position.set(0, -32.0, -this.desertMapSpanZ * 1.5);
     baseFloor.receiveShadow = true;
     this.desertMapGroup.add(baseFloor);
 
@@ -3433,8 +3449,8 @@ export class WorldScene {
     ];
 
     const res = this.desertGridRes;
-    this.desertGridMinX = -110;
-    this.desertGridMaxX = 110;
+    this.desertGridMinX = -150;
+    this.desertGridMaxX = 150;
     this.desertGridMinZ = -this.desertMapSpanZ * 3.4;
     this.desertGridMaxZ = this.desertMapSpanZ * 0.6;
     const gridData = new Float32Array(res * res).fill(-10);
