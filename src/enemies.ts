@@ -1202,19 +1202,20 @@ export class EnemyManager {
                       '#include <begin_vertex>',
                       `#include <begin_vertex>
                       // Diablos raw local space is Z-up: X=wingspan (-4.1..4.1), Y=tail..head (-3.2..3.6), Z=height (0..2.6)
-                      float wingMask = smoothstep(0.95, 3.85, abs(transformed.x));
-                      float flap = sin(uTime * 3.4 - abs(transformed.x) * 0.25);
-                      transformed.z += flap * wingMask * 0.68 * uIntensity;
-                      transformed.y += cos(uTime * 3.4) * wingMask * 0.14 * uIntensity;
+                      float wingMask = smoothstep(0.85, 3.85, abs(transformed.x));
+                      float flap = sin(uTime * 3.8 - abs(transformed.x) * 0.32);
+                      transformed.z += flap * wingMask * 0.92 * uIntensity;
+                      transformed.y += cos(uTime * 3.8) * wingMask * 0.22 * uIntensity;
 
-                      float tailMask = smoothstep(-0.85, -3.05, transformed.y);
-                      transformed.x += sin(uTime * 2.6 + transformed.y * 0.85) * tailMask * 0.36 * uIntensity;
+                      float tailMask = smoothstep(-0.75, -3.05, transformed.y);
+                      transformed.x += sin(uTime * 3.0 + transformed.y * 0.95) * tailMask * 0.56 * uIntensity;
 
-                      float headMask = smoothstep(1.25, 3.25, transformed.y);
-                      transformed.z += sin(uTime * 2.2) * headMask * 0.14 * uIntensity;
+                      float headMask = smoothstep(1.15, 3.25, transformed.y);
+                      transformed.z += sin(uTime * 2.8) * headMask * 0.24 * uIntensity;
+                      transformed.x += sin(uTime * 1.9) * headMask * 0.14 * uIntensity;
 
-                      float torsoMask = (1.0 - wingMask) * (1.0 - tailMask) * (1.0 - headMask) * smoothstep(0.35, 1.4, transformed.z);
-                      float breath = 1.0 + sin(uTime * 2.3) * 0.028 * uIntensity;
+                      float torsoMask = (1.0 - wingMask) * (1.0 - tailMask) * (1.0 - headMask) * smoothstep(0.3, 1.4, transformed.z);
+                      float breath = 1.0 + sin(uTime * 2.6) * 0.045 * uIntensity;
                       transformed.xy *= mix(1.0, breath, torsoMask);`
                     );
                 };
@@ -2676,13 +2677,34 @@ export class EnemyManager {
           }
         }
 
-        // Agile left-right weave (±7.5 units) with slight snappy burst, calming down during Phase 2 charge orb!
-        const swayAmp = e.orbActive ? 2.2 : 6.2;
-        const burst = e.orbActive ? 0 : Math.sin(e.age * 2.85) * 1.3;
-        const targetX = THREE.MathUtils.clamp(Math.sin(e.age * 1.45) * swayAmp + burst, -7.5, 7.5);
-        e.group.position.x = THREE.MathUtils.lerp(e.group.position.x, targetX, dt * 4.6);
-        e.group.position.y = 3.0 + Math.abs(Math.sin(e.age * 2.4)) * (e.orbActive ? 0.2 : 0.45);
-        e.group.position.z = -21 + Math.sin(e.age * 0.7) * (e.orbActive ? 1.0 : 2.5);
+        // Smooth heavy-predator patrol weave with banking roll, pitch, yaw & roaring attack telegraph!
+        const prevX = e.group.position.x;
+        const swayAmp = e.orbActive ? 2.0 : 5.8;
+        const targetX = THREE.MathUtils.clamp(Math.sin(e.age * 1.15) * swayAmp + (e.orbActive ? 0 : Math.sin(e.age * 2.3) * 1.1), -7.2, 7.2);
+        e.group.position.x = THREE.MathUtils.damp(e.group.position.x, targetX, 3.2, dt);
+
+        // Smooth weighted stride/wing-lift arc (NO stiff Math.abs V-bounce!)
+        const stridePhase = Math.sin(e.age * (e.orbActive ? 3.8 : 2.1));
+        const roarLift = e.orbActive ? 0.85 + Math.sin(e.age * 6.5) * 0.18 : 0;
+        const atkWindup = !e.orbActive && e.attackTimer < 0.72 ? (0.72 - e.attackTimer) / 0.72 : 0;
+        const atkEase = atkWindup * atkWindup * (3 - 2 * atkWindup);
+
+        const targetY = 3.15 + stridePhase * 0.42 + roarLift + atkEase * 0.65;
+        const targetZ = -21 + Math.sin(e.age * 0.65) * (e.orbActive ? 1.2 : 2.8) - atkEase * 1.4;
+        e.group.position.y = THREE.MathUtils.damp(e.group.position.y, targetY, 4.5, dt);
+        e.group.position.z = THREE.MathUtils.damp(e.group.position.z, targetZ, 3.5, dt);
+
+        // Dynamic banking roll, yaw toward player, furious roar pitch-up & charge tremor!
+        const velX = (e.group.position.x - prevX) / Math.max(dt, 0.001);
+        const furyShake = e.orbActive ? Math.sin(e.age * 38) * 0.035 : atkEase > 0.25 ? Math.sin(e.age * 26) * 0.025 : 0;
+        e.group.rotation.z = THREE.MathUtils.damp(e.group.rotation.z, THREE.MathUtils.clamp(-velX * 0.055, -0.26, 0.26) + furyShake, 6, dt);
+        e.group.rotation.y = THREE.MathUtils.damp(e.group.rotation.y, THREE.MathUtils.clamp(-e.group.position.x * 0.06, -0.35, 0.35), 5, dt);
+        e.group.rotation.x = THREE.MathUtils.damp(
+          e.group.rotation.x,
+          -atkEase * 0.22 - (e.orbActive ? 0.24 : 0) + Math.cos(e.age * 2.1) * 0.06,
+          6,
+          dt
+        );
 
         if (e.arms && e.arms.length >= 2) {
           const snap = Math.sin(e.age * 7) * 0.25;
