@@ -155,7 +155,12 @@ class SoundEngine {
 
   private loadVoiceLines(): void {
     const uniqueUrls = Array.from(
-      new Set([...Object.values(this.voiceMap), '/audio/boss_roar.mp3', '/audio/desert_boss_intro.wav'])
+      new Set([
+        ...Object.values(this.voiceMap),
+        '/audio/boss_roar.mp3',
+        '/audio/desert_boss_intro.wav',
+        '/audio/desert_orb_charge.wav',
+      ])
     );
     for (const url of uniqueUrls) {
       void this.loadVoiceUrl(url);
@@ -857,6 +862,27 @@ class SoundEngine {
   public startOrbChargeLoop(): void {
     this.stopOrbChargeLoop();
     if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.activeArcId === 'desert') {
+      const buf = this.voiceBuffers.get('/audio/desert_orb_charge.wav');
+      if (!buf) {
+        void this.loadVoiceUrl('/audio/desert_orb_charge.wav').then((loaded) => {
+          if (loaded && !this.orbChargeSource && !this.muted && this.ctx && this.sfxGain) {
+            this.startOrbChargeLoop();
+          }
+        });
+        return;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.9;
+      src.connect(gain);
+      gain.connect(this.sfxGain);
+      src.start(this.ctx.currentTime);
+      this.orbChargeSource = src;
+      return;
+    }
     if (!this.orbChargeBuffer) {
       void this.loadOrbChargeLoopAudio().then(() => {
         if (this.orbChargeBuffer && !this.orbChargeSource && !this.muted && this.ctx && this.sfxGain) {
