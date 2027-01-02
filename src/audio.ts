@@ -163,6 +163,7 @@ class SoundEngine {
         '/audio/desert_boss_lastbar.wav',
         '/audio/desert_boss_attack.wav',
         '/audio/desert_boss_defeat.wav',
+        '/audio/desert_agnaktor_hit.mp3',
       ])
     );
     for (const url of uniqueUrls) {
@@ -969,6 +970,21 @@ class SoundEngine {
 
   public playMantisHit(): void {
     if (!this.ctx || !this.sfxGain || this.muted) return;
+    if (this.activeArcId === 'desert') {
+      const buf = this.voiceBuffers.get('/audio/desert_agnaktor_hit.mp3');
+      if (buf) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = 0.95 + Math.random() * 0.1;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.96;
+        src.connect(gain);
+        gain.connect(this.sfxGain);
+        src.start(this.ctx.currentTime);
+        return;
+      }
+      void this.loadVoiceUrl('/audio/desert_agnaktor_hit.mp3');
+    }
     if (this.mantisHitBuffer) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.mantisHitBuffer;
