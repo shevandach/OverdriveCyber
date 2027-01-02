@@ -3363,7 +3363,8 @@ export class WorldScene {
       const srcGeo = obj.geometry as THREE.BufferGeometry;
       const geo = srcGeo.clone();
       geo.applyMatrix4(obj.matrixWorld);
-      geo.rotateY(-Math.PI / 3);
+      // Note: Three.js rotateY(+theta) matches our Python (x*cos + z*sin, -x*sin + z*cos) for -60deg!
+      geo.rotateY(Math.PI / 3);
       // Center the dirt road between left & right house rows at worldX=0, sand surface at worldY ~ 0
       geo.translate(1.8, -0.62, -centerZ);
       geo.scale(scale, scale, scale);
